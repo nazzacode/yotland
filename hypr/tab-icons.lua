@@ -42,7 +42,7 @@ local M = {
     { class = "zen", icon = "zenbrowser", strip = " — Zen Browser" },
     { class = "vivaldi-stable", icon = "vivaldi", strip = " - Vivaldi" },
     { class = "firefox", strip = " — Mozilla Firefox" },
-    { class = "chrome", icon = "googlechrome", strip = " - Google Chrome" },
+    { class = "google-chrome", icon = "googlechrome", strip = " - Google Chrome" },
     { class = "code", icon = "vscode", strip = " - Visual Studio Code" },
     { class = "obsidian", strip = " - Obsidian" },
     { class = "slack", glyph = "\u{F04B1}" },
