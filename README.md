@@ -60,7 +60,17 @@ Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distrib
 
 ## Why
 
-I wanted a desktop that would survive the move to a headset. In AR there is no monitor edge, a mouse is awkward, and every window floats over the world. So windows must be reachable from the keyboard alone, the interface must stay small, and glass must stay readable over whatever is behind it. Yotland is where I work those out on a flat screen first. The window model owes most to i3's tabbed layout, PaperWM and niri. The leader comes from Emacs which-key and Spacemacs.
+I always wanted to build my own operating system. I had the whole picture, and it was far too much work.
+
+> Linux is only free if your time has no value.
+>
+> Jamie Zawinski
+
+With AI, now my time is free. Linux always gave me more freedom than a Mac, with trade-offs. I love tinkering with my operating system anyway, so there are almost none left.
+
+It is also practice for a headset. In AR there is no monitor edge, a mouse is awkward, and every window floats over the world. So windows must be reachable from the keyboard alone, the interface must stay small, and glass must stay readable over whatever is behind it. Yotland is where I work those out on a flat screen first.
+
+The window model owes most to i3's tabbed layout, PaperWM and niri. The leader comes from Emacs which-key and Spacemacs.
 
 ## Credits
 

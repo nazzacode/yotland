@@ -11,16 +11,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     arpeggio = {
-      url = "github:nazzacode/arpeggio/portfolio/usertest"; # its main is older
+      url = "github:nazzacode/arpeggio";
       flake = false;
     };
-    # git+https, because these two repositories are private for now: this way git's own login is used. Then: github:nazzacode/…
     colonnade = {
-      url = "git+https://github.com/nazzacode/colonnade";
+      url = "github:nazzacode/colonnade";
       flake = false;
     };
     wallpick = {
-      url = "git+https://github.com/nazzacode/wallpick";
+      url = "github:nazzacode/wallpick";
       flake = false;
     };
   };

@@ -12,7 +12,6 @@
       },
       "original": {
         "owner": "nazzacode",
-        "ref": "portfolio/usertest",
         "repo": "arpeggio",
         "type": "github"
       }
@@ -22,15 +21,15 @@
       "locked": {
         "lastModified": 1798180193,
         "narHash": "sha256-NiyWZeDFYZdzounpJzVV+Tk4T8qi0pWPr9jP9OpakSY=",
-        "ref": "refs/heads/main",
+        "owner": "nazzacode",
+        "repo": "colonnade",
         "rev": "17bf1f7708dd322d343f649e55f1c187f5d09a10",
-        "revCount": 13,
-        "type": "git",
-        "url": "https://github.com/nazzacode/colonnade"
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "https://github.com/nazzacode/colonnade"
+        "owner": "nazzacode",
+        "repo": "colonnade",
+        "type": "github"
       }
     },
     "home-manager": {
@@ -101,15 +100,15 @@
       "locked": {
         "lastModified": 1798171827,
         "narHash": "sha256-pWvmC+V90GAYig79v6wrM/v2srMhfJLHggT7BZhdOws=",
-        "ref": "refs/heads/main",
+        "owner": "nazzacode",
+        "repo": "wallpick",
         "rev": "092ad980c83f29dbfde7372f6b753152d5ccc259",
-        "revCount": 9,
-        "type": "git",
-        "url": "https://github.com/nazzacode/wallpick"
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "https://github.com/nazzacode/wallpick"
+        "owner": "nazzacode",
+        "repo": "wallpick",
+        "type": "github"
       }
     }
   },
