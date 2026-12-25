@@ -1,14 +1,29 @@
 #!/usr/bin/env bash
 # welcome <command that opens the key sheet> <how the menu opens>: one notification at the first login, never again.
-# Clicking it opens the sheet. To see it once more: rm ~/.local/state/yotland/welcomed
+# It stays until clicked or closed. Clicking it opens the sheet. To see it once more: rm ~/.local/state/yotland/welcomed
 set -euo pipefail
 mark=${XDG_STATE_HOME:-$HOME/.local/state}/yotland/welcomed
 [ -e "$mark" ] && exit 0
-up() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-  --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null | grep -q true; }
-for _ in $(seq 60); do up && break; sleep 1; done # the shell takes a few seconds to start
-up || exit 0 # nothing shows notifications: try again at the next login
-sleep 2
-mkdir -p "$(dirname "$mark")"; touch "$mark"
-picked=$(notify-send -a Yotland -u normal -t 0 -A default="Show the keys" "$2 for the menu." "Super+/ shows every key.") # two short lines: a cut-off line would take the click to expand itself
-[ "$picked" != default ] || exec sh -c "$1"
+out=$(mktemp); trap 'rm -f "$out"' EXIT
+bus() { gdbus call --session --dest "$1" --object-path "$2" --method "$3" "$4" 2>/dev/null; }
+up() { bus org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications | grep -q true; }
+# a shell that is still starting accepts a notification and never draws it, so look for the popup itself
+drawn() { ! command -v dms >/dev/null || hyprctl layers | grep -q dms:notification-popup; }
+
+show() { # sends it; true once it is on screen
+  # two short lines: a cut-off line would take the click to expand itself
+  notify-send -p -a Yotland -t 0 -A default="Show the keys" "$1 for the menu." "Super+/ shows every key." > "$out" & pid=$!
+  for _ in 1 2 3 4 5 6; do sleep 0.5; drawn && return 0; done
+  bus org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification "$(head -1 "$out")" >/dev/null || true
+  return 1
+}
+
+for _ in $(seq 20); do
+  if up && show "$2"; then
+    mkdir -p "$(dirname "$mark")"; touch "$mark"
+    wait "$pid" || true
+    if grep -qx default "$out"; then sh -c "$1"; fi
+    exit 0
+  fi
+  sleep 1
+done # never drawn: try again at the next login
