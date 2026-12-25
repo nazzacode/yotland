@@ -225,6 +225,7 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
   if part("bar") then hl.exec_cmd(base .. "/bin/dms-design; " .. bar_screen .. "; dms run") end -- tokens → DMS settings first
   if part("leader") then hl.exec_cmd("qs -p " .. arp_shell .. " -n -d") end -- leader popup (M-space) + M-/ key sheet
+  if part("leader") then hl.exec_cmd(base .. "/bin/welcome " .. sh_q(cheat_toggle) .. " " .. sh_q(set.tap_super == false and "Super+Space" or "Tap Super")) end -- first login only
   if part("wallpaper") then
     hl.exec_cmd("livewall") -- animated wallpaper, last pick
     hl.exec_cmd("livewall watch") -- freeze it on battery, resume on AC

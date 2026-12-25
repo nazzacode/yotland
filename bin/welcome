@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# welcome <command that opens the key sheet> <how the menu opens>: one notification at the first login, never again.
+# Clicking it opens the sheet. To see it once more: rm ~/.local/state/yotland/welcomed
+set -euo pipefail
+mark=${XDG_STATE_HOME:-$HOME/.local/state}/yotland/welcomed
+[ -e "$mark" ] && exit 0
+up() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null | grep -q true; }
+for _ in $(seq 60); do up && break; sleep 1; done # the shell takes a few seconds to start
+up || exit 0 # nothing shows notifications: try again at the next login
+sleep 2
+mkdir -p "$(dirname "$mark")"; touch "$mark"
+picked=$(notify-send -a Yotland -u normal -t 0 -A default="Show the keys" "$2 for the menu." "Super+/ shows every key.") # two short lines: a cut-off line would take the click to expand itself
+[ "$picked" != default ] || exec sh -c "$1"

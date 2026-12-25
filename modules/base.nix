@@ -11,6 +11,7 @@ let
     gaps = { iv = h.gaps.innerVertical; v = h.gaps.outerVertical; ih = h.gaps.innerHorizontal; h = h.gaps.outerHorizontal; };
     terminal = cfg.terminal.command;
     inherit (cfg) browser files;
+    tap_super = cfg.leader.tapSuper;
     webapps = lib.optionals cfg.webapps.enable (lib.mapAttrsToList (slug: a: { inherit slug; inherit (a) name; }) cfg.webapps.apps);
   };
   lua = v: "return " + lib.generators.toLua { } v + "\n";

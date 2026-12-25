@@ -18,6 +18,19 @@ try:
 
     with subtest("the bar is up"):
         machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=180)
+    with subtest("the first login says where to start; clicking it shows the keys"):
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:notification-popup"), timeout=60)
+        machine.sleep(3)
+        machine.screenshot("0-welcome")
+        popup = [l for m in hypr("layers").values() for lv in m["levels"].values() for l in lv if l["namespace"] == "dms:notification-popup"][0]
+        machine.succeed(user(f"hyprctl dispatch \"hl.dsp.cursor.move({{ x = {popup['x'] + popup['w'] // 2}, y = {popup['y'] + popup['h'] // 2} }})\""))
+        machine.sleep(1)
+        machine.send_monitor_command("mouse_button 1"); machine.send_monitor_command("mouse_button 0")
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q arpeggio:sheet"), timeout=15)
+        machine.sleep(2)
+        machine.screenshot("0-welcome-clicked")
+        machine.send_key("meta_l-slash")
+        machine.sleep(2)
     with subtest("the leader is up"):
         machine.wait_until_succeeds("pgrep -f 'quickshell -p /etc/yotland/arpeggio/shell'", timeout=60)
     with subtest("the wallpaper is up"):
@@ -86,7 +99,8 @@ try:
         machine.sleep(3)
         machine.send_chars("yotland\n", delay=0.1)
         machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=120)
-        machine.sleep(5)
+        machine.sleep(15)
         machine.succeed(portal)
+        machine.fail(user("hyprctl layers | grep -q dms:notification-popup")) # the welcome is shown once
 finally:
     dump()
