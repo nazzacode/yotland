@@ -28,6 +28,16 @@ try:
         assert errors in ("", "no errors"), errors
         machine.fail("test -e /home/yotland/.local/state/yotland/config-bad")
         assert hypr("getoption general:layout")["str"] == "lua:colonnade"
+    with subtest("apps follow the shell between dark and light"):
+        scheme = lambda: machine.succeed("su - yotland -c '. /etc/set-environment; export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; gsettings get org.gnome.desktop.interface color-scheme'")
+        assert "prefer-dark" in scheme()
+        machine.succeed(user("dms ipc call theme light"))
+        machine.sleep(5)
+        assert "prefer-dark" not in scheme()
+        machine.screenshot("0-light")
+        machine.succeed(user("dms ipc call theme dark"))
+        machine.sleep(5)
+        assert "prefer-dark" in scheme()
     machine.sleep(10)
     machine.screenshot("1-desktop")
 

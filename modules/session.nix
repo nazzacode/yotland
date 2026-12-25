@@ -24,10 +24,17 @@ in
       gvfs.enable = lib.mkDefault true; # trash, network shares in the file manager
       upower.enable = lib.mkDefault true;
     };
-    programs.dconf.enable = true;
+    programs.dconf = {
+      enable = true;
+      # the shell starts dark; without this, apps that ask the system start light until the first switch
+      profiles.user.databases = [{ settings."org/gnome/desktop/interface".color-scheme = "prefer-dark"; }];
+    };
 
     fonts.fontconfig.enable = true; # the installer image turns it off
     fonts.packages = with pkgs; [ inter nerd-fonts.jetbrains-mono dejavu_fonts noto-fonts-color-emoji ];
+
+    # without a schema on the path, gsettings fails and the shell cannot tell apps about dark and light
+    environment.sessionVariables.GSETTINGS_SCHEMA_DIR = lib.mkDefault (pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas);
 
     environment.systemPackages = (with pkgs; [
       nautilus btop playerctl brightnessctl grim slurp wl-clipboard
