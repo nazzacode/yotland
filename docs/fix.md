@@ -2,13 +2,19 @@
 
 ## A config error
 
-A mistake in your own `user.lua` costs only that file: a notification names it, and everything else loads. A mistake in your `tree.lua` costs only the menu.
+A mistake in your own `user.lua` costs only that file: a notification names it, and everything else loads. A mistake in your `tree.lua` gives you the default menu until it is fixed.
 
 If Yotland's own config fails to load, after an update for example, the last version that worked runs instead. `yot-config status` shows the error and recent crashes, `yot-config retry` loads the config again.
 
 ## A crash
 
 Hyprland normally comes back in safe mode after a crash. Here it comes back in your own config, and a notification says where the report is. Open apps are lost. A third crash within two minutes starts a small rescue config with a terminal, a launcher and log out; a fifth starts safe mode.
+
+In the rescue config, `Super+Shift+R` tries the full desktop again.
+
+## The bar is gone
+
+It restarts by itself within a few seconds. If it does not, open a terminal with `Super+Enter` and run `dms run -d`.
 
 ## A freeze
 
@@ -27,6 +33,10 @@ If the keyboard is dead too, the kernel's own keys are on: `Alt+SysRq+K`, or `R 
 ## A bad update
 
 Choose the previous entry in the boot menu, or run `sudo nixos-rebuild switch --rollback`.
+
+## A part does nothing
+
+`yotland.layout.enable = true` without `yotland.enable` has no session to run in, and the rebuild warns you. See [only some of it](change.md#only-some-of-it).
 
 ## No glass
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Edit ~/.config/yotland/user.lua (keys, rules, monitors), then reload so the change counts at once.
+f="${XDG_CONFIG_HOME:-$HOME/.config}/yotland/user.lua"
+mkdir -p "${f%/*}"
+[ -e "$f" ] || cat > "$f" <<'LUA'
+-- Your keys, rules and monitors. Runs after Yotland's own config, so it wins. Remove "--" to use a line.
+-- hl.bind("SUPER + F9", hl.dsp.exec_cmd("firefox"), { description = "browser" })
+-- hl.unbind("SUPER + G")
+-- hl.config({ general = { gaps_out = 12, gaps_in = 5 } })
+LUA
+${EDITOR:-nano} "$f"
+hyprctl reload >/dev/null

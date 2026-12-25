@@ -54,7 +54,7 @@ yotland = {
 
 Rebuild, log out, choose Yotland, tap `Super`. [Full instructions](docs/install.md)
 
-Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar.
+Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar. [Only some of it](docs/change.md#only-some-of-it)
 
 Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distributions too.
 

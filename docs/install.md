@@ -51,7 +51,7 @@ yotland = {
 
 `sudo nixos-rebuild switch --flake .`, log out, choose Yotland. Tap `Super` for the menu, press `Super+/` for the keys.
 
-If you already use Home Manager, import `nixosModules.withoutHomeManager` and your own Home Manager module instead. A complete example is in [`examples/minimal`](../examples/minimal/configuration.nix).
+A complete example is in [`examples/minimal`](../examples/minimal/configuration.nix). If you already use Home Manager, import `nixosModules.withoutHomeManager` next to your own Home Manager module instead of `default`.
 
 If you already run GDM, SDDM, LightDM or ly, it stays. If not, you get a text login screen.
 
