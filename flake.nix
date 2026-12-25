@@ -16,7 +16,7 @@
     };
     # git+https, because these two repositories are private for now: this way git's own login is used. Then: github:nazzacode/…
     colonnade = {
-      url = "git+https://github.com/nazzacode/colonnade?ref=close-maximised"; # one fix, not on main yet
+      url = "git+https://github.com/nazzacode/colonnade";
       flake = false;
     };
     wallpick = {
