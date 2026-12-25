@@ -39,5 +39,8 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
     # app icons from yot-icons' map (home/icons.nix), else stock lookup
     patch -d .. -p1 < ${./patches/dms-icons.patch}
+    # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
+    chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
+    patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
   '' + o.preBuild;
 })

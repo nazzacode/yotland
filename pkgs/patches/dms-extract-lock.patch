@@ -1,0 +1,42 @@
+--- a/github.com/AvengeMedia/dankgo/shellapp/shellfs/shellfs.go
++++ b/github.com/AvengeMedia/dankgo/shellapp/shellfs/shellfs.go
+@@ -14,6 +14,7 @@
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++	"syscall"
+ 	"time"
+ )
+ 
+@@ -29,7 +30,23 @@
+ 	contentTimeSpan = 946684800
+ )
+ 
++// Yotland: one process at a time in baseDir. At login `dms ipc` calls run beside `dms run`; unlocked, their
++// Prune deletes its half-written .extract- dir, it exits, and there is no bar. The kernel drops the lock on exit.
++func lock(baseDir string) (unlock func()) {
++	if err := os.MkdirAll(baseDir, 0o700); err != nil {
++		return func() {}
++	}
++	f, err := os.OpenFile(filepath.Join(baseDir, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
++	if err != nil {
++		return func() {}
++	}
++	for syscall.Flock(int(f.Fd()), syscall.LOCK_EX) == syscall.EINTR {
++	}
++	return func() { f.Close() }
++}
++
+ func Extract(fsys fs.FS, baseDir string) (string, error) {
++	defer lock(baseDir)()
+ 	if key, ok := embeddedRev(fsys); ok {
+ 		return extractKeyed(fsys, baseDir, key)
+ 	}
+@@ -90,6 +107,7 @@
+ // Prune removes previously extracted revisions under baseDir, keeping
+ // keep. Callers must ensure no running instance still uses the others.
+ func Prune(baseDir, keep string) {
++	defer lock(baseDir)()
+ 	entries, err := os.ReadDir(baseDir)
+ 	if err != nil {
+ 		return
