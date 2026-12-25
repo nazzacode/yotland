@@ -205,5 +205,6 @@
     }
   ],
   "configVersion": 18,
-  "customThemeFile": "/etc/yotland/root/dms/yotland-theme.json"
+  "customThemeFile": "/etc/yotland/root/dms/yotland-theme.json",
+  "showDock": false
 }
