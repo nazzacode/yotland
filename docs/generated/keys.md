@@ -27,9 +27,6 @@ Generated from the bind table in `hypr/hyprland.lua`. Do not edit.
 | Key | Does |
 |---|---|
 | `M-t` | new stack / tab whole ws / untab |
-| `M-i / M-S-o` | tab into left / pop out |
-| `M-[ / M-]` | prev / next tab |
-| `M-S-[ / M-S-]` | reorder tab |
 
 ## Workspaces
 
@@ -57,9 +54,7 @@ Generated from the bind table in `hypr/hyprland.lua`. Do not edit.
 | `M-←↓↑→` | move the border that way (floating: narrower / shorter / taller / wider) |
 | `M-BackSpace` | reset: scratch → slot default · tiled → even columns / rows + default gaps |
 | `M-r / M-S-r` | column width / row height → ⅓ ½ ⅔ (niri) |
-| `M-S-m` | gapless on / off (this ws) |
 | `M-- / M-=` | zoom: gaps + / - (window grows/shrinks; floating: resizes it) |
-| `M-S-←↓↑→` | gaps: ↑ / ↓ top+bottom bigger / smaller · → / ← sides bigger / smaller |
 | `M-drag / M-rdrag` | move / resize with mouse |
 | `M-scroll` | workspace next / prev |
 

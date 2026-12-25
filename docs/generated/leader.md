@@ -94,10 +94,10 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `w >` | window: send to next monitor | `M-S-, / .` |
 | `w u` | window: urgent / last window | `M-x` |
 | `w t` | window: tabs on / off | `M-t` |
-| `w ]` | window: next tab | `M-]` |
-| `w [` | window: previous tab | `M-[` |
-| `w i` | window: tab into left | `M-i` |
-| `w o` | window: pop out of tabs | `M-S-o` |
+| `w ]` | window: next tab | `M-l` |
+| `w [` | window: previous tab | `M-h` |
+| `w i` | window: tab into left | `M-S-h` |
+| `w o` | window: pop out of tabs | `M-S-j` |
 | `, r` | config: reload |  |
 | `, s` | config: shell settings |  |
 | `, u` | config: your Lua file |  |

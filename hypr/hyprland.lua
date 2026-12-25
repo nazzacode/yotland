@@ -487,16 +487,6 @@ local function nudge_gaps(dv, dh)
   end
 end
 local function reset_gaps() set_gaps({ iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih, h = GAPS0.h }) end
--- M-S-m gapless: this ws's gaps → 0; again → what they were (default after a reload)
-local gaps_before = {}
-local function gapless()
-  local sel = ws_sel(hl.get_active_workspace()) or ""
-  local cur = gaps[sel] or gaps[""]
-  if cur.v == 0 and cur.h == 0 then return set_gaps(gaps_before[sel] or { iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih, h = GAPS0.h }) end
-  gaps_before[sel] = cur
-  set_gaps({ iv = 0, v = 0, ih = 0, h = 0 })
-end
-
 ---------------- custom layout: colonnade (hypr/colonnade.lua) ----------------
 -- default on every ws: weighted columns, tabs join sideways / split down, drag to re-slot or resize.
 local colonnade = require("colonnade")(state_dir, ws_gaps, gap_drag)
@@ -921,16 +911,6 @@ local function keymap(K)
     row("Windows", "M-C-m / M-C-t", "mirror columns / transpose columns ↔ rows (xmonad)", {
       { "M-C-m", on_col("mirror") }, { "M-C-t", on_col("transpose") },
     }),
-    core("tab", "tab in left / pop out", row("Tabs", "M-i / M-S-o", "tab into left / pop out", {
-      { "M-i", hl.dsp.window.move({ into_or_create_group = "left" }) }, -- PaperWM slurp
-      { "M-S-o", hl.dsp.window.move({ out_of_group = true }) },       -- PaperWM barf; M-o = overview
-    }), { "tab in", "pop out" }),
-    core("tab", "prev / next tab", row("Tabs", "M-[ / M-]", "prev / next tab", { { "M-bracketleft", hl.dsp.group.prev() }, { "M-bracketright", hl.dsp.group.next() } }),
-      { "prev tab", "next tab" }),
-    core("tab", "reorder tab", row("Tabs", "M-S-[ / M-S-]", "reorder tab", {
-      { "M-S-bracketleft", hl.dsp.group.move_window({ forward = false }) },
-      { "M-S-bracketright", hl.dsp.group.move_window({ forward = true }) },
-    }), { "reorder ←", "reorder →" }),
 
     -- workspaces
     -- hex: key k → id k+1 (label k); send = movetoworkspacesilent, one tab only (send())
@@ -966,16 +946,12 @@ local function keymap(K)
       { "M-C-period", on_mon(false, function(m) return hl.dsp.workspace.move({ monitor = m }) end) },
     }),
 
-    -- layout + size: M-- / M-= zoom via gaps; M-S-arrows gaps per axis
+    -- layout + size: M-- / M-= zoom via gaps
     core("win", "width / height preset", row("Layout", "M-r / M-S-r", "column width / row height → ⅓ ½ ⅔ (niri)", {
       { "M-r", on_col("preset w") }, { "M-S-r", on_col("preset h") },
     }), { "width ⅓½⅔", "height ⅓½⅔" }),
-    one("Layout", "M-S-m", "gapless on / off (this ws)", gapless),
     core("win", "zoom out / in", row("Layout", "M-- / M-=", "zoom: gaps + / - (window grows/shrinks; floating: resizes it)", { { "M-minus", zoom(4, 4), rep }, { "M-equal", zoom(-4, -4), rep } }),
       { "zoom out", "zoom in" }),
-    core("win", "gaps", many("Layout", "M-S-←↓↑→", "gaps: ↑ / ↓ top+bottom bigger / smaller · → / ← sides bigger / smaller", "M-S-",
-      { { "Left", { 0, -4 } }, { "Down", { -4, 0 } }, { "Up", { 4, 0 } }, { "Right", { 0, 4 } } }, function(v) return zoom(v[1], v[2]) end, rep),
-      { "side gaps −", "v gaps −", "v gaps +", "side gaps +" }),
     row("Layout", "M-drag / M-rdrag", "move / resize with mouse", {
       { "M-mouse:272", hl.dsp.window.drag(), { mouse = true } }, { "M-mouse:273", hl.dsp.window.resize(), { mouse = true } },
     }),

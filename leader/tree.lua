@@ -157,10 +157,10 @@ return function(ctx, h)
       { ">", "send to next monitor", dsp.window.move({ monitor = "+1", follow = false }), chord = "M-S-, / ." },
       { "u", "urgent / last window", dsp.focus({ urgent_or_last = true }), chord = "M-x" },
       { "t", "tabs on / off", ctx.tab_all, chord = "M-t", alias = "group" },
-      { "]", "next tab", dsp.group.next(), chord = "M-]" },
-      { "[", "previous tab", dsp.group.prev(), chord = "M-[" },
-      { "i", "tab into left", dsp.window.move({ into_or_create_group = "left" }), chord = "M-i" },
-      { "o", "pop out of tabs", dsp.window.move({ out_of_group = true }), chord = "M-S-o" },
+      { "]", "next tab", dsp.group.next(), chord = "M-l" },
+      { "[", "previous tab", dsp.group.prev(), chord = "M-h" },
+      { "i", "tab into left", dsp.window.move({ into_or_create_group = "left" }), chord = "M-S-h" },
+      { "o", "pop out of tabs", dsp.window.move({ out_of_group = true }), chord = "M-S-j" },
     } },
 
     { ",", "config", {
