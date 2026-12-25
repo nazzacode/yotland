@@ -134,21 +134,22 @@ try:
     machine.sleep(2)
 
     with subtest("closing a maximised tab gives the column beside it back"):
+        here = lambda: [c for c in hypr("clients") if c["workspace"]["id"] == 1] # not the drop-down terminal
         machine.send_key("meta_l-h")
         machine.sleep(1)
         machine.send_key("meta_l-ret")
         for _ in range(60):
             machine.sleep(1)
-            if len(hypr("clients")) == 3: break
+            if len(here()) == 3: break
         machine.sleep(2)
-        tiles = hypr("clients")
+        tiles = here()
         assert len({c["at"][0] for c in tiles}) == 2 and sorted(len(c["grouped"]) for c in tiles)[1:] == [2, 2], tiles
         machine.send_key("meta_l-m")
         machine.sleep(2)
-        assert any(c["fullscreen"] for c in hypr("clients")), hypr("clients")
+        assert any(c["fullscreen"] for c in here()), here()
         machine.send_key("meta_l-q")
         machine.sleep(4)
-        tiles = hypr("clients")
+        tiles = here()
         assert len(tiles) == 2 and all(c["visible"] and not c["fullscreen"] for c in tiles), tiles
         machine.screenshot("6-maximised-closed")
 
