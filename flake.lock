@@ -20,15 +20,16 @@
     "colonnade": {
       "flake": false,
       "locked": {
-        "lastModified": 1798171901,
-        "narHash": "sha256-I3pQOYs1CHeLZsoAmIyJPcXE97jQ1UEKUf6f9Q+ziw8=",
-        "ref": "refs/heads/main",
-        "rev": "261d1213a4cce35457f397c7c9a96b96b8ce068b",
-        "revCount": 12,
+        "lastModified": 1798180193,
+        "narHash": "sha256-NiyWZeDFYZdzounpJzVV+Tk4T8qi0pWPr9jP9OpakSY=",
+        "ref": "close-maximised",
+        "rev": "17bf1f7708dd322d343f649e55f1c187f5d09a10",
+        "revCount": 13,
         "type": "git",
         "url": "https://github.com/nazzacode/colonnade"
       },
       "original": {
+        "ref": "close-maximised",
         "type": "git",
         "url": "https://github.com/nazzacode/colonnade"
       }

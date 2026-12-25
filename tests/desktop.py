@@ -133,10 +133,37 @@ try:
     machine.send_key("meta_l-slash")
     machine.sleep(2)
 
-    with subtest("the shell comes back when it dies"):
+    with subtest("closing a maximised tab gives the column beside it back"):
+        machine.send_key("meta_l-h")
+        machine.sleep(1)
+        machine.send_key("meta_l-ret")
+        for _ in range(60):
+            machine.sleep(1)
+            if len(hypr("clients")) == 3: break
+        machine.sleep(2)
+        tiles = hypr("clients")
+        assert len({c["at"][0] for c in tiles}) == 2 and sorted(len(c["grouped"]) for c in tiles)[1:] == [2, 2], tiles
+        machine.send_key("meta_l-m")
+        machine.sleep(2)
+        assert any(c["fullscreen"] for c in hypr("clients")), hypr("clients")
+        machine.send_key("meta_l-q")
+        machine.sleep(4)
+        tiles = hypr("clients")
+        assert len(tiles) == 2 and all(c["visible"] and not c["fullscreen"] for c in tiles), tiles
+        machine.screenshot("6-maximised-closed")
+
+    with subtest("the shell comes back when it dies, and when Quickshell crashes"):
         machine.succeed(user("dms kill"))
         machine.wait_until_fails(user("hyprctl layers | grep -q dms:bar"), timeout=20)
         bar(60)
+        machine.sleep(5)
+        shell = "pgrep -f '[q]uickshell -p [^ ]*/danklinux-shell/'"
+        old = machine.succeed(shell).split()
+        machine.succeed("kill -SEGV " + " ".join(old))
+        machine.wait_until_succeeds(f"{shell} | grep -vxE '{'|'.join(old)}'", timeout=60)
+        bar(60)
+        machine.sleep(5)
+        assert len(machine.succeed(shell).split()) == 1, "two shells"
 
     with subtest("a typo in tree.lua costs the menu's changes, not the config"):
         machine.succeed(user("mkdir -p ~/.config/yotland && echo \"return nonsense(\" > ~/.config/yotland/tree.lua && hyprctl reload"))
