@@ -1,4 +1,4 @@
-# DankMaterialShell, patched (pkgs/dms-shell.nix). Its settings file is written by the shell itself, so it is seeded once
+# The shell: Dux 1.6.2, named DankMaterialShell until 2.0, patched (pkgs/dms-shell.nix); "dms" in names and commands is this. Its settings file is written by the shell itself, so it is seeded once
 # from dms/settings.json and yours from then on; design tokens and the glass level keep updating their own keys.
 { config, lib, pkgs, yotpkgs, yotland-root, ... }:
 let

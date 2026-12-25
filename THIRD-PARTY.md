@@ -5,26 +5,26 @@
 | What | From | Licence |
 |---|---|---|
 | `pkgs/patches/hyprland-lua-layout-resize.patch` | [Hyprland](https://github.com/hyprwm/Hyprland), copyright 2022–2026 vaxerski | BSD-3-Clause, below |
-| `pkgs/patches/dms-*.patch`, `dms/settings.json` | [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell), copyright 2025 Avenge Media LLC | MIT, same text as [LICENSE](LICENSE) |
+| `pkgs/patches/dms-*.patch`, `dms/settings.json` | [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell), named DankMaterialShell in the 1.6.2 used here, copyright 2025 Avenge Media LLC | MIT, same text as [LICENSE](LICENSE) |
 | `pkgs/patches/glass-tabs-yotland.patch` | [hypr-glass-tabs](https://github.com/EwhenJoo/hypr-glass-tabs), copyright 2026 EwhenJoo | MIT, same text |
 | `hypr/tab-icons/openai.svg`, `grok.svg` | [Lobe Icons](https://github.com/lobehub/lobe-icons), copyright 2023 LobeHub | MIT, same text |
 | `hypr/tab-icons/vscode.svg` | [Codicons](https://github.com/microsoft/vscode-codicons), Microsoft | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 `hypr/tab-icons/` also holds redrawn marks of Luma, Onshape, Power Thesaurus and Readwise. These, and the logos fetched from Simple Icons, are trademarks of their owners. They are here to name the app a tab belongs to and imply no endorsement. If yours is here and you want it gone, open an issue.
 
-The shaders are original.
+`wallpapers/aurora.jpg` is one frame of Wallpick's own aurora shader.
 
 ## Fetched when you build, not in this repository
 
 | What | Licence |
 |---|---|
 | Hyprland, hyprglass (copyright 2025 Jeremy Trufier) | BSD-3-Clause |
-| DankMaterialShell, its plugins, hypr-glass-tabs, neowall, Ghostty, keyd, Arpeggio | MIT |
+| Dux 1.6.2 (DankMaterialShell), its plugins, hypr-glass-tabs, neowall, Ghostty, keyd, fuzzel | MIT |
+| Arpeggio, Colonnade, Wallpick: Yotland's own parts, each in its own repository | MIT |
 | Quickshell | LGPL-3.0 |
 | mpvpaper, greetd, tuigreet, Nautilus | GPL-3.0 |
 | actkbd | GPL-2.0 |
 | ffmpeg | LGPL-2.1 or later and GPL parts |
-| glslViewer | BSD-3-Clause |
 | Simple Icons | CC0-1.0 |
 | Adwaita icons | CC BY-SA 3.0 or LGPL-3.0 |
 | Inter, JetBrains Mono | OFL-1.1 |

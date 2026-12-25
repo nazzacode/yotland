@@ -1,4 +1,4 @@
-# First-party DankMaterialShell plugins. Used: DankHyprlandWindows (Super+G: search every open window).
+# First-party plugins of the shell (Dux, DankMaterialShell until 2.0). Used: DankHyprlandWindows (Super+G: search every open window).
 { fetchFromGitHub }:
 fetchFromGitHub {
   owner = "AvengeMedia";
