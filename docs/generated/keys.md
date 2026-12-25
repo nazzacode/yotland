@@ -56,7 +56,6 @@ Generated from the bind table in `hypr/hyprland.lua`. Do not edit.
 |---|---|
 | `M-←↓↑→` | move the border that way (floating: narrower / shorter / taller / wider) |
 | `M-BackSpace` | reset: scratch → slot default · tiled → even columns / rows + default gaps |
-| `M-\` | cycle layout |
 | `M-r / M-S-r` | column width / row height → ⅓ ½ ⅔ (niri) |
 | `M-S-m` | gapless on / off (this ws) |
 | `M-- / M-=` | zoom: gaps + / - (window grows/shrinks; floating: resizes it) |

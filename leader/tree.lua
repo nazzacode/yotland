@@ -9,7 +9,6 @@ return function(ctx, h)
   local dsp = hl.dsp
   local dms = function(t, f) return "dms ipc call " .. t .. " " .. (f or "toggle") end
   local bin = function(cmd) return ctx.base .. "/bin/" .. cmd end
-  local layout = function(l) return function() hl.config({ general = { layout = l } }) end end
 
   -- keys by rule: first free of name[1], NAME[1], name[2], name[3] … Earlier in the list wins the short key,
   -- so add new apps at the bottom and existing keys never move.
@@ -81,15 +80,6 @@ return function(ctx, h)
     { "h", "help", {
       { "k", "key sheet", ctx.cheat_toggle, chord = "M-/" },
       { "d", "key list (searchable)", dms("keybinds", "toggle yotland") },
-    } },
-
-    { "l", "layout", {
-      { "d", "dwindle", layout("dwindle") },
-      { "m", "master", layout("master") },
-      { "c", "centred", layout("lua:centred") },
-      { "s", "scrolling", layout("scrolling") },
-      { "\\", "cycle", ctx.cycle_layout, chord = "M-\\" },
-      { "g", "gaps reset", ctx.reset_gaps, chord = "M-BackSpace" },
     } },
 
     { "m", "media", {

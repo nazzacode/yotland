@@ -385,36 +385,6 @@ hl.animation({ leaf = "border",     enabled = true, speed = 1,   bezier = "easeO
 hl.animation({ leaf = "fade",       enabled = true, speed = 1,   bezier = "easeOutQuint" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 1.5, bezier = "easeOutQuint", style = "slide" }) -- side to side
 
----------------- custom layout: centred master ----------------
--- Programmability demo. Master in the middle (wide screens), others alternate left/right stacks.
-local function stack(targets, box)
-  local n = #targets
-  for i, t in ipairs(targets) do
-    local h = box.h / n
-    t:place({ x = box.x, y = box.y + (i - 1) * h, w = box.w, h = h })
-  end
-end
-
-hl.layout.register("centred", {
-  recalculate = function(ctx)
-    local ts, a = ctx.targets, ctx.area
-    if #ts == 0 then return end
-    if #ts == 1 then return ts[1]:place(a) end
-    local mw = a.w * 0.5
-    local side = (a.w - mw) / 2
-    ts[1]:place({ x = a.x + side, y = a.y, w = mw, h = a.h })
-    local left, right = {}, {}
-    for i = 2, #ts do table.insert(i % 2 == 0 and right or left, ts[i]) end
-    if #left == 0 then
-      stack(right, { x = a.x + side + mw, y = a.y, w = side, h = a.h })
-      ts[1]:place({ x = a.x, y = a.y, w = side + mw, h = a.h })
-    else
-      stack(left,  { x = a.x, y = a.y, w = side, h = a.h })
-      stack(right, { x = a.x + side + mw, y = a.y, w = side, h = a.h })
-    end
-  end,
-})
-
 -- live gaps per workspace, split per axis: v = top/bottom, h = left/right; inner (between windows) tracks outer at half rate.
 -- zoom keys touch the focused ws only → hl.workspace_rule gaps (merges into that ws's rule); the rest keep base.
 -- persisted per host in ~/.local/state/yotland/gaps, one line per ws: "<ws> <in_v> <out_v> <in_h> <out_h>";
@@ -530,16 +500,6 @@ end
 ---------------- custom layout: colonnade (hypr/colonnade.lua) ----------------
 -- default on every ws: weighted columns, tabs join sideways / split down, drag to re-slot or resize.
 local colonnade = require("colonnade")(state_dir, ws_gaps, gap_drag)
-
-local layouts = { "lua:colonnade", "dwindle", "master", "lua:centred", "scrolling" }
-local function cycle_layout()
-  local cur = hl.get_config("general.layout")
-  local i = 1
-  for k, v in ipairs(layouts) do if v == cur then i = k end end
-  local nxt = layouts[i % #layouts + 1]
-  hl.config({ general = { layout = nxt } })
-  notify("layout: " .. nxt, nil, { ms = 1200 })
-end
 
 ---------------- keys ----------------
 -- One table → binds + Super+/ cheatsheet (keys.lua writes DMS JSON on reload, so they can't drift).
@@ -1007,7 +967,6 @@ local function keymap(K)
     }),
 
     -- layout + size: M-- / M-= zoom via gaps; M-S-arrows gaps per axis
-    one("Layout", "M-backslash", "cycle layout", cycle_layout),
     core("win", "width / height preset", row("Layout", "M-r / M-S-r", "column width / row height → ⅓ ½ ⅔ (niri)", {
       { "M-r", on_col("preset w") }, { "M-S-r", on_col("preset h") },
     }), { "width ⅓½⅔", "height ⅓½⅔" }),
@@ -1091,7 +1050,7 @@ local function keymap(K)
     if not part("leader") then return end
     dofile(arpeggio .. "/apgo.lua")({
       dir = arpeggio, tree = user_file("tree.lua") or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
-      terminal = terminal, tab_move = tab_move, tab_all = tab_all, cycle_layout = cycle_layout,
+      terminal = terminal, tab_move = tab_move, tab_all = tab_all,
       reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch, keys = false,
     }).apply({ delay = 250 }) -- panel after 250 ms; pill instant
   end)

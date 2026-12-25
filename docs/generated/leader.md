@@ -37,12 +37,6 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `d g 4` | display: glass: solid |  |
 | `h k` | help: key sheet | `M-/` |
 | `h d` | help: key list (searchable) |  |
-| `l d` | layout: dwindle |  |
-| `l m` | layout: master |  |
-| `l c` | layout: centred |  |
-| `l s` | layout: scrolling |  |
-| `l \` | layout: cycle | `M-\` |
-| `l g` | layout: gaps reset | `M-BackSpace` |
 | `m space` | media: play / pause |  |
 | `m n` | media: next |  |
 | `m p` | media: previous |  |
