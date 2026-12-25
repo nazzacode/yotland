@@ -8,17 +8,48 @@ A bug report needs: `hyprctl version`, your GPU, the `yotland` part of your conf
 
 ```sh
 nix develop                                # Lua, Python, and the pre-commit hook
-nix build -L .#checks.x86_64-linux.lua     # layout, scratch and loader tests
+nix build -L .#checks.x86_64-linux.lua     # config syntax and loader test
 nix build -L .#checks.x86_64-linux.desktop # boots it in a virtual machine
-nix run .#docs-update                      # after changing keys, the leader tree or options
+nix run .#docs-update                      # after changing keys, the menu or options
 ```
 
 To see changes as you save them, run the desktop from your clone: set `yotland.liveDir = "/home/you/src/yotland";` and rebuild once. From then on, saving a Lua file reloads the desktop, and a file that fails to load leaves the last good one running. Changes to `modules/` and `pkgs/` still need a rebuild.
 
+## How it fits together
+
+```
+flake.nix
+├─ modules/        NixOS options → services, packages, files. One file per part
+├─ pkgs/           plugins, patched shell
+└─ root.nix        the runtime files, as one store path
+                      │
+                      ▼
+/etc/yotland/
+├─ root            → that store path, or yotland.liveDir
+├─ settings.lua    your options, for Lua to read
+├─ colonnade       → layout, scratch layer, mouse resize (flake input)
+├─ arpeggio        → menu engine (flake input)
+├─ hypr-plugins/   → glass plugins
+└─ webapps.lua
+                      │
+                      ▼
+~/.config/hypr/hyprland.lua → root/hypr/init.lua → root/hypr/hyprland.lua
+                      │ starts
+        ┌─────────────┼──────────────┬──────────────┐
+       bar           menu       wallpaper      name watcher
+```
+
+- Nix installs things and writes settings. Behaviour is in Lua and shell, which can be edited without a rebuild.
+- `/etc/yotland/root` is the one path every script and Lua file starts from. `YOTLAND_DIR` overrides it, which is how the tests run.
+- `init.lua` runs the config, and keeps a copy of the last one that loaded.
+- One table in `hypr/hyprland.lua` makes the bindings, the key sheet and the docs.
+- `design/tokens.json` holds the sizes; the shell's theme holds the colours. Everything else reads them. How the glass tint is worked out is in `design/SPEC.md`.
+- State is in `~/.local/state/yotland`: gaps, columns, workspace names, the last good config.
+
 ## Rules of the code
 
 - small files, functions over state
-- a new key picks its modifier by role ([keys](docs/keys.md)), and is a row in the table
+- a new key picks its modifier by role ([use](docs/use.md#keys)), and is a row in the table
 - no paths outside `/etc/yotland`, `$XDG_*` and `YOTLAND_DIR`
 - no machine names, addresses or accounts; `release/scrub-check.sh` checks
 - a patch to someone else's program says why in its header, and is offered upstream

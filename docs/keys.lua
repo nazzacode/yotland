@@ -1,4 +1,4 @@
--- Bind table + leader tree → docs/generated/{keys,leader}.md. Runs the real config against a mock compositor.
+-- Bind table + leader tree → docs/generated/keys.md. Runs the real config against a mock compositor.
 -- lua docs/keys.lua <repo> <out dir> <colonnade>
 local repo, out, colonnade = arg[1], arg[2], arg[3]
 local nop; nop = setmetatable({}, { __index = function() return nop end, __call = function() return nop end })
@@ -34,17 +34,16 @@ for _, r in ipairs(rows) do
     table.insert(groups[r.group], "| " .. esc(code(r.keys)) .. " | " .. esc(r.desc) .. " |")
   end
 end
-local md = { "# All keys", "", "Generated from the bind table in `hypr/hyprland.lua`. Do not edit.", "",
+local md = { "# All keys", "", "Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua`. Do not edit.", "",
   "`M` Super · `S` Shift · `C` Ctrl · `A` Alt · `RET` Enter · `SPC` Space · `ESC` Escape" }
 for _, g in ipairs(order) do
   md[#md + 1] = "\n## " .. g .. "\n\n| Key | Does |\n|---|---|\n" .. table.concat(groups[g], "\n")
 end
-write("keys.md", md)
 
--- leader menu
+-- the menu
 local ctx = setmetatable({ base = repo, browser = "", terminal = "", files = "", webapps = {} }, { __index = function() return nop end })
 local tree = dofile(repo .. "/leader/tree.lua")(ctx, nop)
-local lm = { "# Leader menu", "", "Generated from `leader/tree.lua`. Do not edit.", "",
+local lm = { "\n## The menu", "",
   "Tap `Super`, then type the keys. Web apps from your configuration are added under `o`.", "", "| Keys | Does | Direct key |", "|---|---|---|" }
 local walk
 walk = function(nodes, pre, name)
@@ -55,4 +54,5 @@ walk = function(nodes, pre, name)
   end
 end
 walk(tree, "", "")
-write("leader.md", lm)
+for _, l in ipairs(lm) do md[#md + 1] = l end
+write("keys.md", md)

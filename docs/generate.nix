@@ -1,4 +1,4 @@
-# docs/generated: keys + leader from the running config, options from the module. Refresh: nix run .#docs-update
+# docs/generated: keys + menu from the running config, options from the module. Refresh: nix run .#docs-update
 { pkgs, self, colonnade }:
 let
   inherit (pkgs) lib;

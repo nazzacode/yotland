@@ -10,11 +10,11 @@ On any Linux with Nix and flakes:
 nix run github:nazzacode/yotland#vm
 ```
 
-User `yotland`, password `yotland`. It logs in by itself. The virtual machine draws on the CPU, so there is no blur and no animation, and the wallpaper is one still frame. You see the layout, the bar, the keys and the leader. You do not see the glass.
+User `yotland`, password `yotland`. It logs in by itself. The virtual machine draws on the CPU, so there is no blur and no animation, and the wallpaper is one still frame. You see the layout, the bar, the keys and the menu. You do not see the glass.
 
 To see a slow version of it anyway, build the VM from a clone with `yotland.host.profile = "light"` in `tests/guest.nix`.
 
-The first run downloads about 3 GB and compiles four small programs. See [limits](limits.md).
+The first run downloads about 3 GB and compiles four small programs. See [limits](#known-limits).
 
 `Super` often belongs to the desktop you run the window on. In QEMU, `Ctrl+Alt+G` gives the keyboard to the guest and takes it back.
 
@@ -55,6 +55,16 @@ If you already use Home Manager, import `nixosModules.withoutHomeManager` and yo
 
 If you already run GDM, SDDM, LightDM or ly, it stays. If not, you get a text login screen.
 
+NVIDIA is not configured for you. Follow the [NixOS wiki](https://wiki.nixos.org/wiki/NVIDIA).
+
+How much the graphics card is asked to do is `yotland.host.profile`:
+
+| Profile | Blur | Shadows, animation | For |
+|---|---|---|---|
+| `full` | three passes | both | a discrete GPU |
+| `light` | two passes, three in light mode | animation only | integrated graphics |
+| `software` | none | neither | virtual machines |
+
 What it writes in your home:
 
 | File | Kind |
@@ -93,3 +103,15 @@ Something wrong: `sudo nixos-rebuild switch --rollback`, or pick the previous en
 ## Remove
 
 Set `yotland.enable = false` and rebuild. Delete `~/.config/DankMaterialShell` and `~/.config/ghostty/themes/yotland-*` if you want nothing left.
+
+## Known limits
+
+- Tested in virtual machines only, on the CPU. The desktop it comes from runs on two machines. Report what happens on yours.
+- Four small programs are compiled on your machine, because there is no binary cache yet: the patched shell, two glass plugins and the shader player. Hyprland itself comes ready-made. Only `yotland.hyprland.resizePatch = true` compiles it, which takes 15 minutes to an hour. You need it to grab a tiled border itself with the mouse; `Super` + right-drag works without.
+- Hyprland stays at 0.56.2, although NixOS 26.11 ships 0.57: the glass tabs do not build on 0.57 yet. The shell and the graphics driver (Mesa) come from the same older revision, so their fixes arrive when that revision is moved. The flake pins them together; do not override one alone.
+- With the NVIDIA driver this mix of two revisions is untested.
+- x86_64 only, one user per machine.
+- Light glass over a very dark wallpaper leaves small text, such as the workspace numbers, with less contrast than it should have. Make the glass more tinted, or use dark mode.
+- Websites and editors are not glass. For Firefox and Zen there is [Glass Mode](https://github.com/nazzacode/glass-mode).
+- Web apps need a Chromium-family browser.
+- The shell's settings are copied once and then belong to you, so a new default bar layout in a later version does not reach you by itself.

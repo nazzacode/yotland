@@ -1,65 +1,44 @@
-<!-- GIF 1, hero, 10–15 s: two thirds terminal tabs, one third web app; tap Super, type, a window opens. docs/img/hero.gif -->
+<!-- film 1, hero, directly under the title: docs/img/hero.webp -->
 
 # Yotland
 
-A Linux desktop driven from the keyboard, with tabs instead of tiles and glass that stays readable. Built on [Hyprland](https://hyprland.org) and NixOS.
+A Linux desktop driven from the keyboard, with tabs instead of tiles, and glass. Built on [Hyprland](https://hyprland.org) and NixOS.
 
-[Install](docs/install.md) · [Keys](docs/keys.md) · [Options](docs/generated/options.md) · [How it fits together](docs/architecture.md) · [Known limits](docs/limits.md)
+[Install](docs/install.md) · [Use](docs/use.md) · [Change](docs/change.md) · [When it breaks](docs/fix.md) · [Keys](docs/generated/keys.md) · [Options](docs/generated/options.md)
 
 Status: early. It is one person's daily desktop, opened up. That desktop runs on two machines; this packaged version has so far run only in virtual machines.
 
 ## Try it
 
+With Nix and flakes, on any x86_64 Linux:
+
 ```sh
 nix run github:nazzacode/yotland#vm
 ```
 
-That is a virtual machine that draws on the CPU: no blur, no animation, a still wallpaper. Everything else is there. For the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run downloads about 3 GB.
+The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. To see the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run downloads about 3 GB and compiles four small programs.
 
 ## What it does
 
-### Windows
+- Windows: a new window opens as a tab on the one you are in, and nothing on screen moves. Move a tab sideways and it becomes a column. Columns always fit the screen. The layout is [Colonnade](https://github.com/nazzacode/colonnade).
 
-- A new window opens as a tab on the one you are in. Nothing on screen moves.
-- Move a tab sideways and it becomes a column. Columns and rows are weighted and always fit the screen. The layout is called Colonnade and is one Lua file.
-- A floating scratch layer has five slots that tile together, and a drop-down terminal.
-- A video can go fullscreen inside its own tile.
+<!-- film 2: tabs to columns and back: docs/img/layout.webp -->
 
-<!-- GIF 2, 6–10 s: tabs to columns and back. docs/img/layout.gif -->
+- Keys: `Super` goes, `Super+Shift` moves. That holds for windows, workspaces and monitors. `Super+/` shows them all.
+- Menu: tap `Super` and type a few letters for everything else. It shows the direct key as you go. This is [Arpeggio](https://github.com/nazzacode/arpeggio).
 
-[Layout, tabs and tab logos](docs/layout.md)
+<!-- film 3: tap Super, o, b: docs/img/leader.webp -->
 
-### Keys
+- Glass: bar, popups, tabs and terminal share one level, on `Super+Alt+-` and `Super+Alt+=`. The tint is computed from text contrast against a set of sample wallpapers.
 
-- One rule: `Super` goes, `Super+Shift` moves. It holds for windows, tabs, workspaces and monitors.
-- Tap `Super` and type a few letters for everything else. The menu shows the direct key as you go. This is [Arpeggio](https://github.com/nazzacode/arpeggio), after Emacs which-key.
-- Every binding is a row in one table. The key sheet on `Super+/` and [the docs](docs/generated/keys.md) are generated from it.
+<!-- film 4: the glass level from clear to solid: docs/img/glass.webp -->
 
-<!-- GIF 3, 6–10 s: tap Super, o, b. docs/img/leader.gif -->
-
-[Leader](docs/leader.md)
-
-### Glass
-
-- Bar, popups, tabs and terminal share one glass level. `Super+Alt+-` makes all of it clearer, `Super+Alt+=` more tinted.
-- The tint is computed from text contrast against the wallpapers, so clear glass is still readable.
-- Dark and light on one key.
-
-<!-- GIF 4, 6–10 s: the glass level from clear to solid. docs/img/glass.gif -->
-
-[Glass](docs/glass.md) · [Bar](docs/bar.md) · [Wallpaper](docs/wallpaper.md) · [Web apps](docs/webapps.md)
-
-### Staying up
-
-- A mistake in the config cannot lock you out. The last version that loaded keeps running and a notification names the error.
-- After a crash you come back to your own desktop, not to safe mode.
-- Rescue keys work while the compositor hangs.
-
-[When it breaks](docs/rescue.md)
+- Wallpaper: pictures, videos and shaders on one shelf, on `Super+W`. This is [Wallpick](https://github.com/nazzacode/wallpick).
+- Staying up: if the config breaks, the last version that loaded keeps running and a notification names the error. [When it breaks](docs/fix.md)
 
 ## Install
 
-NixOS 26.11 with flakes:
+You need NixOS 26.11 with flakes.
 
 ```nix
 # flake.nix
@@ -73,17 +52,11 @@ yotland = {
 };
 ```
 
-Rebuild, log out, choose Yotland. Tap `Super`. [Full instructions](docs/install.md)
+Rebuild, log out, choose Yotland, tap `Super`. [Full instructions](docs/install.md)
 
-Every part has its own switch, so you can take one:
+Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar.
 
-```nix
-yotland.enable = true;
-yotland.bar.enable = false;       # keep your own bar
-yotland.wallpaper.enable = false;
-```
-
-Not on NixOS: `hypr/colonnade.lua` and `hypr/keys.lua` have no Nix in them and load from any Hyprland 0.56 Lua config.
+Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distributions too.
 
 ## Why
 
