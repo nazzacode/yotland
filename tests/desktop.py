@@ -42,9 +42,12 @@ try:
     machine.screenshot("1-desktop")
 
     with subtest("windows open as tabs"):
-        for _ in range(2):
+        for n in (1, 2):
             machine.send_key("meta_l-ret")
-            machine.sleep(8)
+            for _ in range(60): # the first terminal can take 15 s on a busy host
+                machine.sleep(1)
+                if len(hypr("clients")) >= n: break
+        machine.sleep(2)
         clients = hypr("clients")
         assert len(clients) == 2, clients
         assert all(len(c["grouped"]) == 2 for c in clients), clients
