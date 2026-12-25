@@ -219,8 +219,8 @@ hl.env("QT_QPA_PLATFORMTHEME_QT6", "gtk3")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 ---------------- shell: Dux 1.6.2, "dms" (DankMaterialShell until 2.0) ----------------
--- dms restarts its own UI, but nothing restarts dms: no bar, launcher, lock or wallpaper until the next login
-local keep_bar = [[while [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && hyprctl version >/dev/null 2>&1; do pgrep -fx "[^ ]*dms run( .*)?" >/dev/null || dms run; sleep 3; done]]
+-- when the shell crashes dms ends with it (pkgs/dms-shell.nix), and nothing else restarts them: no bar, launcher, lock or wallpaper until the next login
+local keep_bar = [[while [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && hyprctl version >/dev/null 2>&1; do pgrep -fx "[^ ]*dms run( .*)?" >/dev/null || { pkill -f "[q]uickshell -p [^ ]*/danklinux-shell/"; QS_DISABLE_CRASH_HANDLER=1 dms run; }; sleep 3; done]]
 hl.on("hyprland.start", function()
   -- since NixOS 26.11 the portal (dark mode for apps, file pickers, screen sharing) runs only inside graphical-session.target.
   -- Stop first: a target left over from the last login still has that login's display

@@ -39,14 +39,22 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
     # app icons from yot-icons' map (home/icons.nix), else stock lookup
     patch -d .. -p1 < ${./patches/dms-icons.patch}
+    # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
+    chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
+    patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
     # what a newcomer sees first; last of the patches
     patch -d .. -p1 < ${./patches/dms-newcomer.patch}
     # Processes: the interface font; the Keyboard Shortcuts page knows none of our keys and offers to set up its own
     sed -i 's/SettingsData\.monoFontFamily/SettingsData.fontFamily/' ../quickshell/Modules/ProcessList/*.qml
     substituteInPlace ../quickshell/Services/KeybindsService.qml \
       --replace-fail 'property bool available: CompositorService.isAqueous || CompositorService.isNiri || CompositorService.isHyprland ||' 'property bool available: CompositorService.isAqueous || CompositorService.isNiri ||'
-    # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
-    chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
-    patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
+    # launcher: each built-in entry its own symbol instead of the DMS figure; settings: the name of our theme, not "undefined"
+    sed -i 's/"svg+corner:" + dmsLogoPath + "|/"material:/' ../quickshell/Services/AppSearchService.qml
+    substituteInPlace ../quickshell/Modules/Settings/ThemeColorsTab.qml \
+      --replace-fail '.arg(Theme.getThemeColors(Theme.currentThemeName).name)' '.arg(Theme.getThemeColors(Theme.currentThemeName).name || Theme.customThemeRawData?.name || "Custom")'
+    # Quickshell crashed → dms run ends too, and the loop in hypr/hyprland.lua starts both. Stock waits for everything the
+    # shell ever started to close its stderr: no bar until the next login
+    substituteInPlace vendor/github.com/AvengeMedia/dankgo/shellapp/supervise.go \
+      --replace-fail 'startTime := time.Now()' 'startTime := time.Now(); cmd.WaitDelay = 2 * time.Second'
   '' + o.preBuild;
 })

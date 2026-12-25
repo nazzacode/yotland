@@ -36,6 +36,7 @@ pkgs/neowall.nix
 pkgs/patches/dms-bar-plain.patch
 pkgs/patches/dms-bar-tweaks.patch
 pkgs/patches/dms-calm.patch
+pkgs/patches/dms-extract-lock.patch
 pkgs/patches/dms-glass-osd.patch
 pkgs/patches/dms-glass.patch
 pkgs/patches/dms-icons.patch
