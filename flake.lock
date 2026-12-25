@@ -22,14 +22,13 @@
       "locked": {
         "lastModified": 1798171901,
         "narHash": "sha256-I3pQOYs1CHeLZsoAmIyJPcXE97jQ1UEKUf6f9Q+ziw8=",
-        "ref": "mouse-no-warp",
+        "ref": "refs/heads/main",
         "rev": "261d1213a4cce35457f397c7c9a96b96b8ce068b",
         "revCount": 12,
         "type": "git",
         "url": "https://github.com/nazzacode/colonnade"
       },
       "original": {
-        "ref": "mouse-no-warp",
         "type": "git",
         "url": "https://github.com/nazzacode/colonnade"
       }
