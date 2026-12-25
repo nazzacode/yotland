@@ -11,7 +11,7 @@
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "yotland-install";
-      runtimeInputs = with pkgs; [ nixos-install-tools util-linux gnused ];
+      runtimeInputs = with pkgs; [ nixos-install-tools nix util-linux gnused ];
       text = builtins.readFile ../scripts/yotland-install.sh;
     })
     pkgs.gparted

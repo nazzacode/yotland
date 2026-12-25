@@ -59,5 +59,16 @@ try:
         machine.sleep(3)
     machine.screenshot("5-keys")
     machine.send_key("meta_l-slash")
+    machine.sleep(2)
+
+    with subtest("log out, then log in with a password"):
+        machine.execute(user('hyprctl dispatch "hl.dsp.exit()"'))
+        machine.wait_until_succeeds("pgrep -x tuigreet", timeout=60)
+        machine.sleep(4)
+        machine.screenshot("6-login")
+        machine.send_chars("yotland\n", delay=0.1)
+        machine.sleep(3)
+        machine.send_chars("yotland\n", delay=0.1)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=120)
 finally:
     dump()

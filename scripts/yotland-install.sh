@@ -64,6 +64,8 @@ EOF
 echo; cat "$root/etc/nixos/configuration.nix"; echo
 [ "$dry" = --dry ] && exit 0
 [ "$(ask "Install this now? (yes/no)" no)" = yes ] || { echo "Nothing installed. Edit the files, then: nixos-install --flake $root/etc/nixos#$host"; exit 0; }
+# lock first: a lock file written during the install changes the folder being installed from, and nix stops
+nix --extra-experimental-features "nix-command flakes" flake lock "path:$root/etc/nixos"
 nixos-install --no-root-passwd --flake "$root/etc/nixos#$host"
 echo "Set a password for $user:"
 nixos-enter --root "$root" -c "passwd $user"

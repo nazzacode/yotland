@@ -4,19 +4,23 @@ let
   cfg = config.yotland;
   dm = config.services.displayManager;
   other = dm.gdm.enable || dm.sddm.enable || dm.ly.enable || dm.dms-greeter.enable || config.services.xserver.displayManager.lightdm.enable;
-  sessions = "${dm.sessionData.desktops}/share/wayland-sessions";
+  # Hyprland also ships an entry that needs uwsm, which is not installed: choosing it drops you back at the login
+  sessions = pkgs.runCommand "yotland-sessions" { } ''
+    mkdir $out; cp ${dm.sessionData.desktops}/share/wayland-sessions/*.desktop $out; rm -f $out/hyprland-uwsm.desktop
+  '';
+  start = pkgs.writeShellScript "yotland-session" ''
+    exec $(${pkgs.gnugrep}/bin/grep -m1 '^Exec=' ${sessions}/hyprland.desktop | ${pkgs.coreutils}/bin/cut -d= -f2-)
+  '';
 in
 {
   config = lib.mkIf (cfg.enable && cfg.login.enable && !other) {
     services.greetd = {
       enable = true;
       settings = {
-        default_session.command = "${lib.getExe pkgs.tuigreet} --time --remember --remember-session --asterisks --sessions ${sessions}";
+        default_session.command = "${lib.getExe pkgs.tuigreet} --time --remember --remember-session --asterisks --cmd ${start} --sessions ${sessions}";
         initial_session = lib.mkIf cfg.login.autoLogin {
           user = cfg.user;
-          command = pkgs.writeShellScript "yotland-autologin" ''
-            exec $(${pkgs.gnugrep}/bin/grep -m1 '^Exec=' ${sessions}/hyprland.desktop | ${pkgs.coreutils}/bin/cut -d= -f2-)
-          '';
+          command = start;
         };
       };
     };
