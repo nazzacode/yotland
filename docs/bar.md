@@ -4,6 +4,8 @@ Option: `yotland.bar.enable`. Files: `dms/`, `pkgs/dms-shell.nix`, `bin/dms-desi
 
 The bar, launcher, notifications, control centre, overview, lock screen and power menu are [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) 1.6.2 with nine patches: grouped pills or plain text, a combined stats pill, the glass tint in the bar and the popups, a glass volume display, app icons of one size, and workspace marks that are right on every screen.
 
+With `yotland.bar.enable = false` all of these are gone, and their keys do nothing: `Super+D`, `Super+O`, `Super+Escape`, `Super+Shift+Escape`, `Super+Shift+V`, screenshots, and dark or light. Bind your own in [`user.lua`](keys.md#your-own). Log out with tap `Super`, `q`, `E`.
+
 - `Super+P` hides the bar, `Super+N` the dock
 - `Super+Shift+P` pills, or plain text with thin separators
 - `Super+Alt+M` moves the full bar to the next screen; the others keep the workspaces

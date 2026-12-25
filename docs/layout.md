@@ -2,6 +2,22 @@
 
 Option: `yotland.layout.enable`. Files: `hypr/colonnade.lua`, `hypr/scratch.lua`, `hypr/tab-icons.lua`.
 
+To use the layout and nothing else, keep `yotland.enable` on, since it starts the session, and turn the rest off:
+
+```nix
+yotland = {
+  enable = true;
+  user = "you";
+  bar.enable = false;
+  glass.enable = false;
+  leader.enable = false;
+  wallpaper.enable = false;
+  webapps.enable = false;
+};
+```
+
+`yotland.layout.enable = true` without `yotland.enable` does nothing, and the rebuild warns you.
+
 ## Tabs
 
 The first window on a workspace starts a tab group. The next one opens as a tab in it. Nothing on screen moves.

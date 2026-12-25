@@ -21,7 +21,7 @@ Edit, save, reload (tap `Super`, `,`, `r`). An entry is a key, a description and
 } },
 ```
 
-If the file has an error, a notification says so and the direct keys keep working.
+If the file has an error, a notification says so and the direct keys keep working. After you fix it, run `yot-config retry` in a terminal.
 
 ## Tapping Super
 

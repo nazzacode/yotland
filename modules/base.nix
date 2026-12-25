@@ -13,10 +13,13 @@ let
     inherit (cfg) browser files;
     webapps = lib.optionals cfg.webapps.enable (lib.mapAttrsToList (slug: a: { inherit slug; inherit (a) name; }) cfg.webapps.apps);
   };
+  started = lib.filter (p: cfg.${p}.enable) [ "layout" "glass" "bar" "leader" ]; # started by hypr/hyprland.lua
   lua = v: "return " + lib.generators.toLua { } v + "\n";
 in
 {
   config = lib.mkIf cfg.internal.any {
+    warnings = lib.optional (!cfg.enable && started != [ ])
+      "yotland: these parts run only inside the Yotland session, which is off: ${lib.concatStringsSep ", " started}. Set yotland.enable = true and turn off the parts you do not want.";
     environment.etc."yotland/root".source = if cfg.liveDir == null then yotland-root else cfg.liveDir;
     environment.etc."yotland/settings.lua".text = lua settings;
     environment.systemPackages = with pkgs; [ python3 libnotify ]; # bin/ helpers

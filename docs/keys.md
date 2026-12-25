@@ -26,10 +26,10 @@ Ten to start with:
 
 ## Your own
 
-`~/.config/yotland/user.lua` runs last, on every reload:
+`~/.config/yotland/user.lua` runs last. Tap `Super`, `,`, `u` to edit it; it takes effect when you close the editor. If you edit it another way, reload: tap `Super`, `,`, `r`.
 
 ```lua
 hl.bind("SUPER + F9", hl.dsp.exec_cmd("my-script"), { description = "my script" })
 ```
 
-To change a built-in key, unbind it first: `hl.unbind("SUPER + G")`. Bindings made here work, but do not appear in the key sheet.
+To change a built-in key, unbind it first: `hl.unbind("SUPER + G")`. Bindings made here work, but do not appear in the key sheet, and the sheet keeps listing a key you unbound. The Keyboard Shortcuts page in the shell's settings does not know Yotland's keys; leave its Setup button alone.

@@ -75,7 +75,7 @@ yotland = {
 
 Rebuild, log out, choose Yotland. Tap `Super`. [Full instructions](docs/install.md)
 
-Every part has its own switch, so you can take one:
+Every part has its own switch, so you can leave some out ([only the layout](docs/layout.md)):
 
 ```nix
 yotland.enable = true;

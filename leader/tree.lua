@@ -176,7 +176,7 @@ return function(ctx, h)
     { ",", "config", {
       { "r", "reload", "hyprctl reload" },
       { "s", "shell settings", dms("settings") },
-      { "u", "your Lua file", ctx.terminal .. " -e sh -c 'mkdir -p ~/.config/yotland; ${EDITOR:-nano} ~/.config/yotland/user.lua'", alias = "edit user.lua" },
+      { "u", "your keys and rules", ctx.terminal .. " -e " .. bin("user-lua"), alias = "edit user.lua keybinding binding" },
     } },
   }
 end
