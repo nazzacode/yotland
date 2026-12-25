@@ -25,5 +25,7 @@ cursor-style-blink = true
 mouse-hide-while-typing = true
 copy-on-select = clipboard
 confirm-close-surface = false
+# bin/glass-level reloads this file on every step: no toast each time
+app-notifications = no-config-reload
 gtk-single-instance = true
 unfocused-split-opacity = 0.85
