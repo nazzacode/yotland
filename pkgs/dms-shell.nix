@@ -45,5 +45,8 @@ dms-shell.overrideAttrs (o: {
     sed -i 's/SettingsData\.monoFontFamily/SettingsData.fontFamily/' ../quickshell/Modules/ProcessList/*.qml
     substituteInPlace ../quickshell/Services/KeybindsService.qml \
       --replace-fail 'property bool available: CompositorService.isAqueous || CompositorService.isNiri || CompositorService.isHyprland ||' 'property bool available: CompositorService.isAqueous || CompositorService.isNiri ||'
+    # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
+    chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
+    patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
   '' + o.preBuild;
 })
