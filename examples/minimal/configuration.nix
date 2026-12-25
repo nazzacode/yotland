@@ -15,7 +15,7 @@
 
   programs.firefox.enable = true;
   networking.hostName = "yotland";
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   # yours comes from `nixos-generate-config`
   boot.loader.systemd-boot.enable = true;

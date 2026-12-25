@@ -14,6 +14,9 @@ in
     xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
 
     hardware.graphics.enable = lib.mkDefault true;
+    # Drivers are loaded into Hyprland itself, so they must not be newer than its C library: 26.11's Mesa wants glibc 2.43,
+    # the held Hyprland has 2.42 and would find no driver. The other way round is fine, so every app can use these.
+    hardware.graphics.package = lib.mkOverride 900 yotpkgs.mesa; # above the NixOS default, below yours
     hardware.bluetooth.enable = lib.mkDefault true;
     networking.networkmanager.enable = lib.mkDefault true;
     security.polkit.enable = true;
@@ -28,6 +31,14 @@ in
       enable = true;
       # the shell starts dark; without this, apps that ask the system start light until the first switch
       profiles.user.databases = [{ settings."org/gnome/desktop/interface".color-scheme = "prefer-dark"; }];
+    };
+
+    # started by hypr/hyprland.lua once the compositor is up; brings graphical-session.target, which the portal requires
+    systemd.user.targets.yotland-session = {
+      description = "Yotland session";
+      bindsTo = [ "graphical-session.target" ];
+      wants = [ "graphical-session-pre.target" ];
+      after = [ "graphical-session-pre.target" ];
     };
 
     fonts.fontconfig.enable = true; # the installer image turns it off
@@ -45,6 +56,7 @@ in
     home-manager.users.${cfg.user} = { config, ... }: {
       xdg.configFile."hypr/hyprland.lua".source = config.lib.file.mkOutOfStoreSymlink "/etc/yotland/root/hypr/init.lua";
       home.pointerCursor = {
+        enable = lib.mkDefault true;
         package = lib.mkDefault pkgs.adwaita-icon-theme;
         name = lib.mkDefault "Adwaita";
         size = lib.mkDefault 24;

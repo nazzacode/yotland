@@ -38,6 +38,9 @@ try:
         machine.succeed(user("dms ipc call theme dark"))
         machine.sleep(5)
         assert "prefer-dark" in scheme()
+    with subtest("the portal runs and tells apps it is dark"):
+        portal = "su - yotland -c 'export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'"
+        assert "uint32 1" in machine.succeed(portal)
     machine.sleep(10)
     machine.screenshot("1-desktop")
 
@@ -83,5 +86,7 @@ try:
         machine.sleep(3)
         machine.send_chars("yotland\n", delay=0.1)
         machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=120)
+        machine.sleep(5)
+        machine.succeed(portal)
 finally:
     dump()

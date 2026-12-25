@@ -59,7 +59,7 @@ That is a virtual machine that draws on the CPU: no blur, no animation, a still 
 
 ## Install
 
-NixOS 26.05 with flakes:
+NixOS 26.11 with flakes:
 
 ```nix
 # flake.nix

@@ -3,7 +3,7 @@
 let
   cfg = config.yotland;
   dm = config.services.displayManager;
-  other = dm.gdm.enable || dm.sddm.enable || dm.ly.enable || dm.dms-greeter.enable || config.services.xserver.displayManager.lightdm.enable;
+  other = dm.gdm.enable || dm.sddm.enable || dm.ly.enable || dm.dux-greeter.enable || config.services.xserver.displayManager.lightdm.enable;
   # Hyprland also ships an entry that needs uwsm, which is not installed: choosing it drops you back at the login
   sessions = pkgs.runCommand "yotland-sessions" { } ''
     mkdir $out; cp ${dm.sessionData.desktops}/share/wayland-sessions/*.desktop $out; rm -f $out/hyprland-uwsm.desktop

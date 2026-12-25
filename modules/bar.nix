@@ -7,9 +7,10 @@ let
 in
 {
   config = lib.mkIf cfg.bar.enable {
-    programs.dms-shell = {
+    programs.dux-shell = { # its name since NixOS 26.11
       enable = true;
       package = yotpkgs.dms-shell;
+      quickshell.package = yotpkgs.quickshell;
       systemd.enable = false; # hypr/hyprland.lua starts it, so it never runs inside another desktop
       plugins = {
         glassLevel.src = yotland-root + "/dms/plugins/glassLevel";
@@ -17,7 +18,9 @@ in
       };
     };
 
-    environment.systemPackages = [ yotpkgs.yot-icons ]; # one size and corner for every app icon: yot-icons glass|colour|tint|off
+    services.power-profiles-daemon.enable = lib.mkDefault true;
+    # dgop, khal, wtype: built into 2.x, separate programs for 1.6
+    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-icons ]; # yot-icons: one size and corner for every app icon: yot-icons glass|colour|tint|off
 
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
     # Reload once more when the colour file lands.

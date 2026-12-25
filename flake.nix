@@ -2,11 +2,12 @@
   description = "Yotland: a keyboard-first Hyprland desktop for NixOS";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # Hyprland, its plugins and the shell move fast → from unstable, all three from the same revision
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Hyprland 0.56.2, its plugins and the shell, all from this one revision. Held back on purpose: the glass tabs do not
+    # build on the 0.57 that 26.11 ships. The revision is in the URL, so `nix flake update` leaves it alone.
+    nixpkgs-hyprland.url = "github:NixOS/nixpkgs/e158d9ed9b51c98974c5e66e1ba1c9e0255fecaa";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     arpeggio = {
@@ -15,11 +16,11 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, nixpkgs-unstable, home-manager, arpeggio }:
+  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio }:
     let
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
-      yotpkgs = import ./pkgs { inherit pkgs; unstable = nixpkgs-unstable.legacyPackages.${system}; };
+      yotpkgs = import ./pkgs { inherit pkgs; held = nixpkgs-hyprland.legacyPackages.${system}; };
       module = import ./modules { inherit yotpkgs arpeggio; root = import ./root.nix { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;

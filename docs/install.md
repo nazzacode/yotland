@@ -20,7 +20,7 @@ The first run compiles Hyprland, which takes from 15 minutes to an hour. See [li
 
 ## 2. Add it to NixOS
 
-Needs NixOS 26.05 with flakes.
+Needs NixOS 26.11 with flakes.
 
 ```nix
 # flake.nix

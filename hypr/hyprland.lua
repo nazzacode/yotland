@@ -217,6 +217,9 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 ---------------- shell (DankMaterialShell) ----------------
 hl.on("hyprland.start", function()
+  -- since NixOS 26.11 the portal (dark mode for apps, file pickers, screen sharing) runs only inside graphical-session.target.
+  -- Stop first: a target left over from the last login still has that login's display
+  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP; systemctl --user stop yotland-session.target; systemctl --user start yotland-session.target")
   hl.exec_cmd("echo Xft.dpi: " .. math.floor(96 * (tonumber(host.scale) or 1) + 0.5) .. " | xrdb -merge") -- pairs with xwayland.force_zero_scaling
   -- adopt the keyring GDM's PAM unlocked at login; else it dies and Vivaldi dbus-spawns a locked one → password prompt
   hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")

@@ -8,5 +8,5 @@
     login.autoLogin = true;
   };
   security.sudo.wheelNeedsPassword = false;
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 }
