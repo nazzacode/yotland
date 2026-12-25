@@ -24,17 +24,11 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `d w` | display: pick wallpaper | `M-w` |
 | `d ]` | display: next wallpaper |  |
 | `d W` | display: wallpaper off |  |
-| `d p` | display: pause wallpaper |  |
-| `d P` | display: resume wallpaper |  |
 | `d b k` | display: brightness: brighter |  |
 | `d b j` | display: brightness: dimmer |  |
 | `d g h` | display: glass: clearer | `M-A--` |
 | `d g l` | display: glass: more tinted | `M-A-=` |
 | `d g 0` | display: glass: default | `M-A-0` |
-| `d g 1` | display: glass: clear |  |
-| `d g 2` | display: glass: light tint |  |
-| `d g 3` | display: glass: tinted |  |
-| `d g 4` | display: glass: solid |  |
 | `h k` | help: key sheet | `M-/` |
 | `h d` | help: key list (searchable) |  |
 | `m space` | media: play / pause |  |
@@ -69,11 +63,6 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `x s` | scratch: window into / out of scratch | `M-S-'` |
 | `x d` | scratch: drop-down terminal | `M-S-RET` |
 | `x t` | scratch: terminal into scratch |  |
-| `x c` | scratch: slot: centre |  |
-| `x h` | scratch: slot: left |  |
-| `x l` | scratch: slot: right |  |
-| `x k` | scratch: slot: top |  |
-| `x j` | scratch: slot: bottom |  |
 | `w h` | window: focus left | `M-h` |
 | `w j` | window: focus down | `M-j` |
 | `w k` | window: focus up | `M-k` |

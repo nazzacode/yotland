@@ -62,8 +62,6 @@ return function(ctx, h)
       { "w", "pick wallpaper", "wallpick", chord = "M-w" },
       { "]", "next wallpaper", "livewall next" },
       { "W", "wallpaper off", "livewall off" },
-      { "p", "pause wallpaper", "livewall pause" },
-      { "P", "resume wallpaper", "livewall resume" },
       { "b", "brightness", {
         { "k", "brighter", dms("brightness", "increment 5 ''") },
         { "j", "dimmer", dms("brightness", "decrement 5 ''") },
@@ -72,8 +70,6 @@ return function(ctx, h)
         { "h", "clearer", bin("glass-level -0.1"), chord = "M-A--", alias = "transparency" },
         { "l", "more tinted", bin("glass-level +0.1"), chord = "M-A-=", alias = "opaque transparency" },
         { "0", "default", bin("glass-level default"), chord = "M-A-0" },
-        { "1", "clear", bin("glass-level 0") }, { "2", "light tint", bin("glass-level 0.25") },
-        { "3", "tinted", bin("glass-level 0.75") }, { "4", "solid", bin("glass-level 1") },
       }, sticky = true },
     } },
 
@@ -129,11 +125,6 @@ return function(ctx, h)
       { "s", "window into / out of scratch", ctx.scratch.in_out, chord = "M-S-'" },
       { "d", "drop-down terminal", ctx.scratch.term, chord = "M-S-RET", alias = "quake" },
       { "t", "terminal into scratch", ctx.scratch.scratch_term, alias = "new shell" },
-      { "c", "slot: centre", ctx.scratch.to("c") },
-      { "h", "slot: left", ctx.scratch.to("l") },
-      { "l", "slot: right", ctx.scratch.to("r") },
-      { "k", "slot: top", ctx.scratch.to("t") },
-      { "j", "slot: bottom", ctx.scratch.to("b") },
     } },
 
     { "w", "window", {
