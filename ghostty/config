@@ -1,0 +1,29 @@
+# Yotland terminal. Live dotfile (no rebuild): ghostty reloads on C-S-, or SIGUSR2.
+# Glass: background-opacity fades only the bg → text stays fully opaque (Hyprland window
+# opacity, as VS Code uses, fades text too). Hyprland blurs what shows through.
+
+# light/dark follows DMS: it sets GTK color-scheme (prefer-dark | default) on mode toggle
+theme = light:yotland-light,dark:yotland-dark
+
+# DejaVu Sans Mono = what alacritty drew ("monospace"); icons come from ghostty's built-in Nerd symbols
+font-family = DejaVu Sans Mono
+font-size = 11
+adjust-cell-height = 8%
+# linear-corrected: gamma-correct glyph edges → crisper, no dark-on-light fattening
+alpha-blending = linear-corrected
+
+window-decoration = none
+gtk-titlebar = false
+window-padding-x = 14
+window-padding-y = 12
+window-padding-balance = true
+window-padding-color = extend
+window-inherit-working-directory = true
+
+cursor-style = bar
+cursor-style-blink = true
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+confirm-close-surface = false
+gtk-single-instance = true
+unfocused-split-opacity = 0.85

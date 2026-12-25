@@ -1,0 +1,123 @@
+{
+ "bounds": {
+  "lo": 18.1,
+  "hi": 226.6
+ },
+ "night": [
+  "antarctica-southern-lights",
+  "earth-iss",
+  "europe-at-night"
+ ],
+ "walls": {
+  "alaskan-jellyfish-light": [
+   60.6,
+   109.8,
+   169.6
+  ],
+  "antarctica-southern-lights": [
+   0.0,
+   1.0,
+   64.0
+  ],
+  "china-day": [
+   22.6,
+   70.0,
+   200.9
+  ],
+  "dubai-day": [
+   23.9,
+   90.9,
+   167.6
+  ],
+  "dubai-skyline": [
+   60.2,
+   120.8,
+   190.8
+  ],
+  "earth-iss": [
+   0.0,
+   64.8,
+   125.1
+  ],
+  "europe-at-night": [
+   2.2,
+   9.3,
+   60.4
+  ],
+  "grand-canyon-river-valley": [
+   18.1,
+   59.4,
+   226.6
+  ],
+  "greenland-dusk": [
+   47.9,
+   75.0,
+   134.0
+  ],
+  "hawaii-day": [
+   40.8,
+   67.4,
+   192.1
+  ],
+  "hong-kong-day": [
+   38.8,
+   90.1,
+   187.1
+  ],
+  "hong-kong-horizon": [
+   28.2,
+   87.2,
+   221.1
+  ],
+  "liwa-dune-fields": [
+   109.3,
+   155.1,
+   178.6
+  ],
+  "london-day": [
+   26.6,
+   71.9,
+   183.4
+  ],
+  "new-york-day": [
+   35.1,
+   115.5,
+   210.4
+  ],
+  "oregon-coastline": [
+   27.3,
+   79.4,
+   213.3
+  ],
+  "scotland-castle": [
+   28.8,
+   84.8,
+   225.4
+  ],
+  "scotland-coast": [
+   18.1,
+   47.3,
+   74.5
+  ],
+  "scotland-loch": [
+   71.9,
+   111.3,
+   193.5
+  ],
+  "sequoia-sunrise": [
+   21.9,
+   42.3,
+   102.1
+  ],
+  "tahoe-morning": [
+   29.2,
+   125.9,
+   162.3
+  ],
+  "yosemite-clouds": [
+   93.1,
+   158.0,
+   197.6
+  ]
+ }
+}

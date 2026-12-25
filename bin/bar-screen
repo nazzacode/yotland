@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Full DMS bar on ONE screen, workspace pill alone on the others.
+  bar-screen           sync to the connected screens (Hyprland runs this on monitor add / reload)
+  bar-screen next      move the full bar to the next connected screen
+  bar-screen <name>    … to that screen (eDP-1, DP-2, …)
+Choice persists in ~/.local/state/yotland/bar-screen; not connected → laptop panel, else first screen.
+Pill bar (id "pill") = copy of the main bar minus left/right widgets, so design tokens / glass follow."""
+import json, os, subprocess, sys
+from pathlib import Path
+
+SETTINGS = Path.home() / ".config/DankMaterialShell/settings.json"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "yotland/bar-screen"
+
+def screens():
+    env = {k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"}
+    out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, env=env).stdout
+    return [m["name"] for m in json.loads(out or "[]") if not m.get("disabled")]
+
+def pick(arg, names, saved):
+    cur = effective(saved, names)
+    if arg == "next":
+        return names[(names.index(cur) + 1) % len(names)]
+    return arg if arg in names else saved
+
+def effective(choice, names):
+    return choice if choice in names else next((n for n in names if n.startswith("eDP")), names[0])
+
+def apply(s, main, names):
+    bars = s.get("barConfigs", [])
+    base = next((b for b in bars if b.get("id") == "default"), None)
+    if not base:
+        return s
+    full = {**base, "screenPreferences": [main], "showOnLastDisplay": True}
+    pill = {**full, "id": "pill", "name": "Workspace pill", "leftWidgets": [], "rightWidgets": [],
+            "screenPreferences": [n for n in names if n != main], "showOnLastDisplay": False}
+    rest = [b for b in bars if b.get("id") not in ("default", "pill")]
+    return {**s, "barConfigs": [full, pill, *rest]}
+
+def main():
+    names = screens()
+    if not SETTINGS.exists() or not names:
+        return 0
+    arg = sys.argv[1] if len(sys.argv) > 1 else None
+    saved = STATE.read_text().strip() if STATE.exists() else ""
+    choice = pick(arg, names, saved) if arg else saved
+    if arg and arg != "next" and arg not in names:
+        print(f"bar-screen: {arg} not connected ({', '.join(names)})", file=sys.stderr)
+        return 1
+    if choice != saved:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.write_text(choice + "\n")
+    s = json.loads(SETTINGS.read_text())
+    new = apply(s, effective(choice, names), names)
+    if new != s:
+        tmp = SETTINGS.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(new, indent=2) + "\n")
+        os.replace(tmp, SETTINGS)
+    print("bar-screen:", effective(choice, names), "· pill:", ", ".join(n for n in names if n != effective(choice, names)) or "—")
+
+if __name__ == "__main__":
+    sys.exit(main())

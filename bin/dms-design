@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Push Yotland design tokens (design/tokens.json) into DMS settings.json. Idempotent; DMS reloads live."""
+import json, os, sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SETTINGS = Path.home() / ".config/DankMaterialShell/settings.json"
+
+# DMS 1.6.2 Theme.qml: pill = snapEven(26 + 0.6*innerPadding); bar text = round(12*fontScale)
+bar = lambda t: {
+    "innerPadding": round((t["pill"] - 26) / 0.6),
+    "fontScale": round(t["text"] / 12, 4),
+    "widgetPadding": t["pad"],
+    "spacing": t["gap"],
+}
+top = lambda t: {"cornerRadius": t["radius"]}
+# active workspace = smoked glass chip (neutral, not accent); dark enough that the label stays light
+look = {"workspaceColorMode": "custom", "workspaceFocusedCustomColor": "#664e5a6c",
+        "dockAutoHide": False, "dockSmartAutoHide": False}  # dock: on or off (bin/bars, M-b), no hover reveal
+
+def apply(s, t):
+    return {**s, **top(t), **look, "barConfigs": [{**b, **bar(t)} for b in s.get("barConfigs", [])]}
+
+def main():
+    if not SETTINGS.exists():
+        return 0  # no DMS on this machine / first run
+    t = json.loads((REPO / "design/tokens.json").read_text())
+    s = json.loads(SETTINGS.read_text())
+    new = apply(s, t)
+    if new == s:
+        return 0
+    tmp = SETTINGS.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(new, indent=2) + "\n")
+    os.replace(tmp, SETTINGS)
+    print("dms-design:", bar(t), top(t))
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,12 @@
+{
+    "id": "glassLevel",
+    "name": "Glass",
+    "description": "Liquid Glass level slider (clear ↔ tinted), drives bin/glass-level",
+    "version": "1.0.0",
+    "author": "Yotland",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./GlassLevel.qml",
+    "icon": "blur_on",
+    "permissions": ["settings_read", "settings_write", "process"]
+}

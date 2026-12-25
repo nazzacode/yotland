@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# apgo-app quit|kill|restart · act on the focused window's whole app (pid), not just the window.
+# quit = TERM (app saves session), kill = KILL, restart = TERM → wait ≤10 s → KILL → relaunch.
+# Relaunch: desktop entry matching class (id or StartupWMClass) via gtk-launch, else the old argv.
+set -u
+mode=${1:?quit|kill|restart}
+info=$(hyprctl activewindow)
+pid=$(awk '/^\tpid:/{print $2}' <<<"$info")
+class=$(awk '/^\tclass:/{print $2}' <<<"$info")
+fail() { notify-send -a apgo "✕ app $mode" "$*"; echo "$*" >&2; exit 1; }
+[ -n "$pid" ] && [ "$pid" -gt 1 ] || fail "no focused window"
+
+entry() { # desktop id for $class, or nothing
+  local d f
+  for d in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS//:/ }; do
+    f=$d/applications/$class.desktop
+    [ -f "$f" ] && { basename "$f" .desktop; return; }
+  done
+  for d in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS//:/ }; do
+    f=$(grep -lix "StartupWMClass=$class" "$d"/applications/*.desktop 2>/dev/null | head -1)
+    [ -n "$f" ] && { basename "$f" .desktop; return; }
+  done
+}
+
+gone() { for _ in $(seq "$1"); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
+
+case $mode in
+  quit) kill -TERM "$pid" ;;
+  kill) kill -KILL "$pid" ;;
+  restart)
+    id=$(entry)
+    argv=$(tr '\0' ' ' </proc/"$pid"/cmdline)
+    kill -TERM "$pid"
+    gone 100 || { kill -KILL "$pid"; gone 20 || fail "$class ($pid) won't die"; }
+    if [ -n "$id" ]; then gtk-launch "$id"
+    else setsid sh -c "$argv" </dev/null >/dev/null 2>&1 &
+    fi ;;
+  *) fail "unknown mode" ;;
+esac
