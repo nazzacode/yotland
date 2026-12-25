@@ -8,7 +8,6 @@ let
     defaultText = lib.literalExpression "config.yotland.enable";
     description = what;
   };
-  px = default: mkOption { type = types.ints.unsigned; inherit default; description = "Logical pixels."; };
 in
 {
   options.yotland = {
@@ -23,7 +22,7 @@ in
     liveDir = mkOption {
       type = types.nullOr types.str;
       default = null;
-      example = "/home/you/src/yotland";
+      internal = true; # for working on Yotland itself: CONTRIBUTING.md
       description = ''
         A checkout of this repository to run from, so that saving a file changes the desktop at once.
         `null` runs a read-only copy from the Nix store.
@@ -53,11 +52,10 @@ in
           large screen. `software`: no blur, shadows or animations, for virtual machines without a GPU.
         '';
       };
-      gaps = {
-        innerVertical = px 40;
-        outerVertical = px 82;
-        innerHorizontal = px 40;
-        outerHorizontal = px 82;
+      gaps = mkOption {
+        type = types.ints.unsigned;
+        default = 82;
+        description = "Space between the windows and the screen edge, in logical pixels. Between two windows it is half of that.";
       };
     };
 
@@ -80,20 +78,7 @@ in
         description = "Tapping `Super` alone opens the leader. Uses keyd, which reads every keyboard. Off: `Super+Space` only.";
       };
     };
-    wallpaper = {
-      enable = part "Live wallpapers (video and shaders) and the `Super+W` picker.";
-      dir = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        example = "/home/you/Pictures/wallpapers";
-        description = "Folder with your own `live/` videos and `static/` images. `null` means `~/Pictures/wallpapers`.";
-      };
-      default = mkOption {
-        type = types.str;
-        default = "/etc/yotland/root/shaders/aurora.glsl";
-        description = "Wallpaper used until you pick one.";
-      };
-    };
+    wallpaper.enable = part "Live wallpapers (video and shaders) and the `Super+W` picker.";
     rescue.enable = part "Restart on your own config after a crash, rescue keys that work while the compositor hangs, and a log guard.";
 
     webapps = {

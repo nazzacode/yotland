@@ -73,48 +73,9 @@ boolean
 config.yotland.enable
 ```
 
-## yotland.host.gaps.innerHorizontal
+## yotland.host.gaps
 
-Logical pixels.
-
-*Type:*
-unsigned integer, meaning >=0
-
-*Default:*
-
-```nix
-40
-```
-
-## yotland.host.gaps.innerVertical
-
-Logical pixels.
-
-*Type:*
-unsigned integer, meaning >=0
-
-*Default:*
-
-```nix
-40
-```
-
-## yotland.host.gaps.outerHorizontal
-
-Logical pixels.
-
-*Type:*
-unsigned integer, meaning >=0
-
-*Default:*
-
-```nix
-82
-```
-
-## yotland.host.gaps.outerVertical
-
-Logical pixels.
+Space between the windows and the screen edge, in logical pixels. Between two windows it is half of that.
 
 *Type:*
 unsigned integer, meaning >=0
@@ -275,26 +236,6 @@ boolean
 config.yotland.leader.enable
 ```
 
-## yotland.liveDir
-
-A checkout of this repository to run from, so that saving a file changes the desktop at once.
-` null ` runs a read-only copy from the Nix store.
-
-*Type:*
-null or string
-
-*Default:*
-
-```nix
-null
-```
-
-*Example:*
-
-```nix
-"/home/you/src/yotland"
-```
-
 ## yotland.login.enable
 
 A small text login screen (greetd). Turned off by itself when another display manager is on.
@@ -384,38 +325,6 @@ boolean
 
 ```nix
 config.yotland.enable
-```
-
-## yotland.wallpaper.default
-
-Wallpaper used until you pick one.
-
-*Type:*
-string
-
-*Default:*
-
-```nix
-"/etc/yotland/root/shaders/aurora.glsl"
-```
-
-## yotland.wallpaper.dir
-
-Folder with your own ` live/ ` videos and ` static/ ` images. ` null ` means ` ~/Pictures/wallpapers `.
-
-*Type:*
-null or string
-
-*Default:*
-
-```nix
-null
-```
-
-*Example:*
-
-```nix
-"/home/you/Pictures/wallpapers"
 ```
 
 ## yotland.webapps.enable

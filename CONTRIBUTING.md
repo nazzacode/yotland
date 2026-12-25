@@ -13,6 +13,8 @@ nix build -L .#checks.x86_64-linux.desktop # boots it in a virtual machine
 nix run .#docs-update                      # after changing keys, the leader tree or options
 ```
 
+To see changes as you save them, run the desktop from your clone: set `yotland.liveDir = "/home/you/src/yotland";` and rebuild once. From then on, saving a Lua file reloads the desktop, and a file that fails to load leaves the last good one running. Changes to `modules/` and `pkgs/` still need a rebuild.
+
 ## Rules of the code
 
 - small files, functions over state

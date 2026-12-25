@@ -8,7 +8,7 @@ let
     inherit parts;
     inherit (h) keyboard scale profile monitors;
     keyboard_options = h.keyboardOptions;
-    gaps = { iv = h.gaps.innerVertical; v = h.gaps.outerVertical; ih = h.gaps.innerHorizontal; h = h.gaps.outerHorizontal; };
+    gaps = { iv = h.gaps / 2; v = h.gaps; ih = h.gaps / 2; h = h.gaps; };
     terminal = cfg.terminal.command;
     inherit (cfg) browser files;
     tap_super = cfg.leader.tapSuper;
