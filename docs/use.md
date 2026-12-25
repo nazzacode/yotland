@@ -2,6 +2,8 @@
 
 Tap `Super` for the menu. `Super+/` shows every key; type to filter it.
 
+![The key sheet: a table of go, move and rearrange, then the single keys by group](img/keys.webp)
+
 ## Keys
 
 | Key | Does |
@@ -47,13 +49,17 @@ Everything always fits the screen; nothing scrolls. Each workspace remembers its
 
 Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `d g l` makes the glass more tinted. After a quarter of a second the choices appear. If something has a direct key, the menu shows it next to the entry. `/` searches the whole menu.
 
+![The menu after a tap on Super](img/menu.webp)
+
 ## Glass
 
 `Super+Alt+-` clearer, `Super+Alt+=` more tinted, `Super+Alt+0` back. One level for the bar, its popups, the tabs and the terminal. There is a slider in the control centre too. `Super+Shift+T` switches between dark and light.
 
 ## Bar and wallpaper
 
-- `Super+P` hides the bar. `Super+Shift+P` switches between pills and plain text.
+- `Super+P` hides the bar. `Super+Shift+P` switches between pills (above) and plain text (below):
+
+  ![The same bar twice, as pills and as plain text](img/bar.webp)
 - `Super+Alt+M` moves the full bar to the next screen; the others keep the workspaces
 - `Super+N` shows a dock, for the mouse
 - `Super+O` overview, `Super+Shift+V` clipboard

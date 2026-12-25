@@ -1,6 +1,6 @@
-<!-- film 1, hero, directly under the title: docs/img/hero.webp -->
-
 # Yotland
+
+![The menu opens over an editor and a web page. The keys o and l open a page of book covers as a tab; closing it brings the editor back.](docs/img/hero.webp)
 
 A Linux desktop driven from the keyboard, with tabs instead of tiles, and glass. Built on [Hyprland](https://hyprland.org) and NixOS.
 
@@ -22,19 +22,19 @@ The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. 
 
 - Windows: a new window opens as a tab on the one you are in, and nothing on screen moves. Move a tab sideways and it becomes a column. Columns always fit the screen. The layout is [Colonnade](https://github.com/nazzacode/colonnade).
 
-<!-- film 2: tabs to columns and back: docs/img/layout.webp -->
+![Three tabs become columns, one joins the tabs next to it, and all become tabs again](docs/img/layout.webp)
 
 - Keys: `Super` goes, `Super+Shift` moves. That holds for windows, workspaces and monitors. `Super+/` shows them all.
-- Menu: tap `Super` and type a few letters for everything else. It shows the direct key as you go. This is [Arpeggio](https://github.com/nazzacode/arpeggio).
-
-<!-- film 3: tap Super, o, b: docs/img/leader.webp -->
+- Menu: tap `Super` and type a few letters for everything else. It shows the direct key as you go. In the film at the top, `o` `l` opens a web app called Librarian; your own web apps get a letter the same way. This is [Arpeggio](https://github.com/nazzacode/arpeggio).
 
 - Glass: bar, popups, tabs and terminal share one level, on `Super+Alt+-` and `Super+Alt+=`. The tint is computed from text contrast against a set of sample wallpapers.
 
-<!-- film 4: the glass level from clear to solid: docs/img/glass.webp -->
+![The bar, an editor and a web page go from clear to dark and back over a bright wallpaper](docs/img/glass.webp)
 
 - Wallpaper: pictures, videos and shaders on one shelf, on `Super+W`. This is [Wallpick](https://github.com/nazzacode/wallpick).
 - Staying up: if the config breaks, the last version that loaded keeps running and a notification names the error. [When it breaks](docs/fix.md)
+
+The films were made in a virtual machine without a graphics card, slowed down for recording, so they say nothing about speed. The web pages are glass through [Glass Mode](https://github.com/nazzacode/glass-mode), a separate extension for Firefox and Zen.
 
 ## Install
 
