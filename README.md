@@ -6,7 +6,7 @@ A Linux desktop driven from the keyboard, with tabs instead of tiles and glass t
 
 [Install](docs/install.md) · [Keys](docs/keys.md) · [Options](docs/generated/options.md) · [How it fits together](docs/architecture.md) · [Known limits](docs/limits.md)
 
-Status: early. It is one person's daily desktop, opened up. It runs on two machines and in a virtual machine.
+Status: early. It is one person's daily desktop, opened up. That desktop runs on two machines; this packaged version has so far run only in virtual machines.
 
 ## Try it
 
