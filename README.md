@@ -1,12 +1,18 @@
-# Yotland
+# YOTLAND
+
+**Year Of The Linux And NixOS Desktop.** Clean, keyboard-driven, out of the way.
+
+[![ci](https://github.com/nazzacode/yotland/actions/workflows/ci.yml/badge.svg)](https://github.com/nazzacode/yotland/actions/workflows/ci.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-444)](LICENSE)
+[![NixOS 26.11](https://img.shields.io/badge/NixOS-26.11-444)](docs/install.md)
+
+[Install](docs/install.md) · [Use](docs/use.md) · [Change](docs/change.md) · [Keys](docs/generated/keys.md) · [Options](docs/generated/options.md) · [When it breaks](docs/fix.md) · [Roadmap](docs/roadmap.md)
 
 ![The menu opens over an editor and a web page. The keys o and l open a page of book covers as a tab; closing it brings the editor back.](docs/img/hero.webp)
 
-A Linux desktop driven from the keyboard, with tabs instead of tiles, and glass. Built on [Hyprland](https://hyprland.org) and NixOS.
+I have always used Windows and Linux, and was a big xmonad fan. I wanted a desktop that is beautiful, works, and leaves me alone.
 
-[Install](docs/install.md) · [Use](docs/use.md) · [Change](docs/change.md) · [When it breaks](docs/fix.md) · [Keys](docs/generated/keys.md) · [Options](docs/generated/options.md)
-
-Status: early. It is one person's daily desktop, opened up. That desktop runs on two machines; this packaged version has so far run only in virtual machines.
+Built on [Hyprland](https://hyprland.org) and NixOS. Early: one person's daily desktop on two machines. This packaged version has so far run only in virtual machines.
 
 ## Try it
 
@@ -18,23 +24,28 @@ nix run github:nazzacode/yotland#vm
 
 The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. To see the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run downloads about 3 GB and compiles four small programs.
 
-## What it does
+## The parts
 
-- Windows: a new window opens as a tab on the one you are in, and nothing on screen moves. Move a tab sideways and it becomes a column. Columns always fit the screen. The layout is [Colonnade](https://github.com/nazzacode/colonnade).
+Colonnade, Arpeggio, Wallpick and Glass Mode have their own pages and also work without Yotland.
 
-![Three tabs become columns, one joins the tabs next to it, and all become tabs again](docs/img/layout.webp)
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://github.com/nazzacode/colonnade"><img src="docs/img/layout.webp" alt="Three tabs become columns, one joins the tabs next to it, and all become tabs again"></a><br><b><a href="https://github.com/nazzacode/colonnade">Colonnade</a></b>, windows<br>A new window opens as a tab. Move it sideways and it becomes a column. Columns always fit the screen.</td>
+<td width="50%" valign="top"><a href="https://github.com/nazzacode/arpeggio"><img src="docs/img/arpeggio.webp" alt="A tap on Super opens a small menu of letters"></a><br><b><a href="https://github.com/nazzacode/arpeggio">Arpeggio</a></b>, menu<br>Tap <code>Super</code>, then a letter or two. It shows the direct key as you go.</td>
+</tr>
+<tr>
+<td valign="top"><a href="https://github.com/nazzacode/wallpick"><img src="docs/img/wallpick.webp" alt="Wallpapers on a tilted shelf, the middle one large"></a><br><b><a href="https://github.com/nazzacode/wallpick">Wallpick</a></b>, wallpaper<br>Pictures, videos and shaders on one shelf. <code>Super+W</code></td>
+<td valign="top"><img src="docs/img/glass.webp" alt="The bar, an editor and a web page go from clear to dark and back over a bright wallpaper"><br><b>Glass</b><br>Bar, popups, tabs and terminal share one level. The tint is worked out so that text stays readable. <code>Super+Alt+-</code> <code>Super+Alt+=</code></td>
+</tr>
+<tr>
+<td valign="top"><a href="https://github.com/nazzacode/glass-mode"><img src="docs/img/glass-mode.webp" alt="A documentation page seen through dark glass"></a><br><b><a href="https://github.com/nazzacode/glass-mode">Glass Mode</a></b>, web pages<br>The same glass inside Firefox and Zen. A separate extension.</td>
+<td valign="top"><a href="docs/use.md#keys"><img src="docs/img/keys.webp" alt="The key sheet: a table of go, move and rearrange, then the single keys by group"></a><br><b>Keys</b><br><code>Super</code> goes, <code>Super+Shift</code> moves. For windows, workspaces and monitors alike. <code>Super+/</code> shows them all.</td>
+</tr>
+</table>
 
-- Keys: `Super` goes, `Super+Shift` moves. That holds for windows, workspaces and monitors. `Super+/` shows them all.
-- Menu: tap `Super` and type a few letters for everything else. It shows the direct key as you go. In the film at the top, `o` `l` opens a web app called Librarian; your own web apps get a letter the same way. This is [Arpeggio](https://github.com/nazzacode/arpeggio).
+And if the config breaks, the last version that loaded keeps running, and a notification names the error. [When it breaks](docs/fix.md)
 
-- Glass: bar, popups, tabs and terminal share one level, on `Super+Alt+-` and `Super+Alt+=`. The tint is computed from text contrast against a set of sample wallpapers.
-
-![The bar, an editor and a web page go from clear to dark and back over a bright wallpaper](docs/img/glass.webp)
-
-- Wallpaper: pictures, videos and shaders on one shelf, on `Super+W`. This is [Wallpick](https://github.com/nazzacode/wallpick).
-- Staying up: if the config breaks, the last version that loaded keeps running and a notification names the error. [When it breaks](docs/fix.md)
-
-The films were made in a virtual machine without a graphics card, slowed down for recording, so they say nothing about speed. The web pages are glass through [Glass Mode](https://github.com/nazzacode/glass-mode), a separate extension for Firefox and Zen.
+The films were made in a virtual machine without a graphics card, slowed down for recording, so they say nothing about speed.
 
 ## Install
 
@@ -58,8 +69,6 @@ Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar.
 
 Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distributions too.
 
-What comes next: [roadmap](docs/roadmap.md)
-
 ## Why
 
 I always wanted to build my own operating system. I had the whole picture, and it was far too much work.
@@ -73,6 +82,10 @@ With AI, now my time is free. Linux always gave me more freedom than a Mac, with
 It is also practice for a headset. In AR there is no monitor edge, a mouse is awkward, and every window floats over the world. So windows must be reachable from the keyboard alone, the interface must stay small, and glass must stay readable over whatever is behind it. Yotland is where I work those out on a flat screen first.
 
 The window model owes most to i3's tabbed layout, PaperWM and niri. The leader comes from Emacs which-key and Spacemacs.
+
+## Taking part
+
+What comes next is on the [roadmap](docs/roadmap.md). To work on it: [CONTRIBUTING](.github/CONTRIBUTING.md). Everything the desktop runs is in [`desktop/`](desktop), the NixOS options are in [`modules/`](modules).
 
 ## Credits
 

@@ -10,7 +10,7 @@ let
 in
 pkgs.runCommand "yotland-docs-generated" { nativeBuildInputs = [ pkgs.lua5_5 ]; } ''
   mkdir $out
-  lua ${./keys.lua} ${self} $out ${colonnade}
+  lua ${./keys.lua} ${self}/desktop $out ${colonnade}
   {
     printf '# Options\n\nGenerated from `modules/options.nix`. Do not edit.\n\n'
     sed 's/\\\([.<>_-]\)/\1/g' ${doc.optionsCommonMark} | cat -s

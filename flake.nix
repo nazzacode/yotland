@@ -29,7 +29,7 @@
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
       yotpkgs = import ./pkgs { inherit pkgs wallpick; held = nixpkgs-hyprland.legacyPackages.${system}; };
-      module = import ./modules { inherit yotpkgs arpeggio colonnade; root = import ./root.nix { inherit (nixpkgs) lib; }; };
+      module = import ./modules { inherit yotpkgs arpeggio colonnade; root = import ./desktop { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
     in
@@ -59,7 +59,7 @@
       };
 
       nixosConfigurations = {
-        example = host [ ./examples/minimal/configuration.nix ];
+        example = host [ ./docs/examples/minimal/configuration.nix ];
         vm = host [ ./tests/vm.nix ];
         iso = host [ ./tests/iso.nix ];
       };
@@ -68,7 +68,7 @@
 
       devShells.${system}.default = pkgs.mkShell {
         packages = [ pkgs.lua5_5 pkgs.python3 ];
-        shellHook = "git config core.hooksPath .githooks";
+        shellHook = "git config core.hooksPath .github/hooks";
       };
     };
 }

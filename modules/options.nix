@@ -22,7 +22,7 @@ in
     liveDir = mkOption {
       type = types.nullOr types.str;
       default = null;
-      internal = true; # for working on Yotland itself: CONTRIBUTING.md
+      internal = true; # for working on Yotland itself: .github/CONTRIBUTING.md
       description = ''
         A checkout of this repository to run from, so that saving a file changes the desktop at once.
         `null` runs a read-only copy from the Nix store.

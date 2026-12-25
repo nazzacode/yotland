@@ -36,7 +36,7 @@ patched // {
   ws-names-watch = script "ws-names-watch" [ pkgs.inotify-tools ] (builtins.readFile ../scripts/ws-names-watch.sh);
   hypr-shim = hyprland: script "hypr-shim" (with pkgs; [ coreutils gawk ]) ''
     REAL=${lib.getExe hyprland}
-    RESCUE=${../hypr/rescue.lua}
+    RESCUE=${../desktop/hypr/rescue.lua}
     ${builtins.readFile ../scripts/hypr-shim.sh}
   '';
 }

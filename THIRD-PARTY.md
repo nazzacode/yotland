@@ -7,12 +7,12 @@
 | `pkgs/patches/hyprland-lua-layout-resize.patch` | [Hyprland](https://github.com/hyprwm/Hyprland), copyright 2022–2026 vaxerski | BSD-3-Clause, below |
 | `pkgs/patches/dms-*.patch`, `dms/settings.json` | [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell), named DankMaterialShell in the 1.6.2 used here, copyright 2025 Avenge Media LLC | MIT, same text as [LICENSE](LICENSE) |
 | `pkgs/patches/glass-tabs-yotland.patch` | [hypr-glass-tabs](https://github.com/EwhenJoo/hypr-glass-tabs), copyright 2026 EwhenJoo | MIT, same text |
-| `hypr/tab-icons/openai.svg`, `grok.svg` | [Lobe Icons](https://github.com/lobehub/lobe-icons), copyright 2023 LobeHub | MIT, same text |
-| `hypr/tab-icons/vscode.svg` | [Codicons](https://github.com/microsoft/vscode-codicons), Microsoft | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `desktop/hypr/tab-icons/openai.svg`, `grok.svg` | [Lobe Icons](https://github.com/lobehub/lobe-icons), copyright 2023 LobeHub | MIT, same text |
+| `desktop/hypr/tab-icons/vscode.svg` | [Codicons](https://github.com/microsoft/vscode-codicons), Microsoft | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-`hypr/tab-icons/` also holds redrawn marks of Luma, Onshape, Power Thesaurus and Readwise. These, and the logos fetched from Simple Icons, are trademarks of their owners. They are here to name the app a tab belongs to and imply no endorsement. If yours is here and you want it gone, open an issue.
+`desktop/hypr/tab-icons/` also holds redrawn marks of Luma, Onshape, Power Thesaurus and Readwise. These, and the logos fetched from Simple Icons, are trademarks of their owners. They are here to name the app a tab belongs to and imply no endorsement. If yours is here and you want it gone, open an issue.
 
-`wallpapers/aurora.jpg` is one frame of Wallpick's own aurora shader.
+`desktop/wallpapers/aurora.jpg` is one frame of Wallpick's own aurora shader.
 
 ## Fetched when you build, not in this repository
 

@@ -8,13 +8,13 @@ in
 {
   # config syntax + unit test of the last-good loader (Colonnade tests its layout and drawers itself)
   lua = run "yotland-lua" [ pkgs.lua5_5 ] ''
-    for f in hypr/*.lua leader/*.lua; do luac -p -o /dev/null "$f"; done
+    cd desktop; for f in hypr/*.lua leader/*.lua; do luac -p -o /dev/null "$f"; done
     cd hypr; for t in tests/*_test.lua; do lua "$t" .; done
   '';
-  # no personal strings (release/scrub-check.sh needs a git tree, so make one)
+  # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A
-    bash release/scrub-check.sh && touch $out
+    bash tests/scrub-check.sh && touch $out
   '';
   docs = pkgs.runCommand "yotland-docs" { } ''
     diff -ru ${self}/docs/generated ${self.packages.${pkgs.stdenv.hostPlatform.system}.docs} || { echo "run: nix run .#docs-update" >&2; exit 1; }
@@ -29,7 +29,7 @@ in
   '';
   example = self.nixosConfigurations.example.config.system.build.toplevel;
   # the configurations the docs print
-  boots-example = boots "example" { imports = [ ../examples/minimal/configuration.nix ]; };
+  boots-example = boots "example" { imports = [ ../docs/examples/minimal/configuration.nix ]; };
   boots-no-bar = boots "no-bar" { yotland.bar.enable = false; yotland.wallpaper.enable = false; };
   boots-layout-only = boots "layout-only" { yotland = lib.genAttrs [ "bar" "glass" "leader" "wallpaper" "webapps" ] (_: { enable = false; }); };
   # a part without the session does nothing, and says so

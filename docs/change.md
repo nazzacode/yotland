@@ -78,4 +78,4 @@ Change anything in the shell's own settings window: tap `Super`, `,`, `s`. It wr
 
 App icons are redrawn at one size with one corner. `yot-icons glass` is the default, one quiet colour; `yot-icons colour` keeps their own, `tint` uses the theme's, `off` leaves them alone. After installing a Flatpak, run `yot-icons`.
 
-Tab logos are picked by the rules in `hypr/tab-icons.lua`.
+Tab logos are picked by the rules in `desktop/hypr/tab-icons.lua`.
