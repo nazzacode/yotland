@@ -9,6 +9,7 @@ local yot = rawget(_G, "YOT")
 local root = (yot and yot.root) or os.getenv("YOTLAND_DIR") or "/etc/yotland/root"
 local base = os.getenv("YOTLAND_DIR") or "/etc/yotland/root" -- bin/, dms/ …: always the real tree, also when Lua runs from last-good
 local arpeggio = os.getenv("YOTLAND_ARPEGGIO") or "/etc/yotland/arpeggio"
+local colonnade_dir = os.getenv("YOTLAND_COLONNADE") or "/etc/yotland/colonnade" -- the layout, the scratch layer, mouse resize
 -- machine + parts, written by the NixOS module (yotland.host, yotland.<part>.enable); every field has a default here
 local set = (function()
   local ok, t = pcall(dofile, os.getenv("YOTLAND_SETTINGS") or "/etc/yotland/settings.lua")
@@ -487,9 +488,9 @@ local function nudge_gaps(dv, dh)
   end
 end
 local function reset_gaps() set_gaps({ iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih, h = GAPS0.h }) end
----------------- custom layout: colonnade (hypr/colonnade.lua) ----------------
+---------------- layout: Colonnade (github.com/nazzacode/colonnade) ----------------
 -- default on every ws: weighted columns, tabs join sideways / split down, drag to re-slot or resize.
-local colonnade = require("colonnade")(state_dir, ws_gaps, gap_drag)
+local colonnade = dofile(colonnade_dir .. "/layout.lua")(state_dir, ws_gaps, gap_drag)
 
 ---------------- keys ----------------
 -- One table → binds + Super+/ cheatsheet (keys.lua writes DMS JSON on reload, so they can't drift).
@@ -702,13 +703,15 @@ local function cycle(step)
   end
 end
 
--- scratch v2 (hypr/scratch.lua): 5 snap slots + drop-down terminal. Broken file → no-op stubs, keymap survives
+-- scratch layer (Colonnade's drawers): 5 snap slots + drop-down terminal. Broken file → no-op stubs, keymap survives
 local scratch = (function()
   local ok, m = pcall(function()
-    return dofile(root .. "/hypr/scratch.lua")({ terminal = terminal, tab_move = tab_move })
+    local drawers = dofile(colonnade_dir .. "/drawers.lua")
+    drawers().SOLO_PAT = { "^app%.zen_browser%.zen", "^webapp%-", "^chrome%-" } -- browsers open on the workspace, not in a slot
+    return drawers({ terminal = terminal, tab_move = tab_move })
   end)
   if ok then return m end
-  broken("scratch.lua", m)
+  broken("drawers.lua", m)
   return setmetatable({}, { __index = function() return function() return function() end end end })
 end)()
 
@@ -923,7 +926,7 @@ local function keymap(K)
     core("ws", "name workspace", one("Workspaces", "M-S-n", "name workspace (empty = clear)", exec("dms ipc call workspace-rename open")), { "name ws" }),
     core("ws", "overview", one("Workspaces", "M-o", "overview (DMS: live thumbnails, drag windows)", exec("dms ipc call hypr toggleOverview"))),
 
-    -- scratch v2 (scratch.lua): floating layer, 5 slots c l r t b that fit together. M-' (home row, next to M-;):
+    -- scratch layer: floating, 5 slots c l r t b that fit together. M-' (home row, next to M-;):
     -- M-` was awkward to reach, M-, went back to monitors
     core("ws", "scratch layer", one("Scratch", "M-apostrophe", "scratch layer show / hide", scratch.toggle), { "scratch" }),
     core("ws", "into / out of scratch", one("Scratch", "M-S-apostrophe", "window into scratch / back out (tiles)", scratch.in_out), { "scratch in/out" }),
@@ -1017,6 +1020,11 @@ local function keymap(K)
   })
 
   K.apply(keys)
+  -- Super + right-drag: the nearest border follows the mouse. Stock Hyprland tells a Lua layout nothing about mouse resizes
+  if part("layout") then
+    local here = function(ws) return ws ~= nil and (ws_layout[ws.id] or hl.get_config("general.layout")) == "lua:colonnade" end
+    dofile(colonnade_dir .. "/mouse.lua")(here)("SUPER", "mouse:273")
+  end
   K.write_sheet("yotland", "Yotland keys  ·  M Super · S Shift · C Ctrl", keys)
   K.write_overlay(keys, { kb = host.kb }) -- M-/ sheet (Arpeggio's shell/Sheet.qml)
 

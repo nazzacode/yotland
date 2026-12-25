@@ -14,14 +14,19 @@
       url = "github:nazzacode/arpeggio";
       flake = false;
     };
+    # git+https, because the repository is private for now: this way git's own login is used. Then: github:nazzacode/colonnade
+    colonnade = {
+      url = "git+https://github.com/nazzacode/colonnade?ref=mouse-no-warp"; # one fix, not on main yet
+      flake = false;
+    };
   };
 
-  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio }:
+  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio, colonnade }:
     let
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
       yotpkgs = import ./pkgs { inherit pkgs; held = nixpkgs-hyprland.legacyPackages.${system}; };
-      module = import ./modules { inherit yotpkgs arpeggio; root = import ./root.nix { inherit (nixpkgs) lib; }; };
+      module = import ./modules { inherit yotpkgs arpeggio colonnade; root = import ./root.nix { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
     in
@@ -36,7 +41,7 @@
         inherit (yotpkgs) dms-shell livewall wallpick hypr-rescue yot-config;
         inherit vm;
         iso = self.nixosConfigurations.iso.config.system.build.isoImage;
-        docs = import ./docs/generate.nix { inherit pkgs self; };
+        docs = import ./docs/generate.nix { inherit pkgs self colonnade; };
         default = vm;
       };
 

@@ -73,6 +73,22 @@ try:
         assert len(xs) == 2, xs
     machine.screenshot("3-columns")
 
+    with subtest("Super + right-drag moves the border"):
+        width = lambda: sorted((c["at"][0], c["size"][0]) for c in hypr("clients"))[0][1]
+        to = lambda x, y: machine.succeed(user(f"hyprctl dispatch \"hl.dsp.cursor.move({{ x = {x}, y = {y} }})\""))
+        before = width()
+        left = min(hypr("clients"), key=lambda c: c["at"][0])
+        x, y = left["at"][0] + left["size"][0] - 60, left["at"][1] + 200
+        to(x, y)
+        machine.send_monitor_command("sendkey meta_l 4000")
+        machine.sleep(1)
+        machine.send_monitor_command("mouse_button 2")
+        for i in range(1, 6): to(x - 40 * i, y)
+        machine.sleep(1)
+        machine.send_monitor_command("mouse_button 0")
+        machine.sleep(4)
+        assert before - 260 < width() < before - 140, (before, width())
+        machine.screenshot("3-dragged")
     with subtest("tapping Super opens the leader"):
         machine.send_key("meta_l")
         machine.sleep(2)

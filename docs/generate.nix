@@ -1,5 +1,5 @@
 # docs/generated: keys + leader from the running config, options from the module. Refresh: nix run .#docs-update
-{ pkgs, self }:
+{ pkgs, self, colonnade }:
 let
   inherit (pkgs) lib;
   eval = self.nixosConfigurations.example;
@@ -10,7 +10,7 @@ let
 in
 pkgs.runCommand "yotland-docs-generated" { nativeBuildInputs = [ pkgs.lua5_5 ]; } ''
   mkdir $out
-  lua ${./keys.lua} ${self} $out
+  lua ${./keys.lua} ${self} $out ${colonnade}
   {
     printf '# Options\n\nGenerated from `modules/options.nix`. Do not edit.\n\n'
     sed 's/\\\([.<>_-]\)/\1/g' ${doc.optionsCommonMark} | cat -s

@@ -14,14 +14,12 @@ dms/yotland-theme.json
 ghostty/config
 ghostty/themes/yotland-dark
 ghostty/themes/yotland-light
-hypr/colonnade.lua
 hypr/design.lua
 hypr/glass.lua
 hypr/hyprland.lua
 hypr/init.lua
 hypr/keys.lua
 hypr/rescue.lua
-hypr/scratch.lua
 hypr/tab-icons.lua
 hypr/tab-icons/grok.svg
 hypr/tab-icons/luma.svg
@@ -30,9 +28,7 @@ hypr/tab-icons/openai.svg
 hypr/tab-icons/power-thesaurus.svg
 hypr/tab-icons/readwise-reader.svg
 hypr/tab-icons/vscode.svg
-hypr/tests/colonnade_test.lua
 hypr/tests/init_test.lua
-hypr/tests/scratch_test.lua
 pkgs/dms-shell.nix
 pkgs/hypr-glass-tabs.nix
 pkgs/hyprglass.nix

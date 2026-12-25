@@ -115,8 +115,8 @@ in
       type = types.bool;
       default = false;
       description = ''
-        Drag the border of a tiled window with the mouse. This compiles a patched Hyprland, 15 minutes to an hour. Off,
-        Hyprland comes ready-made from the NixOS cache.
+        Grab the border of a tiled window itself with the mouse. This compiles a patched Hyprland, 15 minutes to an hour.
+        Off, Hyprland comes ready-made from the NixOS cache, and `Super` + right-drag inside a window moves its nearest border.
       '';
     };
 

@@ -1,5 +1,5 @@
 # Files every part reads: the runtime tree and this machine's settings, at fixed paths under /etc/yotland.
-{ config, lib, pkgs, yotland-root, ... }:
+{ config, lib, pkgs, yotland-root, colonnade, ... }:
 let
   cfg = config.yotland;
   h = cfg.host;
@@ -19,6 +19,7 @@ in
 {
   config = lib.mkIf cfg.internal.any {
     environment.etc."yotland/root".source = if cfg.liveDir == null then yotland-root else cfg.liveDir;
+    environment.etc."yotland/colonnade".source = colonnade; # flake input: the layout and the scratch layer
     environment.etc."yotland/settings.lua".text = lua settings;
     environment.systemPackages = with pkgs; [ python3 libnotify ]; # bin/ helpers
 
