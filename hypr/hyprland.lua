@@ -227,10 +227,7 @@ hl.on("hyprland.start", function()
   if part("bar") then hl.exec_cmd(base .. "/bin/dms-design; " .. bar_screen .. "; dms run") end -- tokens → DMS settings first
   if part("leader") then hl.exec_cmd("qs -p " .. arp_shell .. " -n -d") end -- leader popup (M-space) + M-/ key sheet
   if part("leader") then hl.exec_cmd(base .. "/bin/welcome " .. sh_q(cheat_toggle) .. " " .. sh_q(set.tap_super == false and "Super+Space" or "Tap Super")) end -- first login only
-  if part("wallpaper") then
-    hl.exec_cmd("livewall") -- animated wallpaper, last pick
-    hl.exec_cmd("livewall watch") -- freeze it on battery, resume on AC
-  end
+  if part("wallpaper") then hl.exec_cmd(base .. "/bin/wallpaper" .. (host.software and " still" or "")) end -- the last pick
   hl.exec_cmd("ws-names-watch") -- workspace names synced from other hosts → apply live
 end)
 
@@ -370,7 +367,7 @@ elseif host.light then
 end
 -- light-mode frost = Apple/WinUI recipe (refs 2026-10-14: apple.com saturate(180%) blur(20px) over rgba(250,250,252,.8);
 -- acrylic blur 30, sat 1.25, noise 2%): heavy blur (no shapes survive) + saturated backdrop so wallpaper hue tints the white.
--- Overrides the light profile's 2 passes: wallpaper blur is cached (new_optimizations), livewall frozen when covered.
+-- Overrides the light profile's 2 passes: wallpaper blur is cached (new_optimizations), wallpick stands still when covered.
 if c.light and not host.software then
   hl.config({ decoration = { blur = { size = 12, passes = 3, vibrancy = 0.6, vibrancy_darkness = 0.2, contrast = 1.0, noise = 0.02 } } })
 end

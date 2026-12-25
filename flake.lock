@@ -92,7 +92,24 @@
         "colonnade": "colonnade",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-hyprland": "nixpkgs-hyprland"
+        "nixpkgs-hyprland": "nixpkgs-hyprland",
+        "wallpick": "wallpick"
+      }
+    },
+    "wallpick": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798171827,
+        "narHash": "sha256-pWvmC+V90GAYig79v6wrM/v2srMhfJLHggT7BZhdOws=",
+        "ref": "refs/heads/main",
+        "rev": "092ad980c83f29dbfde7372f6b753152d5ccc259",
+        "revCount": 9,
+        "type": "git",
+        "url": "https://github.com/nazzacode/wallpick"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://github.com/nazzacode/wallpick"
       }
     }
   },

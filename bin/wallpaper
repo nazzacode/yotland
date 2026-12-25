@@ -1,0 +1,6 @@
+#!/bin/sh
+# wallpaper [still]: at login, the last wallpaper again. The first time: the aurora, moving; one frame of it where the GPU
+# is too slow for that, or with "still" (no GPU at all).
+still="${YOTLAND_DIR:-/etc/yotland/root}/wallpapers/aurora.jpg"
+if [ "${1:-}" = still ] && ! [ -s "${XDG_STATE_HOME:-$HOME/.local/state}/wallpick/current" ]; then exec wallpick "$still"; fi
+wallpick restore || wallpick "$still"

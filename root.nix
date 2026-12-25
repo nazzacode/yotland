@@ -2,5 +2,5 @@
 { lib }:
 lib.fileset.toSource {
   root = ./.;
-  fileset = lib.fileset.unions [ ./bin ./design ./dms ./ghostty ./hypr ./leader ./shaders ./wallpick ];
+  fileset = lib.fileset.unions [ ./bin ./design ./dms ./ghostty ./hypr ./leader ./wallpapers ];
 }

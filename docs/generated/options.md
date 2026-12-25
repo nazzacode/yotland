@@ -316,7 +316,7 @@ string
 
 ## yotland.wallpaper.enable
 
-Live wallpapers (video and shaders) and the ` Super+W ` picker.
+Wallpick: pictures, videos and shaders as wallpaper, and the ` Super+W ` picker.
 
 *Type:*
 boolean

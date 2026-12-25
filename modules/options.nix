@@ -78,7 +78,7 @@ in
         description = "Tapping `Super` alone opens the leader. Uses keyd, which reads every keyboard. Off: `Super+Space` only.";
       };
     };
-    wallpaper.enable = part "Live wallpapers (video and shaders) and the `Super+W` picker.";
+    wallpaper.enable = part "Wallpick: pictures, videos and shaders as wallpaper, and the `Super+W` picker.";
     rescue.enable = part "Restart on your own config after a crash, rescue keys that work while the compositor hangs, and a log guard.";
 
     webapps = {

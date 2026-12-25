@@ -14,18 +14,22 @@
       url = "github:nazzacode/arpeggio";
       flake = false;
     };
-    # git+https, because the repository is private for now: this way git's own login is used. Then: github:nazzacode/colonnade
+    # git+https, because these two repositories are private for now: this way git's own login is used. Then: github:nazzacode/…
     colonnade = {
       url = "git+https://github.com/nazzacode/colonnade?ref=mouse-no-warp"; # one fix, not on main yet
       flake = false;
     };
+    wallpick = {
+      url = "git+https://github.com/nazzacode/wallpick";
+      flake = false;
+    };
   };
 
-  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio, colonnade }:
+  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio, colonnade, wallpick }:
     let
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
-      yotpkgs = import ./pkgs { inherit pkgs; held = nixpkgs-hyprland.legacyPackages.${system}; };
+      yotpkgs = import ./pkgs { inherit pkgs wallpick; held = nixpkgs-hyprland.legacyPackages.${system}; };
       module = import ./modules { inherit yotpkgs arpeggio colonnade; root = import ./root.nix { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
@@ -38,7 +42,7 @@
 
       packages.${system} = {
         inherit (yotpkgs.stock) hyprland hyprglass hypr-glass-tabs;
-        inherit (yotpkgs) dms-shell livewall wallpick hypr-rescue yot-config;
+        inherit (yotpkgs) dms-shell wallpick hypr-rescue yot-config;
         inherit vm;
         iso = self.nixosConfigurations.iso.config.system.build.isoImage;
         docs = import ./docs/generate.nix { inherit pkgs self colonnade; };

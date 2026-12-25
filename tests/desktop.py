@@ -35,7 +35,7 @@ try:
         machine.wait_until_succeeds("pgrep -f 'quickshell -p /etc/yotland/arpeggio/shell'", timeout=60)
     with subtest("the wallpaper is up"):
         # animated where the GPU can; here, on the CPU, one still frame of it
-        machine.wait_until_succeeds(user("hyprctl layers | grep -qi neowall || dms ipc call wallpaper get | grep -q still.png"), timeout=90)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -qE \"neowall|wallpick-still\""), timeout=90)
     with subtest("the config loaded without errors"):
         errors = machine.succeed(user("hyprctl configerrors")).strip()
         assert errors in ("", "no errors"), errors
@@ -89,6 +89,19 @@ try:
         machine.sleep(4)
         assert before - 260 < width() < before - 140, (before, width())
         machine.screenshot("3-dragged")
+    with subtest("the picker opens, and the drop-down terminal"):
+        machine.send_key("meta_l-w")
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q \"namespace: wallpick,\""), timeout=20)
+        machine.sleep(6) # thumbnails
+        machine.screenshot("3-wallpick")
+        machine.send_key("esc")
+        machine.sleep(1)
+        machine.send_key("meta_l-shift-ret")
+        machine.wait_until_succeeds(user("hyprctl clients | grep -q colonnade.term"), timeout=30)
+        machine.sleep(2)
+        machine.screenshot("3-dropdown")
+        machine.send_key("meta_l-shift-ret")
+        machine.sleep(2)
     with subtest("tapping Super opens the leader"):
         machine.send_key("meta_l")
         machine.sleep(2)

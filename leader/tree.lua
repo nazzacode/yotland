@@ -60,8 +60,8 @@ return function(ctx, h)
 
     { "d", "display", {
       { "w", "pick wallpaper", "wallpick", chord = "M-w" },
-      { "]", "next wallpaper", "livewall next" },
-      { "W", "wallpaper off", "livewall off" },
+      { "]", "next wallpaper", "wallpick next" },
+      { "W", "wallpaper off", "wallpick off" },
       { "b", "brightness", {
         { "k", "brighter", dms("brightness", "increment 5 ''") },
         { "j", "dimmer", dms("brightness", "decrement 5 ''") },

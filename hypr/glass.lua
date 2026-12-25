@@ -101,7 +101,7 @@ if hg then
       mask_mode = "auto", -- ext-background-effect region if the client asks (0.56), else alpha
       namespace_presets = "dms:bar:pill,dms:dock:pill", -- dock = same glass as the bar pills. ns:preset, split at LAST ":" (was "dms:bar=pill" → never matched, bar used calm until 2026-10-09)
       namespace_mask_modes = "dms:bar=alpha,dms:dock=alpha", -- DMS blur region = whole layer box → band / square slab; alpha = pills, rounded dock
-      live_resample_fps = 30, -- livewall video behind the bar: cap re-renders
+      live_resample_fps = 30, -- moving wallpaper behind the bar: cap re-renders
     },
   })
 end
