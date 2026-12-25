@@ -32,7 +32,8 @@
       };
 
       packages.${system} = {
-        inherit (yotpkgs) hyprland hyprglass hypr-glass-tabs dms-shell livewall wallpick hypr-rescue yot-config;
+        inherit (yotpkgs.stock) hyprland hyprglass hypr-glass-tabs;
+        inherit (yotpkgs) dms-shell livewall wallpick hypr-rescue yot-config;
         inherit vm;
         iso = self.nixosConfigurations.iso.config.system.build.isoImage;
         docs = import ./docs/generate.nix { inherit pkgs self; };

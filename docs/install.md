@@ -14,7 +14,7 @@ User `yotland`, password `yotland`. It logs in by itself. The virtual machine dr
 
 To see a slow version of it anyway, build the VM from a clone with `yotland.host.profile = "light"` in `tests/guest.nix`.
 
-The first run compiles Hyprland, which takes from 15 minutes to an hour. See [limits](limits.md).
+The first run downloads about 3 GB and compiles four small programs. See [limits](limits.md).
 
 `Super` often belongs to the desktop you run the window on. In QEMU, `Ctrl+Alt+G` gives the keyboard to the guest and takes it back.
 

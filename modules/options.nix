@@ -128,10 +128,10 @@ in
 
     hyprland.resizePatch = mkOption {
       type = types.bool;
-      default = true;
+      default = false;
       description = ''
-        Build Hyprland with the patch that lets the mouse resize tiled windows in Colonnade. Without it Hyprland comes from
-        the NixOS cache instead of being compiled, and tiled windows resize from the keyboard only.
+        Drag the border of a tiled window with the mouse. This compiles a patched Hyprland, 15 minutes to an hour. Off,
+        Hyprland comes ready-made from the NixOS cache.
       '';
     };
 

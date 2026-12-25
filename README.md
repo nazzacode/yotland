@@ -14,7 +14,7 @@ Status: early. It is one person's daily desktop, opened up. That desktop runs on
 nix run github:nazzacode/yotland#vm
 ```
 
-That is a virtual machine that draws on the CPU: no blur, no animation, a still wallpaper. Everything else is there. For the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run compiles Hyprland, which takes a while.
+That is a virtual machine that draws on the CPU: no blur, no animation, a still wallpaper. Everything else is there. For the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run downloads about 3 GB.
 
 ## What it does
 

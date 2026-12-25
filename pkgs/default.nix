@@ -20,7 +20,7 @@ let
   } (builtins.readFile ../scripts/shader-cost.py);
 in
 patched // {
-  stock = stack held; # no patch, straight from the NixOS cache
+  stock = stack held; # the default: no patch, straight from the NixOS cache
   inherit neowall shader-cost;
   inherit (held) hyprlauncher mesa quickshell dgop;
   # renamed upstream in newer nixpkgs
