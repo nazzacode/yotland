@@ -1,0 +1,31 @@
+# Files every part reads: the runtime tree and this machine's settings, at fixed paths under /etc/yotland.
+{ config, lib, pkgs, yotland-root, ... }:
+let
+  cfg = config.yotland;
+  h = cfg.host;
+  parts = lib.genAttrs [ "layout" "glass" "bar" "leader" "wallpaper" "rescue" "webapps" ] (p: cfg.${p}.enable);
+  settings = {
+    inherit parts;
+    inherit (h) keyboard scale profile monitors;
+    keyboard_options = h.keyboardOptions;
+    gaps = { iv = h.gaps.innerVertical; v = h.gaps.outerVertical; ih = h.gaps.innerHorizontal; h = h.gaps.outerHorizontal; };
+    terminal = cfg.terminal.command;
+    inherit (cfg) browser files;
+    webapps = lib.optionals cfg.webapps.enable (lib.mapAttrsToList (slug: a: { inherit slug; inherit (a) name; }) cfg.webapps.apps);
+  };
+  lua = v: "return " + lib.generators.toLua { } v + "\n";
+in
+{
+  config = lib.mkIf cfg.internal.any {
+    environment.etc."yotland/root".source = if cfg.liveDir == null then yotland-root else cfg.liveDir;
+    environment.etc."yotland/settings.lua".text = lua settings;
+    environment.systemPackages = with pkgs; [ python3 libnotify ]; # bin/ helpers
+
+    home-manager = {
+      useGlobalPkgs = lib.mkDefault true;
+      useUserPackages = lib.mkDefault true;
+      backupFileExtension = lib.mkDefault "before-yotland";
+      users.${cfg.user}.home.stateVersion = lib.mkDefault config.system.stateVersion;
+    };
+  };
+}
