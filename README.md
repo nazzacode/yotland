@@ -58,6 +58,8 @@ Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar.
 
 Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distributions too.
 
+What comes next: [roadmap](docs/roadmap.md)
+
 ## Why
 
 I always wanted to build my own operating system. I had the whole picture, and it was far too much work.
