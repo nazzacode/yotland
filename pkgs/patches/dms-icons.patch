@@ -1,0 +1,75 @@
+diff --git a/quickshell/Common/Paths.qml b/quickshell/Common/Paths.qml
+index 13da34d..e6c5c61 100644
+--- a/quickshell/Common/Paths.qml
++++ b/quickshell/Common/Paths.qml
+@@ -2,6 +2,7 @@ pragma Singleton
+ pragma ComponentBehavior: Bound
+ 
+ import Quickshell
++import Quickshell.Io
+ import QtCore
+ import QtQuick
+ import qs.Services
+@@ -89,9 +90,39 @@ Singleton {
+         return appId;
+     }
+ 
++    // Yotland: normalised app icons made on this machine by `yot-icons` ({dark: {Icon=: png}, light: …}); empty → stock
++    property var yotIcons: ({})
++    FileView {
++        path: `${root.strip(StandardPaths.standardLocations(StandardPaths.GenericStateLocation)[0])}/yotland/icons/map.json`
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++        onLoaded: {
++            try {
++                root.yotIcons = JSON.parse(text());
++            } catch (e) {
++                root.yotIcons = {};
++            }
++        }
++    }
++
++    function yotIcon(name: string): string {
++        const f = root.yotIcons[SessionData.isLightMode ? "light" : "dark"]?.[name];
++        return f ? toFileUrl(f) : "";
++    }
++
++    // dock: bare logo where the style has one (glass)
++    function getDockIcon(appId: string, desktopEntry: var): string {
++        const f = [desktopEntry?.icon, appId, (appId ?? "").split(".").pop().toLowerCase()].map(n => root.yotIcons[SessionData.isLightMode ? "dock-light" : "dock-dark"]?.[n]).find(x => x); // last: md.obsidian.Obsidian has no matching entry
++        return f ? toFileUrl(f) : getAppIcon(appId, desktopEntry);
++    }
++
+     function themedIconPath(name: string): string {
+         if (!name)
+             return "";
++        const own = yotIcon(name);
++        if (own)
++            return own;
+         const themed = iconResolver ? iconResolver(name) : "";
+         if (themed)
+             return themed;
+@@ -129,6 +160,9 @@ Singleton {
+             return "";
+         const moddedId = moddedAppId(iconName);
+         const target = (moddedId !== iconName) ? moddedId : iconName;
++        const own = yotIcon(target);
++        if (own)
++            return own;
+         if (target.startsWith("~") || target.startsWith("/"))
+             return toFileUrl(expandTilde(target));
+         if (target.startsWith("file://"))
+diff --git a/quickshell/Modules/Dock/DockAppButton.qml b/quickshell/Modules/Dock/DockAppButton.qml
+index e0fa9e0..eb214c0 100644
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -525,7 +525,7 @@ Item {
+                 if (appData.isCoreApp && appData.coreAppData) {
+                     return "";
+                 }
+-                return Paths.getAppIcon(appData.appId, cachedDesktopEntry);
++                return Paths.getDockIcon(appData.appId, cachedDesktopEntry);
+             }
+             mipmap: true
+             smooth: true

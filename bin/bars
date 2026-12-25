@@ -1,10 +1,17 @@
 #!/bin/sh
 # bars top|dock [toggle|show|hide] — top bar(s) / dock on or off. No hover reveal (dms-design).
+# bars style [toggle|pills|plain]  — pills, or plain text with hairlines. Kept in ~/.local/state/yotland/bar-style
+state="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/bar-style"
+style() {
+  now=$(cat "$state" 2>/dev/null || echo pills)
+  case "$1" in pills|plain) new=$1 ;; toggle) [ "$now" = plain ] && new=pills || new=plain ;; *) echo "usage: bars style [toggle|pills|plain]" >&2; exit 2 ;; esac
+  mkdir -p "$(dirname "$state")" && echo "$new" > "$state" && "$(dirname "$(readlink -f "$0")")/dms-design" >/dev/null && echo "$new"
+}
 bar() { dms ipc call bar "$1" index "$2" 2>/dev/null; }
 top() { for i in 0 1 2 3; do bar "$1" "$i" | grep -q SUCCESS || break; done; } # main + pill bars (bin/bar-screen)
 dock() { dms ipc call dock "$1" >/dev/null; }
 shown() { case $1 in dock) [ "$(dms ipc call dock status)" = visible ] ;; *) [ "$(bar status 0)" = visible ] ;; esac; }
-case "${1:-}" in top|dock) what=$1 ;; *) echo "usage: bars top|dock [toggle|show|hide]" >&2; exit 2 ;; esac
+case "${1:-}" in style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style [toggle|show|hide]" >&2; exit 2 ;; esac
 case "${2:-toggle}" in
   show) $what reveal ;;
   hide) $what hide ;;

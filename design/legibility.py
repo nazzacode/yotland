@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROLE = {"body": 75, "label": 60}  # APCA Lc at L = 0.5
-TINT = {"light": "#f8f8fa", "dark": "#1e1e1e"}  # frost ≈ apple.com nav rgba(250,250,252) / WinUI acrylic #fcfcfc (grey #ececee read as a slab, 2026-10-14) / smoke = VS Code dark
+TINT = {"light": "#f8f8fa", "dark": "#1c1c1e"}  # frost ≈ apple.com nav rgba(250,250,252) / WinUI acrylic #fcfcfc (grey #ececee read as a slab, 2026-10-14) / smoke = DMS sc, so bar, popups, terminal, sidebar and pages share one grey (was #1e1e1e | #16161a | #26262c)
 TEXT = {"light": "#111113", "dark": "#e4e4e4"}  # default text the targets are solved for
 
 hexrgb = lambda h: tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
@@ -58,6 +58,29 @@ def solve(mode, role, L, text=None):
     return {"alpha": round(a, 3), "tint": TINT[mode], "seen": [round(seen(lo)), round(seen(hi))],
             "lc_worst": round(lc(text, (seen(B),) * 3), 1), "target": round(target(role, L), 1)}
 
+# ---- tiers: one number per role, for every surface on the screen ----------------------------------------------------
+#   sidebar   bar pills, dock, Zen sidebar, page sidebars + top bars      short labels
+#   content   terminal, page content                                     body text + small secondary labels
+#   popover   DMS popups, page menus + dialogs                           body text over another surface, not over blur alone
+#   window    bare backdrop between panes                                no text → no floor, only a hint of the tint
+# Same tier → same tint and same total alpha, whoever draws it. A tier is solved for the neediest text any consumer puts on it.
+CONSUMERS = {"sidebar": [("label", {"light": "#1c1c1e", "dark": "#f2f2f5"})],                             # Zen + glass.css --g-fg
+             "content": [("body", TEXT), ("body", {"light": "#1c1c1e", "dark": "#f2f2f5"}),              # ghostty · --g-fg
+                         ("label", {"light": "#333338", "dark": "#dfdfe3"})]}                            # --g-fg-2
+POPOVER_MIN = 0.8  # below this the surface underneath reads through a menu's labels (glasslab LAYER_ALPHA)
+
+def tiers(mode, L):
+    """→ {window, sidebar, content, popover}: total alpha of TINT[mode] over the blurred wallpaper. Ordered thin → thick."""
+    need = {t: max(solve(mode, role, L, text[mode])["alpha"] for role, text in c) for t, c in CONSUMERS.items()}
+    side = need["sidebar"]
+    content = max(side, need["content"])
+    out = {"window": 0.6 * side, "sidebar": side, "content": content, "popover": max(POPOVER_MIN, content + 0.4 * (1 - content))}
+    return {k: round(v, 3) for k, v in out.items()}
+
+def over(total, under):
+    """alpha to request on top of a layer that already has alpha `under`, so that both together = total"""
+    return max(0.0, 1 - (1 - total) / (1 - under)) if under < 1 else 0.0
+
 def paint(tint, a, linear=False):
     """colour to request so the compositor adds a·tint. linear: renderer premultiplies in linear light (ghostty)."""
     if not linear: return tint
@@ -83,5 +106,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["walls"]:
         print(calibrate(sys.argv[2:])); sys.exit()
     for mode in ("light", "dark"):
+        print(mode, "tiers", *(f"L={L}: {tiers(mode, L)}" for L in (0, 0.18, 0.5, 1)), sep="\n  ")
         for role in ROLE:
             print(mode, role, *(f"L={L}: {solve(mode, role, L)}" for L in (0, 0.5, 1)), sep="\n  ")

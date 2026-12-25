@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Push Yotland design tokens (design/tokens.json) into DMS settings.json. Idempotent; DMS reloads live."""
-import json, os, sys
+"""Push Yotland design (design/tokens.json + the look below) into DMS settings.json. Idempotent; DMS reloads live.
+  dms-design        apply; no settings.json yet (fresh machine) → start from dms/settings.default.json
+  dms-design save   this machine's settings → settings.default.json (minus screens, paths); commit it to share the bar"""
+import json, os, shutil, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SETTINGS = Path.home() / ".config/DankMaterialShell/settings.json"
+DEFAULT = REPO / "dms/settings.default.json"
+THEME = "dms/yotland-theme.json"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "yotland/bar-style"  # bin/bars style
+PLAIN_INK, PLAIN_LC, PLAIN_AT = "#f2f2f5", 60, 0.94  # plain bar: ink, APCA target (label), scrim strength where the text sits
 
 # DMS 1.6.2 Theme.qml: pill = snapEven(26 + 0.6*innerPadding); bar text = round(12*fontScale)
 bar = lambda t: {
@@ -13,26 +19,55 @@ bar = lambda t: {
     "widgetPadding": t["pad"],
     "spacing": t["gap"],
 }
-top = lambda t: {"cornerRadius": t["radius"]}
+# dock = one more pill: slab = icon + 2·4 (dockSpacing) ≈ pill. Stock reserves 1px less than it draws, so a window
+# sat on it; margin 8 + 1 = bar's screen inset, bottomGap 2 = bar pill → window. SPEC.md § Dock
+top = lambda t: {"cornerRadius": t["radius"], "dockIconSize": 2 * ((t["pill"] - 7) // 2), "dockMargin": 8, "dockBottomGap": 2,
+                 "fontFamily": {"Inter": "Inter Variable"}.get(t["font"], t["font"])}  # DMS bundles Inter under that name
 # active workspace = smoked glass chip (neutral, not accent); dark enough that the label stays light
 look = {"workspaceColorMode": "custom", "workspaceFocusedCustomColor": "#664e5a6c",
-        "dockAutoHide": False, "dockSmartAutoHide": False}  # dock: on or off (bin/bars, M-b), no hover reveal
+        "foregroundLayerTransparency": 0.5, "blurLayerOutlineOpacity": 0,  # cards = a tint on the glass, no outlines
+        "dockAutoHide": False, "dockSmartAutoHide": False}  # dock: on or off (bin/bars, M-n), no hover reveal
 
-def apply(s, t):
-    return {**s, **top(t), **look, "barConfigs": [{**b, **bar(t)} for b in s.get("barConfigs", [])]}
+def scrim():
+    """least black over the brightest wallpaper that keeps the plain bar's text at PLAIN_LC."""
+    sys.path.insert(0, str(REPO / "design"))
+    import legibility as g
+    seen = g.threshold(g.hexrgb(PLAIN_INK), PLAIN_LC, "dark") / g.envelope()["hi"]
+    return round(min(1, max(0, 1 - seen) / PLAIN_AT), 3)
 
-def main():
-    if not SETTINGS.exists():
-        return 0  # no DMS on this machine / first run
+def style():
+    plain = STATE.exists() and STATE.read_text().strip() == "plain"
+    return {"noBackground": plain, **({"plainScrim": scrim()} if plain else {})}
+
+def apply(s, t, st):
+    return {**s, **top(t), **look, "barConfigs": [{**b, **bar(t), **st} for b in s.get("barConfigs", [])]}
+
+def write(path, d):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(d, indent=2) + "\n")
+    os.replace(tmp, path)
+
+def seed():
+    return {**json.loads(DEFAULT.read_text()), "customThemeFile": str(REPO / THEME)}
+
+def shareable(s):
+    drop = {"customThemeFile", "cursorSettings", "showDock"}
+    main = [{**b, "screenPreferences": ["all"], "noBackground": False} for b in s["barConfigs"] if b.get("id") == "default"]
+    return {**{k: v for k, v in s.items() if k not in drop}, "showDock": True, "barConfigs": main}
+
+def main(argv):
+    if argv == ["save"]:
+        return write(DEFAULT, shareable(json.loads(SETTINGS.read_text())))
+    if not SETTINGS.exists() and not shutil.which("dms"):
+        return 0  # no DMS on this machine
     t = json.loads((REPO / "design/tokens.json").read_text())
-    s = json.loads(SETTINGS.read_text())
-    new = apply(s, t)
+    s = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else None
+    new = apply(s or seed(), t, style())
     if new == s:
         return 0
-    tmp = SETTINGS.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(new, indent=2) + "\n")
-    os.replace(tmp, SETTINGS)
-    print("dms-design:", bar(t), top(t))
+    write(SETTINGS, new)
+    print("dms-design:", bar(t), top(t), style())
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

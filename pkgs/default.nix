@@ -28,6 +28,7 @@ patched // {
   dms-shell = unstable.callPackage ./dms-shell.nix { };
   dms-plugins = unstable.callPackage ./dms-plugins.nix { };
   simple-icons = pkgs.callPackage ./simple-icons.nix { };
+  yot-icons = pkgs.callPackage ./yot-icons.nix { };
 
   # hyprctl comes from the session's PATH, so these work with either Hyprland
   livewall = script "livewall"

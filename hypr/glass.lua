@@ -38,6 +38,11 @@ if hg then
   local popups = {
     "dms:dock", "dms:popout", "dms:slideout", "dms:modal", "dms:spotlight", "dms:power-menu",
     "dms:notification-popup", "dms:toast", "dms:tooltip", "dms:tray-menu-window", "dms:tray-overflow-menu",
+    -- matched whole, so every DMS popup by name (1.6.2: grep 'amespace: "dms:' in its QML); one left out = blur, no tint
+    "dms:control-center", "dms:dash", "dms:notification-center-popout", "dms:notification-center-modal", "dms:battery",
+    "dms:clipboard", "dms:clipboard-popout", "dms:process-list-popout", "dms:system-update", "dms:vpn", "dms:layout",
+    "dms:app-launcher", "dms:power-profiles", "dms:color-picker", "dms:keybinds", "dms:confirm-modal", "dms:input-modal",
+    "dms:wifi-password", "dms:network-info", "dms:network-info-wired", "dms:bluetooth-pairing",
     "wlr_which_key",
   }
   local thresholds = { "dms:bar=0.05" } -- bar: glass only under the widget pills (bar bg alpha 0)
@@ -58,7 +63,7 @@ if hg then
   -- bar pill = DMS fill (sc #1c1c1e, α = pill_fill, set by bin/glass-level) over this glass tint. Seen tint
   -- 1-(1-a_hg)(1-a_dms) = .30 | .48 (G2) | .76. DMS α floors at .25: near the mask threshold (dms:bar=0.05)
   -- AA corners drop out of the alpha mask while the 1px outline survives → dotted corners (2026-10-09).
-  local pill_fill = seg(0.25, 0.35, 0.45) -- keep in sync with bin/glass-level
+  local pill_fill = seg(0.25, 0.35, 0.45) -- light laid under the pill; bin/glass-level › hyprglass() subtracts it, keep both the same
   local pill_tint = 1 - (1 - seg(0.30, 0.48, 0.76)) / (1 - pill_fill) -- .07 | .20 | .56
   local tint = function(rgb, a) return rgb * 256 + math.floor(math.max(0, math.min(1, a)) * 255 + 0.5) end -- 0xRRGGBBAA
   hg.preset("calm", {

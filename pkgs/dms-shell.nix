@@ -3,7 +3,7 @@
 { dms-shell }:
 dms-shell.overrideAttrs (o: {
   preBuild = ''
-    chmod -R u+w ../quickshell
+    chmod -R u+w ../quickshell ../dank-qml-common
     # cpu pill also shows memory + temperature, dot-separated (one stats pill; memUsage/cpuTemp widgets dropped)
     patch -d .. -p1 < ${./patches/dms-stats-pill.patch}
     # adjacent bar widgets with the same settings "group" join into one pill (seam: "sep" dot|none)
@@ -33,5 +33,11 @@ dms-shell.overrideAttrs (o: {
       --replace-fail 'color: Theme.primary' 'color: Theme.widgetIconColor'
     # multi-monitor pill: lists all ws (workspaceFollowFocus); under the label: bar = open on a screen (bright: this one, dim: another), dot = has windows; no chip/bold (last: diffed against all of the above)
     patch -d .. -p1 < ${./patches/dms-ws-screens.patch}
+    # calmer popups + settings: no outlines or accent fills on rows, shorter tiles, thin sliders (SPEC.md § Surfaces)
+    patch -d .. -p1 < ${./patches/dms-calm.patch}
+    # plain bar (bin/bars style): text + hairlines on a scrim. Pills + dock share one ground, ink and outline. After dms-calm
+    patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
+    # app icons from yot-icons' map (home/icons.nix), else stock lookup
+    patch -d .. -p1 < ${./patches/dms-icons.patch}
   '' + o.preBuild;
 })

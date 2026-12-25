@@ -17,6 +17,8 @@ in
       };
     };
 
+    environment.systemPackages = [ yotpkgs.yot-icons ]; # one size and corner for every app icon: yot-icons glass|colour|tint|off
+
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
     # Reload once more when the colour file lands.
     systemd.user.paths.yotland-mode-reload = {
@@ -41,6 +43,10 @@ in
         seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
         seed /dev/null .firstlaunch # no welcome window, no release notes
         seed /dev/null .changelog-${lib.versions.majorMinor yotpkgs.dms-shell.version}
+      '';
+      home.activation.yotlandIcons = lib.hm.dag.entryAfter [ "linkGeneration" "installPackages" ] ''
+        XDG_DATA_DIRS="$newGenPath/home-path/share:/etc/profiles/per-user/${cfg.user}/share:/run/current-system/sw/share:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share" \
+          run ${lib.getExe yotpkgs.yot-icons} || true
       '';
     };
   };

@@ -92,6 +92,7 @@ Generated from the bind table in `hypr/hyprland.lua`. Do not edit.
 | `M-/` | this cheatsheet |
 | `M-S-t` | dark / light |
 | `M-p / M-n` | top bar / dock: show / hide (Emacs p = up, n = down; bin/bars) |
+| `M-S-p` | top bar: pills / plain text (bin/bars style) |
 | `M-S-v` | clipboard |
 
 ## System

@@ -60,13 +60,16 @@ try:
     with subtest("tapping Super opens the leader"):
         machine.send_key("meta_l")
         machine.sleep(2)
-        machine.succeed(user("hyprctl layers | grep -q apgo"))
+        machine.succeed(user("hyprctl layers | grep -q arpeggio:popup"))
     machine.screenshot("4-leader")
     machine.send_key("esc")
 
     with subtest("Super+/ shows the key sheet"):
         machine.send_key("meta_l-slash")
         machine.sleep(3)
+        machine.succeed(user("hyprctl layers | grep -q arpeggio:sheet"))
+        rows = json.loads(machine.succeed("cat /home/yotland/.local/state/arpeggio/keys.json"))["rows"]
+        assert any(r["group"] == "Windows" for r in rows), "the sheet has only the leader's keys"
     machine.screenshot("5-keys")
     machine.send_key("meta_l-slash")
     machine.sleep(2)

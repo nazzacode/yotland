@@ -3,11 +3,11 @@
     "arpeggio": {
       "flake": false,
       "locked": {
-        "lastModified": 1791512980,
-        "narHash": "sha256-1UcUqhluTxKPK7z1JNTmApyPCbnWL4UEBgrOHR04VeA=",
+        "lastModified": 1798165535,
+        "narHash": "sha256-1Zn+Fd1wUUo11O6uyHUPwKlsAoHmg2GdqHxLj9Pfu68=",
         "owner": "nazzacode",
         "repo": "arpeggio",
-        "rev": "ddff68337b0731d18b241293d9e996aa7af81864",
+        "rev": "8d5ce17571cb217f124feaae4d1cb87ac69ab302",
         "type": "github"
       },
       "original": {

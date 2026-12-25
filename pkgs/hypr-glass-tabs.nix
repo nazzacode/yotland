@@ -18,9 +18,9 @@ hyprlandPlugins.mkHyprlandPlugin {
   # Yotland: per-tab tiles w/ gaps (≈ VS Code glass), monochrome app logos (SVG via librsvg, rules live in hypr/tab-icons.lua), app-name suffix stripped, centred Inter (long: left + fade, no ellipsis)
   patches = [ ./patches/glass-tabs-yotland.patch ];
   # 1-tab group = no bar (= native disable_when_only, set in glass.lua); title size = design token (design/tokens.json), same as DMS bar pill text
-  postPatch = let text = toString (lib.importJSON ../design/tokens.json).text; in ''
+  postPatch = let t = lib.importJSON ../design/tokens.json; text = toString t.text; in ''
     substituteInPlace src/main.cpp \
-      --replace-fail "Nerd Font Propo 13" "Nerd Font Propo ${text}" \
+      --replace-fail "Inter, JetBrainsMono Nerd Font Propo 13" "${t.font}, JetBrainsMono Nerd Font Propo ${text}" \
       --replace-fail "absolute_size(font,13*PANGO_SCALE)" "absolute_size(font,${text}*PANGO_SCALE)" \
       --replace-fail "m_group->current()!=w) return;" "m_group->current()!=w || w->m_group->size()<2) return;" \
       --replace-fail "!owner->m_group || owner->hasPopupAt(point)) return {};" "!owner->m_group || owner->m_group->size()<2 || owner->hasPopupAt(point)) return {};"

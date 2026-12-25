@@ -1,0 +1,359 @@
+diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
+index 0823402..eca4bf8 100644
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -1464,17 +1464,31 @@ Singleton {
+         return typeof a === "number" ? Math.max(0.5, Math.min(1, a)) : 1;
+     }
+ 
++    // Yotland plain bar: light ink in both modes (dark ink on a wallpaper needs a white slab to read, SPEC.md § Legibility)
++    readonly property bool barPlain: typeof SettingsData !== "undefined" && (SettingsData.barConfigs?.[0]?.noBackground ?? false)
++    readonly property color barPlainInk: "#f2f2f5"
++    // Pills + dock: backing under the glass level's fill; dark = white ink. Workspace numbers: idle ≥ APCA Lc 45 over the brightest wallpaper (227) at glass level .18, active ≈ 64 (SPEC.md § Top bar)
++    readonly property bool barWsLight: isLightMode && !barPlain
++    readonly property color barWsInk: barWsLight ? surfaceText : barPlainInk
++    readonly property color barWsIdle: withAlpha(barWsInk, barWsLight ? 0.7 : 0.8)
++    readonly property real barBacking: isLightMode ? 0.3 : 0.22
++    function pillAlpha(a) {
++        return 1 - (1 - a) * (1 - barBacking);
++    }
++
+     property color widgetIconColor: {
+         if (typeof SettingsData === "undefined") {
+             return surfaceText;
+         }
++        if (barPlain)
++            return barPlainInk;
+ 
+         switch (SettingsData.widgetColorMode) {
+         case "colorful":
+             return surfaceText;
+         case "default":
+         default:
+-            return withAlpha(surfaceText, widgetTextAlpha);
++            return withAlpha(barWsInk, widgetTextAlpha);
+         }
+     }
+ 
+@@ -1484,13 +1498,15 @@ Singleton {
+         if (typeof SettingsData === "undefined") {
+             return surfaceText;
+         }
++        if (barPlain)
++            return barPlainInk;
+ 
+         switch (SettingsData.widgetColorMode) {
+         case "colorful":
+             return primary;
+         case "default":
+         default:
+-            return withAlpha(surfaceText, widgetTextAlpha);
++            return withAlpha(barWsInk, widgetTextAlpha);
+         }
+     }
+ 
+diff --git a/quickshell/Modules/DankBar/BarJoins.js b/quickshell/Modules/DankBar/BarJoins.js
+index e8d3792..4e649f7 100644
+--- a/quickshell/Modules/DankBar/BarJoins.js
++++ b/quickshell/Modules/DankBar/BarJoins.js
+@@ -15,6 +15,8 @@ function apply(wrappers) {
+             it.joinPrev = join;
+         if (it.joinNext !== undefined)
+             it.joinNext = false;
++        if (it.plainSep !== undefined)
++            it.plainSep = prev !== null && !join; // plain bar: hairline where a pill would start
+         if (it.joinSep !== undefined)
+             it.joinSep = w.data?.sep || "dot";
+         if (it.joinNextSep !== undefined)
+diff --git a/quickshell/Modules/DankBar/DankBar.qml b/quickshell/Modules/DankBar/DankBar.qml
+index ba13ba5..96d952b 100644
+--- a/quickshell/Modules/DankBar/DankBar.qml
++++ b/quickshell/Modules/DankBar/DankBar.qml
+@@ -12,7 +12,10 @@ Item {
+ 
+     signal barReady(var barConfig)
+ 
+-    Component.onCompleted: BarWidgetService.registerDankBarItem(root.barConfig?.id, root)
++    Component.onCompleted: {
++        plain = plainWanted;
++        BarWidgetService.registerDankBarItem(root.barConfig?.id, root);
++    }
+     Component.onDestruction: BarWidgetService.unregisterDankBarItem(root.barConfig?.id, root)
+ 
+     property alias barVariants: barVariants
+@@ -159,9 +162,26 @@ Item {
+         return false;
+     }
+ 
++    // Yotland: a layer namespace is fixed once the surface exists, and the compositor's glass keys on it →
++    // switching pills ⇄ plain (bin/bars style) drops the windows for one tick and makes them anew
++    readonly property bool plainWanted: root.barConfig?.noBackground ?? false
++    property bool plain: false
++    property bool _remake: false
++    onPlainWantedChanged: {
++        if (plain === plainWanted)
++            return;
++        _remake = true;
++        Qt.callLater(() => {
++            plain = plainWanted;
++            _remake = false;
++        });
++    }
++
+     Variants {
+         id: barVariants
+         model: {
++            if (root._remake)
++                return [];
+             const base = Quickshell.screens.filter(screen => SettingsData.barConfigCoversScreen(root.barConfig, screen));
+             // Connected frame mode renders the bar inside the frame surface; skip the standalone window there
+             // unless this bar wants the overlay layer, which the frame surface cannot provide.
+@@ -177,6 +197,7 @@ Item {
+ 
+         delegate: DankBarWindow {
+             rootWindow: root
++            plain: root.plain
+             barConfig: root.barConfig
+             leftWidgetsModel: root.leftWidgetsModel
+             centerWidgetsModel: root.centerWidgetsModel
+diff --git a/quickshell/Modules/DankBar/DankBarWindow.qml b/quickshell/Modules/DankBar/DankBarWindow.qml
+index 9e640d2..0b671d2 100644
+--- a/quickshell/Modules/DankBar/DankBarWindow.qml
++++ b/quickshell/Modules/DankBar/DankBarWindow.qml
+@@ -11,6 +11,7 @@ PanelWindow {
+     required property var rootWindow
+     required property var barConfig
+     property var modelData: item
++    property bool plain: false // Yotland: no pills
+ 
+     property var leftWidgetsModel
+     property var centerWidgetsModel
+@@ -56,7 +57,7 @@ PanelWindow {
+     color: "transparent"
+ 
+     WlrLayershell.layer: dBarLayer
+-    WlrLayershell.namespace: "dms:bar"
++    WlrLayershell.namespace: plain ? "bar-plain" : "dms:bar" // outside every dms:* glass / blur rule: they key on alpha, the scrim is alpha
+ 
+     anchors.top: !isVertical ? (barPos === SettingsData.Position.Top) : true
+     anchors.bottom: !isVertical ? (barPos === SettingsData.Position.Bottom) : true
+@@ -134,6 +135,32 @@ PanelWindow {
+         }
+     }
+ 
++    // Yotland plain bar: text sits on the wallpaper, so the wallpaper dims under it. Strength = design/legibility.py
++    // solved by bin/bars style (barConfig.plainScrim), eased out below the text
++    Rectangle {
++        id: plainScrim
++        readonly property real a: barWindow.barConfig?.plainScrim ?? 0.4
++        visible: barWindow.plain && !barWindow.isVertical
++        opacity: body.barRevealed ? 1 : 0
++        anchors.left: parent.left
++        anchors.right: parent.right
++        anchors.top: parent.top
++        height: parent.height
++        rotation: barWindow.barPos === SettingsData.Position.Bottom ? 180 : 0
++        gradient: Gradient {
++            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, plainScrim.a) }
++            GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, plainScrim.a * 0.94) }
++            GradientStop { position: 0.7; color: Qt.rgba(0, 0, 0, plainScrim.a * 0.6) }
++            GradientStop { position: 0.85; color: Qt.rgba(0, 0, 0, plainScrim.a * 0.22) }
++            GradientStop { position: 1; color: "transparent" }
++        }
++        Behavior on opacity {
++            NumberAnimation {
++                duration: Theme.shortDuration
++            }
++        }
++    }
++
+     DankBarBody {
+         id: body
+         anchors.fill: parent
+diff --git a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+index 0cbc738..c73ca7f 100644
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+@@ -901,7 +901,7 @@ Item {
+             radius: (barConfig?.noBackground ?? false) ? 0 : Theme.cornerRadius
+             color: "transparent"
+             border.width: {
+-                if (barConfig?.widgetOutlineEnabled ?? false) {
++                if ((barConfig?.widgetOutlineEnabled ?? false) && !(barConfig?.noBackground ?? false)) {
+                     return barConfig?.widgetOutlineThickness ?? 1;
+                 }
+                 return 0;
+@@ -933,7 +933,8 @@ Item {
+                 if ((barConfig?.noBackground ?? false))
+                     return "transparent";
+                 const baseColor = Theme.widgetBaseBackgroundColor;
+-                const transparency = (root.barConfig && root.barConfig.widgetTransparency !== undefined) ? root.barConfig.widgetTransparency : 1.0;
++                const rawTransparency = (root.barConfig && root.barConfig.widgetTransparency !== undefined) ? root.barConfig.widgetTransparency : 1.0;
++                const transparency = Theme.pillAlpha(rawTransparency);
+                 if (Theme.widgetBackgroundHasAlpha) {
+                     return Theme.blendAlpha(baseColor, transparency);
+                 }
+@@ -1692,7 +1693,7 @@ Item {
+                         anchors.horizontalCenter: parent.horizontalCenter
+                         anchors.verticalCenter: parent.bottom // all sizes share one centre line, clear of the pill's bottom edge
+                         anchors.verticalCenterOffset: -1
+-                        color: isUrgent ? urgentColor : isActive ? Theme.widgetTextColor : delegateRoot.isShownElsewhere ? Theme.withAlpha(Theme.widgetTextColor, 0.45) : Theme.withAlpha(Theme.widgetTextColor, 0.6)
++                        color: isUrgent ? urgentColor : isActive ? Theme.barWsInk : delegateRoot.isShownElsewhere ? Theme.barWsIdle : Theme.withAlpha(Theme.widgetTextColor, 0.6)
+                     }
+ 
+                     border.width: dragHandler.dragging ? 2 : (isDropTarget ? 2 : 0)
+@@ -1751,7 +1752,7 @@ Item {
+                             Loader {
+                                 id: contentRow
+                                 anchors.centerIn: parent
+-                                anchors.verticalCenterOffset: root.isVertical ? 0 : -2 // label + dot centred as one block
++                                anchors.verticalCenterOffset: 0 // Yotland: label on the other pills' baseline; the marker hangs below it
+                                 sourceComponent: root.isVertical ? columnLayout : rowLayout
+                             }
+ 
+@@ -1771,7 +1772,7 @@ Item {
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             name: loadedIconData?.value ?? ""
+                                             size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                             weight: (isActive && !isPlaceholder) ? 500 : 400
+                                         }
+                                     }
+@@ -1785,7 +1786,7 @@ Item {
+                                             id: wsText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedIconData?.value ?? ""
+-                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                             font.weight: Theme.fontWeight
+                                         }
+@@ -1800,7 +1801,7 @@ Item {
+                                             id: wsIndexText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedHasIcon ? (modelData?.name ?? "") : root.getWorkspaceIndex(modelData, index)
+-                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                             font.weight: Theme.fontWeight
+                                         }
+@@ -1942,7 +1943,7 @@ Item {
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         name: loadedIconData?.value ?? ""
+                                         size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                         weight: (isActive && !isPlaceholder) ? 500 : 400
+                                     }
+ 
+@@ -1950,7 +1951,7 @@ Item {
+                                         visible: loadedHasIcon && loadedIconData?.type === "text"
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: loadedIconData?.value ?? ""
+-                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                         font.weight: Theme.fontWeight
+                                     }
+@@ -1959,7 +1960,7 @@ Item {
+                                         visible: (SettingsData.showWorkspaceIndex || SettingsData.showWorkspaceName) && !loadedHasIcon
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: root.getWorkspaceIndex(modelData, index)
+-                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.barWsInk : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.barWsInk : Theme.barWsIdle
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                         font.weight: Theme.fontWeight
+                                     }
+diff --git a/quickshell/Modules/Dock/DockBody.qml b/quickshell/Modules/Dock/DockBody.qml
+index 73522d8..f4cce8a 100644
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -27,8 +27,8 @@ Item {
+     readonly property real connectedJoinInset: dockGeometry.connectedJoinInset
+     readonly property real dockFrameInset: dockGeometry.frameInset
+     readonly property real surfaceRadius: usesConnectedFrameChrome ? Theme.connectedSurfaceRadius : Theme.cornerRadius
+-    readonly property color surfaceColor: usesConnectedFrameChrome ? Theme.connectedSurfaceColor : Theme.withAlpha(Theme.surfaceContainer, backgroundTransparency)
+-    readonly property color surfaceBorderColor: usesConnectedFrameChrome ? Theme.withAlpha(BlurService.borderColor, 0) : BlurService.borderColor
++    readonly property color surfaceColor: usesConnectedFrameChrome ? Theme.connectedSurfaceColor : Theme.withAlpha(Theme.surfaceContainer, Theme.pillAlpha(backgroundTransparency))
++    readonly property color surfaceBorderColor: usesConnectedFrameChrome ? Theme.withAlpha(BlurService.borderColor, 0) : Theme.withAlpha(Theme.surfaceText, SettingsData.barConfigs?.[0]?.widgetOutlineOpacity ?? 0.12) // Yotland: = bar pill outline
+     readonly property real surfaceBorderWidth: usesConnectedFrameChrome ? 0 : BlurService.borderWidth
+     readonly property real surfaceTopLeftRadius: usesConnectedFrameChrome && (SettingsData.dockPosition === SettingsData.Position.Top || SettingsData.dockPosition === SettingsData.Position.Left) ? 0 : surfaceRadius
+     readonly property real surfaceTopRightRadius: usesConnectedFrameChrome && (SettingsData.dockPosition === SettingsData.Position.Top || SettingsData.dockPosition === SettingsData.Position.Right) ? 0 : surfaceRadius
+diff --git a/quickshell/Modules/Plugins/BasePill.qml b/quickshell/Modules/Plugins/BasePill.qml
+index dcbf91f..d891ee7 100644
+--- a/quickshell/Modules/Plugins/BasePill.qml
++++ b/quickshell/Modules/Plugins/BasePill.qml
+@@ -26,6 +26,9 @@ Item {
+     property bool joinNext: false
+     property string joinSep: "dot" // seam with the previous pill: "dot" | "none"
+     property string joinNextSep: "dot" // seam with the next pill
++    // Yotland: plain bar (bin/bars style): no fills, a hairline between groups, a little more air
++    property bool plainSep: false
++    readonly property bool plain: barConfig?.noBackground ?? false
+     // "none" seams: pill padding gives way to one even gap between contents (seamGap), like a macOS menu bar
+     readonly property real seamGap: Theme.spacingM
+     property real seamInset: 0 // transparent margin the content already has at its edges (tray item boxes)
+@@ -43,7 +46,7 @@ Item {
+     property bool isBottomBarEdge: false
+     property real crossEdgeExtension: 0
+     readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
+-    readonly property real horizontalPadding: (barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap((barConfig?.widgetPadding ?? 12) * (widgetThickness / 30), dpr)
++    readonly property real horizontalPadding: (barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap(((barConfig?.widgetPadding ?? 12) + (plain ? 4 : 0)) * (widgetThickness / 30), dpr)
+     readonly property real visualWidth: Theme.snap(isVerticalOrientation ? widgetThickness : (contentLoader.item ? (contentLoader.item.implicitWidth + padLeft + padRight) : 0), dpr)
+     readonly property real visualHeight: Theme.snap(isVerticalOrientation ? (contentLoader.item ? (contentLoader.item.implicitHeight + horizontalPadding * 2) : 0) : widgetThickness, dpr)
+     readonly property alias visualContent: visualContent
+@@ -92,7 +95,7 @@ Item {
+             radius: (barConfig?.noBackground ?? false) ? 0 : Theme.cornerRadius
+             color: "transparent"
+             border.width: {
+-                if (barConfig?.widgetOutlineEnabled ?? false) {
++                if ((barConfig?.widgetOutlineEnabled ?? false) && !root.plain) {
+                     return barConfig?.widgetOutlineThickness ?? 1;
+                 }
+                 return 0;
+@@ -133,7 +136,7 @@ Item {
+                     return "transparent";
+                 }
+ 
+-                const rawTransparency = (root.barConfig && root.barConfig.widgetTransparency !== undefined) ? root.barConfig.widgetTransparency : 1.0;
++                const rawTransparency = Theme.pillAlpha((root.barConfig && root.barConfig.widgetTransparency !== undefined) ? root.barConfig.widgetTransparency : 1.0);
+                 const isHovered = root.enableBackgroundHover && (mouseArea.containsMouse || (root.isHovered || false));
+                 const transparency = isHovered ? Math.max(0.3, rawTransparency) : rawTransparency;
+                 const baseColor = isHovered ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.widgetBaseBackgroundColor;
+@@ -169,6 +172,15 @@ Item {
+             color: Theme.withAlpha("#ffffff", Theme.isLightMode ? 0.7 : 0.16)
+         }
+ 
++        Rectangle {
++            visible: root.plain && root.plainSep && !root.isVerticalOrientation
++            x: Theme.snap(-root.sectionSpacing / 2, root.dpr)
++            width: Theme.hairline(root.dpr)
++            height: Math.round(root.widgetThickness * 0.46)
++            anchors.verticalCenter: parent.verticalCenter
++            color: Theme.withAlpha(Theme.widgetTextColor, 0.35)
++        }
++
+         // blur regions are rounded rects per item: square fills from the centre out over joined sides, so the
+         // merged shape has no unblurred notches where the inner corners used to be
+         Item {
+diff --git a/quickshell/Modules/Plugins/PluginComponent.qml b/quickshell/Modules/Plugins/PluginComponent.qml
+index 6e0fdc9..05df6dc 100644
+--- a/quickshell/Modules/Plugins/PluginComponent.qml
++++ b/quickshell/Modules/Plugins/PluginComponent.qml
+@@ -30,6 +30,7 @@ Item {
+     property bool joinNext: false
+     property string joinSep: "dot"
+     property string joinNextSep: "dot"
++    property bool plainSep: false
+ 
+     property string visibilityCommand: ""
+     property int visibilityInterval: 0
+@@ -208,6 +209,7 @@ Item {
+         joinNext: root.joinNext
+         joinSep: root.joinSep
+         joinNextSep: root.joinNextSep
++        plainSep: root.plainSep
+         isFirst: root.isFirst
+         isLast: root.isLast
+         isLeftBarEdge: root.isLeftBarEdge

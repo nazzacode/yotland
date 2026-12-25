@@ -235,12 +235,15 @@ local env_heal = [[systemctl --user show-environment | grep -qx "WAYLAND_DISPLAY
   dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP
   systemctl --user reset-failed xdg-desktop-portal-gtk xdg-desktop-portal-hyprland; }]]
 hl.on("config.reloaded", function() hl.exec_cmd(env_heal) end)
+-- light/dark switch reloads the config: DMS holds one alpha for both modes → write it again for this one (sync itself never reloads)
+hl.on("config.reloaded", function() hl.exec_cmd("sleep 0.5; " .. base .. "/bin/glass-level sync >/dev/null") end)
 
 -- DMS writes these on first run; absent until then, so don't hard-fail
 for _, m in ipairs({ "dms.colors", "dms.layout", "dms.outputs" }) do pcall(require, m) end
 
 hl.layer_rule({ name = "dms-glass", match = { namespace = "^dms:.*" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- rules full-match: "^dms" alone never matched
-hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^(yotland|apgo):.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- apgo popup + M-/ sheet
+hl.layer_rule({ name = "plain-bar", match = { namespace = "^bar-plain$" }, no_anim = true }) -- bars style plain: no blur, the scrim is a gradient
+hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^(yotland|arpeggio):.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- apgo popup + M-/ sheet
 hl.layer_rule({ name = "which-key-glass", match = { namespace = "^wlr_which_key$" }, blur = true, ignore_alpha = 0.2 })
 hl.layer_rule({ name = "wallpaper-noanim", match = { namespace = "^(neowall.*|mpvpaper|wallpaper.*)$" }, no_anim = true }) -- 11-06: neowall abort → layer unmap fade snapshot → Hyprland 0.56.2 assert in beginSimple → crash → safe mode
 if part("glass") then pcall(require, "glass") end -- liquid glass plugin (glass.lua); above rules stay as fallback if it's absent
@@ -307,7 +310,7 @@ hl.config({
       enabled = true,
       disable_when_only = true, -- 0.56: no bar on a single tab
       render_titles = true,
-      font_family = "Inter, JetBrainsMono Nerd Font Propo", -- Propo: icon glyphs in titles (VSCode 󰨞) get true widths
+      font_family = ui.font .. ", JetBrainsMono Nerd Font Propo", -- Propo: icon glyphs in titles (VSCode 󰨞) get true widths
       font_size = ui.text, -- = DMS bar pill text (dms-design)
       font_weight_active = "medium",
       font_weight_inactive = "normal",
@@ -968,7 +971,7 @@ local function keymap(K)
     -- workspaces
     -- hex: key k → id k+1 (label k); send = movetoworkspacesilent, one tab only (send())
     core("ws", "workspace", many("Workspaces", "M-0..b", "workspace 0–b", "M-", K.hex, function(n) return hl.dsp.focus({ workspace = n }) end)),
-    core("ws", "send, stay", many("Workspaces", "M-S-0..b", "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
+    core("ws", "send", many("Workspaces", "M-S-0..b", "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
     row("Workspaces", "M-PgUp / PgDn", "workspace up / down", { { "M-Prior", hl.dsp.focus({ workspace = "r-1" }) }, { "M-Next", hl.dsp.focus({ workspace = "r+1" }) } }),
     row("Workspaces", "M-S-PgUp / PgDn", "send up / down (stay)", {
       { "M-S-Prior", send({ workspace = "r-1" }) }, { "M-S-Next", send({ workspace = "r+1" }) },
@@ -1037,6 +1040,7 @@ local function keymap(K)
     row("Shell", "M-p / M-n", "top bar / dock: show / hide (Emacs p = up, n = down; bin/bars)", {
       { "M-p", exec(base .. "/bin/bars top") }, { "M-n", exec(base .. "/bin/bars dock") },
     }),
+    one("Shell", "M-S-p", "top bar: pills / plain text (bin/bars style)", exec(base .. "/bin/bars style")),
     one("Monitors", "M-A-m", "full top bar → next screen (others keep the workspace pill; bin/bar-screen)", exec(base .. "/bin/bar-screen next")),
     core("run", "clipboard", one("Shell", "M-S-v", "clipboard", exec(dms("clipboard")))),
 
@@ -1084,7 +1088,7 @@ local function keymap(K)
     dofile(arpeggio .. "/apgo.lua")({
       dir = arpeggio, tree = user_file("tree.lua") or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
       terminal = terminal, tab_move = tab_move, tab_all = tab_all, cycle_layout = cycle_layout,
-      reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch,
+      reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch, keys = false,
     }).apply({ delay = 250 }) -- panel after 250 ms; pill instant
   end)
   if not ok_arp then broken("apgo (M-space → launcher)", err_arp) end
