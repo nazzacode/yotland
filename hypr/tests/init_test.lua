@@ -80,7 +80,9 @@ local slurp = function(p) local f = io.open(p); if not f then return nil end; lo
 local put = function(name, x) local f = assert(io.open(state .. "/" .. name, "w")); f:write(x); f:close() end
 write("hypr/mod.lua", "return 1\n"); write("hypr/hyprland.lua", main("g1"))
 put("crash-note", "15:01 restarted")
-r = load(); eq(r.ran[1].tag, "g1", "note: repo runs"); eq(r.toast ~= nil, true, "note: toast"); eq(exists(state .. "/crash-note"), false, "note consumed")
+r = load(); eq(r.ran[1].tag, "g1", "note: repo runs"); eq(r.toast ~= nil, true, "note: toast"); eq(exists(state .. "/crash-note"), true, "note stays until shown")
+r = load(); eq(r.toast ~= nil, true, "note: survives a second load at start")
+os.remove(state .. "/crash-note") -- what the shell command does when it shows it (mv)
 r = load(); eq(r.toast, nil, "note: once")
 
 -- 8 Hyprland died inside the load of this config (loading marker left behind) → last good, marked bad

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# welcome <command that opens the key sheet> <how the menu opens>: one notification at the first login, never again.
-# It stays until clicked or closed. Clicking it opens the sheet. To see it once more: rm ~/.local/state/yotland/welcomed
+# welcome <line 1> <line 2> [command for a click]: one notification at the first login, never again.
+# It stays until clicked or closed. Without a notification service (no bar) Hyprland draws it itself, for 30 seconds.
+# To see it once more: rm ~/.local/state/yotland/welcomed
 set -euo pipefail
 mark=${XDG_STATE_HOME:-$HOME/.local/state}/yotland/welcomed
 [ -e "$mark" ] && exit 0
@@ -12,18 +13,25 @@ drawn() { ! command -v dms >/dev/null || hyprctl layers | grep -q dms:notificati
 
 show() { # sends it; true once it is on screen
   # two short lines: a cut-off line would take the click to expand itself
-  notify-send -p -a Yotland -t 0 -A default="Show the keys" "$1 for the menu." "Super+/ shows every key." > "$out" & pid=$!
+  notify-send -p -a Yotland -t 0 ${3:+-A default="Show the keys"} "$1" "$2" > "$out" & pid=$!
   for _ in 1 2 3 4 5 6; do sleep 0.5; drawn && return 0; done
   bus org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification "$(head -1 "$out")" >/dev/null || true
   return 1
 }
 
-for _ in $(seq 20); do
-  if up && show "$2"; then
-    mkdir -p "$(dirname "$mark")"; touch "$mark"
+mkdir -p "$(dirname "$mark")"
+if command -v dms >/dev/null; then tries=20; else tries=4; fi
+for _ in $(seq $tries); do
+  if up && show "$1" "$2" ${3:+"$3"}; then
+    touch "$mark"
     wait "$pid" || true
-    if grep -qx default "$out"; then sh -c "$1"; fi
+    if grep -qx default "$out"; then sh -c "$3"; fi
     exit 0
   fi
   sleep 1
-done # never drawn: try again at the next login
+done
+# the shell never drew it: try again at the next login. No shell: Hyprland's own notification
+command -v dms >/dev/null && exit 0
+hyprctl notify -1 30000 "rgb(8fbcbb)" "fontsize:20 $1  $2" >/dev/null && touch "$mark"
+# drawn with the next frame, and an empty desktop has none: move the pointer to where it is
+at=$(hyprctl cursorpos); hyprctl dispatch "hl.dsp.cursor.move({ x = ${at%,*}, y = ${at#*, } })" >/dev/null

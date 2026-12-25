@@ -18,7 +18,7 @@ in
 patched // {
   stock = stack held; # the default: no patch, straight from the NixOS cache
   inherit neowall;
-  inherit (held) hyprlauncher mesa quickshell dgop;
+  inherit (held) mesa quickshell dgop;
   # renamed upstream in newer nixpkgs
   hyprland-qtutils = if (builtins.tryEval held.hyprland-qtutils.outPath).success then held.hyprland-qtutils else held.hyprland-guiutils;
   dms-shell = held.callPackage ./dms-shell.nix { };

@@ -23,7 +23,7 @@ true
 
 ## yotland.bar.enable
 
-The bar, launcher, notifications, lock screen and settings: DankMaterialShell, patched.
+The bar, launcher, notifications, lock screen and settings: Dux (DankMaterialShell until 2.0), patched.
 
 *Type:*
 boolean
@@ -277,7 +277,7 @@ config.yotland.enable
 
 ## yotland.terminal.enable
 
-Ghostty with the Yotland themes. The glass level drives its background.
+The Yotland themes for Ghostty. The glass level drives its background.
 
 *Type:*
 boolean

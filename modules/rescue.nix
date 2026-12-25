@@ -28,8 +28,9 @@ in
     services.displayManager.sessionPackages = lib.mkBefore [ session ];
 
     environment.systemPackages = [
-      yotpkgs.hypr-rescue yotpkgs.hyprland-qtutils yotpkgs.hyprlauncher dialog
-      # Hyprland's safe mode calls these two by name
+      yotpkgs.hypr-rescue yotpkgs.hyprland-qtutils pkgs.fuzzel dialog
+      # Hyprland's safe mode calls these three by name; its own launcher quits without a GPU
+      (pkgs.writeShellScriptBin "hyprlauncher" "exec fuzzel")
       (pkgs.writeShellScriptBin "kitty" ''exec ${cfg.terminal.command} "$@"'')
       (pkgs.writeShellScriptBin "dolphin" ''exec ${cfg.files} "$@"'')
     ];
@@ -54,7 +55,7 @@ in
     };
 
     # A shell stuck in an error loop can fill $XDG_RUNTIME_DIR with its log and take the bar down with it.
-    # Every minute: truncate any log over 256 MB; if it was the bar's, restart the bar.
+    # Every minute: truncate any log over 256 MB; if it was the bar's, stop the bar: hypr/hyprland.lua starts it again.
     systemd.user.timers.yotland-log-guard = {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnBootSec = "1min"; OnUnitActiveSec = "1min"; };
@@ -71,7 +72,7 @@ in
         [ -n "$restart" ] || exit 0
         for s in "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock; do
           [ -S "$s" ] && ${hyprctl} -i "$(basename "$(dirname "$s")")" dispatch \
-            "hl.dsp.exec_cmd('dms kill; /etc/yotland/root/bin/dms-design; dms run')" && break
+            "hl.dsp.exec_cmd('dms kill')" && break
         done
       '';
     };

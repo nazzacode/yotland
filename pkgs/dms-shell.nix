@@ -1,4 +1,4 @@
-# DankMaterialShell, patched: grouped pills, stats pill, glass, glass-level OSD, neutral icons.
+# Dux 1.6.2 (DankMaterialShell until 2.0), patched: grouped pills, stats pill, glass, glass-level OSD, neutral icons.
 # QML is embedded in the Go binary at build → patch ../quickshell before the stock preBuild.
 { dms-shell }:
 dms-shell.overrideAttrs (o: {
@@ -39,5 +39,11 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
     # app icons from yot-icons' map (home/icons.nix), else stock lookup
     patch -d .. -p1 < ${./patches/dms-icons.patch}
+    # what a newcomer sees first; last of the patches
+    patch -d .. -p1 < ${./patches/dms-newcomer.patch}
+    # Processes: the interface font; the Keyboard Shortcuts page knows none of our keys and offers to set up its own
+    sed -i 's/SettingsData\.monoFontFamily/SettingsData.fontFamily/' ../quickshell/Modules/ProcessList/*.qml
+    substituteInPlace ../quickshell/Services/KeybindsService.qml \
+      --replace-fail 'property bool available: CompositorService.isAqueous || CompositorService.isNiri || CompositorService.isHyprland ||' 'property bool available: CompositorService.isAqueous || CompositorService.isNiri ||'
   '' + o.preBuild;
 })

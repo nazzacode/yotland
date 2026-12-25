@@ -60,7 +60,7 @@ in
     };
 
     terminal = {
-      enable = part "Ghostty with the Yotland themes. The glass level drives its background.";
+      enable = part "The Yotland themes for Ghostty. The glass level drives its background.";
       command = mkOption { type = types.str; default = "ghostty"; description = "What `Super+Return` runs."; };
     };
     browser = mkOption { type = types.str; default = "firefox"; description = "Command for the leader's browser entry. Installing it is up to you."; };
@@ -68,7 +68,7 @@ in
 
     layout.enable = part "Tabs first, and the Colonnade layout. Off: Hyprland's dwindle layout, no automatic tabs.";
     glass.enable = part "Glass on the bar, popups and tabs (hyprglass, hypr-glass-tabs).";
-    bar.enable = part "The bar, launcher, notifications, lock screen and settings: DankMaterialShell, patched.";
+    bar.enable = part "The bar, launcher, notifications, lock screen and settings: Dux (DankMaterialShell until 2.0), patched.";
     leader = {
       enable = part "Arpeggio, the leader menu, and the `Super+/` key sheet.";
       tapSuper = mkOption {

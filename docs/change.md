@@ -18,7 +18,7 @@ yotland = {
 };
 ```
 
-Without the bar there are no notifications, lock screen, overview, clipboard history, screenshots, power menu or switch between dark and light, and their keys do nothing. `Super+D` opens a plain launcher instead. Log out with tap `Super`, `q`, `E`, or with `Ctrl+Alt+Backspace` if the menu is off too.
+Without the bar there are no notifications, lock screen, overview, clipboard history, screenshots, power menu or switch between dark and light, and their keys do nothing. `Super+D` opens a plain launcher (fuzzel) instead. Log out with tap `Super`, `q`, `E`, or with `Ctrl+Alt+Backspace` if the menu is off too.
 
 ## Keys
 
@@ -74,7 +74,7 @@ Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Thr
 
 ## Bar
 
-Change anything in the shell's own settings window: tap `Super`, `,`, `s`. It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. The weather starts out set to New York; change it under Time & Weather. To get the shipped layout back, delete the file and rebuild.
+Change anything in the shell's own settings window: tap `Super`, `,`, `s`. It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. The bar shows the weather once you set a place under Time & Weather. To get the shipped layout back, delete the file and rebuild.
 
 App icons are redrawn at one size with one corner. `yot-icons glass` is the default, one quiet colour; `yot-icons colour` keeps their own, `tint` uses the theme's, `off` leaves them alone. After installing a Flatpak, run `yot-icons`.
 

@@ -264,7 +264,7 @@ index 0a2a71e..7d4301c 100644
 +            // Yotland: one tile per tab, 2px gaps (native groupbar look); selected tile lighter
 +            const double gap=1;
 +            rounded(cr,tab.x+(tab.x>1.5?gap:0),0,tab.w-(tab.x>1.5?gap:0)-(tab.x+tab.w<width-1.5?gap:0),height,8);
-+            cairo_set_source_rgba(cr,light?.949:.118,light?.949:.118,light?.949:.125,(light?.38:.75)*slot.opacity); cairo_fill_preserve(cr);
++            cairo_set_source_rgba(cr,light?.949:.118,light?.949:.118,light?.949:.125,(light?.62:.75)*slot.opacity); cairo_fill_preserve(cr);
 +            if (selected) {
 +                const double c=light?1:.5;
 +                cairo_set_source_rgba(cr,c,c,c,(light?.6:.2)*slot.opacity);
@@ -305,7 +305,7 @@ index 0a2a71e..7d4301c 100644
 -                cairo_move_to(cr,tab.x+(tab.w-tw)/2,(height-th)/2);
 -                pango_cairo_show_layout(cr,layout);
 +                pango_layout_set_width(layout,-1);
-+                const double c=light?(selected?.08:.32):(selected?.97:.72);
++                const double c=light?(selected?.08:.14):(selected?.97:.72);
 +                const double pad=14,end=tab.x+tab.w-(hover?30:pad),fade=28;
 +                cairo_push_group(cr);
 +                GlassTabs::drawLabel(cr,layout,title,tab.x,tab.w,height,pad,c,slot.opacity);
@@ -382,10 +382,10 @@ index 0000000..d5c6268
 +            const double x=gap+light*(tabW+gap),selected=y<gap+height; // first row = selected look
 +            cairo_save(cr); cairo_translate(cr,0,y);
 +            cairo_rectangle(cr,x,0,tabW,height);
-+            cairo_set_source_rgba(cr,light?.949:.118,light?.949:.118,light?.949:.125,light?.38:.75); cairo_fill(cr);
++            cairo_set_source_rgba(cr,light?.949:.118,light?.949:.118,light?.949:.125,light?.62:.75); cairo_fill(cr);
 +            pango_font_description_set_weight(font,selected?PANGO_WEIGHT_MEDIUM:PANGO_WEIGHT_NORMAL);
 +            pango_layout_set_font_description(layout,font);
-+            const double c=light?(selected?.08:.32):(selected?.97:.72);
++            const double c=light?(selected?.08:.14):(selected?.97:.72);
 +            GlassTabs::drawLabel(cr,layout,label,x,tabW,height,14,c,1);
 +            cairo_restore(cr);
 +        }

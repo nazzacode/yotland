@@ -11,6 +11,10 @@ local STATE = (function()
   local x = os.getenv("XDG_STATE_HOME")
   return ((x and x ~= "") and x or (HOME .. "/.local/state")) .. "/yotland"
 end)()
+local MINE = (function()
+  local x = os.getenv("XDG_CONFIG_HOME")
+  return ((x and x ~= "") and x or (HOME .. "/.config")) .. "/yotland/"
+end)()
 local GOOD, BAD = STATE .. "/last-good", STATE .. "/config-bad" -- BAD = signature of the repo state that failed
 local LOADING, NOTE = STATE .. "/loading", STATE .. "/crash-note"
 local MAIN = "hypr/hyprland.lua"
@@ -28,10 +32,12 @@ local spit = function(p, s)
   if not f then return end
   f:write(s); f:close()
 end
+-- login: DMS files what comes in its first seconds without showing it → wait for the bar, then a little more
+local WHEN_UP = "for i in $(seq 60); do sleep 1; hyprctl layers | grep -q dms:bar && break; done; sleep 8; "
 local toast = function(title, body)
   local cmd = "notify-send -a Yotland -u critical " .. sh_q(title) .. " " .. sh_q(body or "")
   hl.exec_cmd(cmd)
-  hl.on("hyprland.start", function() hl.exec_cmd("sleep 6; " .. cmd) end) -- login: DMS not up yet
+  hl.on("hyprland.start", function() hl.exec_cmd(WHEN_UP .. cmd) end)
 end
 
 -- every top-level module the config may load (tests/ excluded: not recursive)
@@ -49,6 +55,11 @@ end
 local sig = function(root, files)
   local parts = {}
   for i, rel in ipairs(files) do parts[i] = rel .. "\0" .. (slurp(root .. "/" .. rel) or "") end
+  -- your own files count too: a save reloads, and a fix clears "bad"
+  for _, name in ipairs({ "tree.lua", "user.lua" }) do
+    local s = slurp(MINE .. name)
+    if s then parts[#parts + 1] = name .. "\0" .. s end
+  end
   return table.concat(parts, "\0")
 end
 local syntax = function(root, files)
@@ -89,13 +100,18 @@ local files = list(REPO)
 local now = sig(REPO, files)
 
 -- crash evidence
-local note = slurp(NOTE)
-os.remove(NOTE)
 if slurp(LOADING) == now then
   spit(BAD, now); spit(BAD .. ".err", "Hyprland died while loading this config (yot-config retry = try again)")
 end
 os.remove(LOADING)
-if note then toast("Hyprland crashed", note) end
+-- Hyprland loads the config more than once at start, and a reload drops the first load's hooks → the note stays
+-- until it is shown; mv = only one of the waiting commands gets it
+if slurp(NOTE) then
+  local mine = sh_q(NOTE .. ".shown")
+  local cmd = WHEN_UP .. "mv " .. sh_q(NOTE) .. " " .. mine .. " 2>/dev/null && notify-send -a Yotland -u critical 'Hyprland crashed' \"$(cat " .. mine .. ")\""
+  hl.exec_cmd(cmd)
+  hl.on("hyprland.start", function() hl.exec_cmd(cmd) end)
+end
 
 local have_good = slurp(GOOD .. "/" .. MAIN) ~= nil
 local why -- set = repo config unusable, this is the error

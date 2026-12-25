@@ -58,6 +58,7 @@ local rgba = function(hex, a) return "rgba(" .. hex .. (a or "ff") .. ")" end
 local terminal    = set.terminal or "ghostty"
 local fileManager = set.files or "nautilus --new-window"
 local dms         = function(target, fn) return "dms ipc call " .. target .. " " .. (fn or "toggle") end
+local launcher    = part("bar") and dms("spotlight") or "fuzzel" -- modules/session.nix installs it when the bar is off
 -- toasts via DMS (glass, themed) instead of Hyprland's native overlay
 local sh_q = function(x) return "'" .. (tostring(x):gsub("'", "'\\''")) .. "'" end
 local function notify(title, body, o)
@@ -65,6 +66,7 @@ local function notify(title, body, o)
   hl.exec_cmd("notify-send -a Yotland" .. (o.urgent and " -u critical" or "") .. (o.ms and " -t " .. o.ms or "")
     .. " " .. sh_q(title) .. (body and " " .. sh_q(body) or ""))
 end
+local short = function(e) return (tostring(e):gsub("^%S*/", "")) end -- a toast shows ~45 characters: no path before file:line
 -- a module failed at load: init.lua swaps in the last-good config; standalone → toast
 local function broken(what, err)
   if yot then yot.broken(what, err) else notify(what .. " failed", tostring(err), { urgent = true }) end
@@ -216,7 +218,9 @@ hl.env("QT_QPA_PLATFORMTHEME", "gtk3")
 hl.env("QT_QPA_PLATFORMTHEME_QT6", "gtk3")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
----------------- shell (DankMaterialShell) ----------------
+---------------- shell: Dux 1.6.2, "dms" (DankMaterialShell until 2.0) ----------------
+-- dms restarts its own UI, but nothing restarts dms: no bar, launcher, lock or wallpaper until the next login
+local keep_bar = [[while [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && hyprctl version >/dev/null 2>&1; do pgrep -x "dms|.dms-wrapped" >/dev/null || dms run; sleep 3; done]]
 hl.on("hyprland.start", function()
   -- since NixOS 26.11 the portal (dark mode for apps, file pickers, screen sharing) runs only inside graphical-session.target.
   -- Stop first: a target left over from the last login still has that login's display
@@ -224,9 +228,12 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("echo Xft.dpi: " .. math.floor(96 * (tonumber(host.scale) or 1) + 0.5) .. " | xrdb -merge") -- pairs with xwayland.force_zero_scaling
   -- adopt the keyring GDM's PAM unlocked at login; else it dies and Vivaldi dbus-spawns a locked one → password prompt
   hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
-  if part("bar") then hl.exec_cmd(base .. "/bin/dms-design; " .. bar_screen .. "; dms run") end -- tokens → DMS settings first
+  if part("bar") then hl.exec_cmd(base .. "/bin/dms-design; " .. bar_screen .. "; " .. keep_bar) end -- tokens → DMS settings first
   if part("leader") then hl.exec_cmd("qs -p " .. arp_shell .. " -n -d") end -- leader popup (M-space) + M-/ key sheet
-  if part("leader") then hl.exec_cmd(base .. "/bin/welcome " .. sh_q(cheat_toggle) .. " " .. sh_q(set.tap_super == false and "Super+Space" or "Tap Super")) end -- first login only
+  -- first login only: where to start
+  hl.exec_cmd(base .. "/bin/welcome " .. (part("leader")
+    and sh_q((set.tap_super == false and "Super+Space" or "Tap Super") .. " for the menu.") .. " 'Super+/ shows every key.' " .. sh_q(cheat_toggle)
+    or "'Super+Enter opens a terminal.' 'Super+D opens the launcher.'"))
   if part("wallpaper") then hl.exec_cmd(base .. "/bin/wallpaper" .. (host.software and " still" or "")) end -- the last pick
   hl.exec_cmd("ws-names-watch") -- workspace names synced from other hosts → apply live
 end)
@@ -284,9 +291,12 @@ hl.config({
   misc = {
     force_default_wallpaper = 0,
     disable_hyprland_logo = true,
+    disable_splash_rendering = true,
+    background_color = "rgb(1c2330)", -- seen only without a wallpaper
     focus_on_activate = true, -- app "activate" requests (e.g. VSCode reopening an already-open folder) switch focus
     allow_session_lock_restore = true, -- 11-10: DMS (locker) died while locked → stuck dead lock; lets a restarted DMS re-take the lock
   },
+  ecosystem = { no_update_news = true }, -- "Hyprland updated … rebuild your plugins": the flake pins all of it
   xwayland = { force_zero_scaling = true }, -- X apps (Bambu Studio) render at native res, not blurry-upscaled at 1.25; DPI via Xft.dpi below
   dwindle = { preserve_split = true },
   binds = { movefocus_cycles_groupfirst = true }, -- h/l walk tabs, then on to the neighbour window
@@ -362,6 +372,13 @@ hl.on("config.reloaded", function() for _, ws in ipairs(hl.get_workspaces() or {
 -- "software" (virtual machines without a GPU): no blur, no shadow, no animations.
 if host.software then
   hl.config({ decoration = { inactive_opacity = 1.0, shadow = { enabled = false }, blur = { enabled = false } }, animations = { enabled = false } })
+  -- without a GPU a new layer (launcher, popup) can stay undrawn until the next input event → act out a few: the pointer
+  -- "moves" to where it is
+  hl.on("layer.opened", function()
+    for _, ms in ipairs({ 50, 200, 500, 1000, 2000 }) do
+      hl.timer(function() local at = hl.get_cursor_pos(); if at then hl.dispatch(hl.dsp.cursor.move({ x = at.x, y = at.y })) end end, { timeout = ms, type = "oneshot" })
+    end
+  end)
 elseif host.light then
   hl.config({ decoration = { inactive_opacity = 1.0, shadow = { enabled = false }, blur = { passes = 2, vibrancy = 0 } } })
 end
@@ -962,12 +979,12 @@ local function keymap(K)
     -- apps
     -- leader = apgo (Arpeggio); the launcher if the leader part is off or broken
     core("sys", "leader: everything else", one("Apps", "M-space", "leader (apgo)", function()
-      if apgo then apgo.open() else hl.exec_cmd(dms("spotlight")) end
+      if apgo then apgo.open() else hl.exec_cmd(launcher) end
     end), { "leader · everything else" }),
     -- tap Super alone = leader: keyd (modules/leader.nix) sends F13 (keycode 191 = XF86Tools in xkb us+gb) on a lone Super tap
     row("Apps", "tap M", "leader (tap Super)", { { "XF86Tools", function() if apgo then apgo.open() end end } }),
     core("run", "terminal", one("Apps", "M-Return", "terminal", exec(terminal))),
-    core("run", "launcher", one("Apps", "M-d", "launcher", exec(dms("spotlight")))),
+    core("run", "launcher", one("Apps", "M-d", "launcher", exec(launcher))),
     -- lost windows: DMS spotlight in window mode (plugin dankHyprlandWindows, trigger "!")
     core("go", "find window", one("Apps", "M-g", "find window: search all open, jump to it", exec("dms ipc call spotlight openQuery '!'"))),
     one("Apps", "M-e", "files", exec(fileManager)),
@@ -1029,8 +1046,15 @@ local function keymap(K)
   apgo = nil
   local ok_arp, err_arp = pcall(function()
     if not part("leader") then return end
+    local mine = user_file("tree.lua")
+    if mine then
+      local fine, why = loadfile(mine)
+      if not fine then notify("tree.lua failed, default menu", short(why), { urgent = true }); mine = nil end
+    end
+    local level = io.open((os.getenv("HOME") or "") .. "/.local/state/yotland/glass-level")
     dofile(arpeggio .. "/apgo.lua")({
-      dir = arpeggio, tree = user_file("tree.lua") or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
+      glass = level and tonumber(level:read("a")) or 0.5, -- 1 = solid
+      dir = arpeggio, tree = mine or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
       terminal = terminal, tab_move = tab_move, tab_all = tab_all,
       reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch, keys = false,
     }).apply({ delay = 250 }) -- panel after 250 ms; pill instant
@@ -1046,7 +1070,7 @@ if not ok and yot then
 elseif not ok then
   hl.bind("SUPER + Return", hl.dsp.exec_cmd(terminal), { description = "terminal" })
   hl.bind("SUPER + Q", hl.dsp.window.close(), { description = "close" })
-  hl.bind("SUPER + D", hl.dsp.exec_cmd(dms("spotlight")), { description = "launcher" })
+  hl.bind("SUPER + D", hl.dsp.exec_cmd(launcher), { description = "launcher" })
   hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("hyprctl reload"), { description = "reload config" })
   for i = 0, 9 do hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = i + 1 }), { description = "workspace " .. i }) end
   notify("keys.lua failed, fallback binds", tostring(err), { urgent = true })
@@ -1089,5 +1113,5 @@ hl.config({ debug = { suppress_errors = true } })
 local user = user_file("user.lua")
 if user then
   local uok, uerr = pcall(dofile, user)
-  if not uok then notify("user.lua failed", tostring(uerr), { urgent = true }) end
+  if not uok then notify("user.lua failed", short(uerr), { urgent = true }) end
 end

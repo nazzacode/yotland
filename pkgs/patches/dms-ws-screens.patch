@@ -125,3 +125,14 @@
                                      }
  
                                      Repeater {
+--- a/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml
++++ b/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml
+@@ -302,7 +302,7 @@
+ 
+                     StyledText {
+                         anchors.centerIn: parent
+-                        text: workspace.workspaceValue
++                        text: workspace.workspaceObj?.name || workspace.workspaceValue // Yotland: the name is the key (0–9, a, b), the id is one off
+                         font.pixelSize: Theme.fontSizeXLarge * 6
+                         font.weight: Font.DemiBold
+                         color: Theme.withAlpha(Theme.surfaceText, workspace.workspaceExists ? 0.2 : 0.1)

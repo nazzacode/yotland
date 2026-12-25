@@ -1,0 +1,211 @@
+Public Yotland only: what a newcomer sees first.
+Weather and temperature stay off the bar until there is a place or a sensor; popups and notifications line up with the
+bar's pills; the launcher shows whole rows; the overview names screens only when there are several. Applied last.
+
+diff --git a/quickshell/Common/SessionData.qml b/quickshell/Common/SessionData.qml
+index 0667f38..415a646 100644
+--- a/quickshell/Common/SessionData.qml
++++ b/quickshell/Common/SessionData.qml
+@@ -209,8 +209,8 @@ Singleton {
+     property string wifiDeviceOverride: ""
+     property bool weatherHourlyDetailed: true
+ 
+-    property string weatherLocation: "New York, NY"
+-    property string weatherCoordinates: "40.7128,-74.0060"
++    property string weatherLocation: "" // Yotland: no place until you pick one
++    property string weatherCoordinates: ""
+ 
+     property var hiddenApps: []
+     property var appOverrides: ({})
+diff --git a/quickshell/Common/SettingsData.qml b/quickshell/Common/SettingsData.qml
+index eb553c8..ee6b5b4 100644
+--- a/quickshell/Common/SettingsData.qml
++++ b/quickshell/Common/SettingsData.qml
+@@ -591,6 +591,8 @@ Singleton {
+     property string _legacyVpnLastConnected: ""
+     readonly property string weatherLocation: SessionData.weatherLocation
+     readonly property string weatherCoordinates: SessionData.weatherCoordinates
++    // Yotland: no weather on the bar until there is a place to show it for (Settings, Time & Weather)
++    readonly property bool weatherHasPlace: useAutoLocation || weatherCoordinates !== "" || weatherLocation !== ""
+     property bool useAutoLocation: false
+     property bool weatherEnabled: true
+ 
+diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
+index eca4bf8..17cfd8c 100644
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -33,6 +33,9 @@ Singleton {
+         return useAuto ? Math.max(4, spacing) : manualValue;
+     }
+ 
++    // Yotland: the bar's own side margin (DankBarContent._edgeBaseMargin), used by popups and notifications too
++    readonly property real edgeInset: Math.max(popupDistance, ((typeof SettingsData !== "undefined" ? SettingsData.getPrimaryBarConfig()?.innerPadding : 4) ?? 4) * 0.8)
++
+     property string currentTheme: "purple"
+     property string currentThemeCategory: "generic"
+     property bool isLightMode: typeof SessionData !== "undefined" ? SessionData.isLightMode : false
+diff --git a/quickshell/Common/settings/SessionSpec.js b/quickshell/Common/settings/SessionSpec.js
+index 99af653..1c9475f 100644
+--- a/quickshell/Common/settings/SessionSpec.js
++++ b/quickshell/Common/settings/SessionSpec.js
+@@ -53,8 +53,8 @@ var SPEC = {
+     themeModeEndMinute: { def: 0 },
+     themeModeShareGammaSettings: { def: true },
+ 
+-    weatherLocation: { def: "New York, NY" },
+-    weatherCoordinates: { def: "40.7128,-74.0060" },
++    weatherLocation: { def: "" },
++    weatherCoordinates: { def: "" },
+ 
+     pinnedApps: { def: [] },
+     barPinnedApps: { def: [] },
+diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
+index 1cb40ee..2ef0a37 100644
+--- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
++++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
+@@ -60,7 +60,7 @@ Item {
+         case "large":
+             return 860;
+         default:
+-            return 600;
++            return 632; // Yotland: nine whole rows (stock 600 cuts the ninth)
+         }
+     }
+     readonly property int modalWidth: Math.min(baseWidth, screenWidth - 100)
+diff --git a/quickshell/Modules/DankBar/DankBarContent.qml b/quickshell/Modules/DankBar/DankBarContent.qml
+index b53d99b..2d5df08 100644
+--- a/quickshell/Modules/DankBar/DankBarContent.qml
++++ b/quickshell/Modules/DankBar/DankBarContent.qml
+@@ -627,6 +627,7 @@ Item {
+     }
+ 
+     readonly property var widgetVisibility: ({
++            "weather": SettingsData.weatherHasPlace,
+             "cpuUsage": DgopService.dgopAvailable,
+             "memUsage": DgopService.dgopAvailable,
+             "cpuTemp": DgopService.dgopAvailable,
+diff --git a/quickshell/Modules/DankBar/WidgetHost.qml b/quickshell/Modules/DankBar/WidgetHost.qml
+index 4128698..b0c737c 100644
+--- a/quickshell/Modules/DankBar/WidgetHost.qml
++++ b/quickshell/Modules/DankBar/WidgetHost.qml
+@@ -1,4 +1,5 @@
+ import QtQuick
++import qs.Common
+ import qs.Services
+ 
+ Loader {
+@@ -298,6 +299,7 @@ Loader {
+ 
+     function getWidgetVisible(widgetId, dgopAvailable) {
+         const widgetVisibility = {
++            "weather": SettingsData.weatherHasPlace,
+             "cpuUsage": dgopAvailable,
+             "memUsage": dgopAvailable,
+             "cpuTemp": dgopAvailable,
+diff --git a/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml b/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
+index e965b90..578f75a 100644
+--- a/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
++++ b/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
+@@ -14,6 +14,8 @@ BasePill {
+     property var widgetData: null
+     property bool minimumWidth: (widgetData && widgetData.minimumWidth !== undefined) ? widgetData.minimumWidth : true
+ 
++    readonly property bool hasTemp: DgopService.cpuTemperature > 0 // Yotland: no sensor, no 0°
++
+     signal cpuClicked
+ 
+     Component.onCompleted: {
+@@ -131,11 +133,13 @@ BasePill {
+                 }
+ 
+                 Item {
++                    visible: root.hasTemp
+                     width: Theme.spacingM - Theme.spacingXS * 2
+                     height: parent.height
+                 }
+ 
+                 DankIcon {
++                    visible: root.hasTemp
+                     name: "device_thermostat"
+                     size: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
+                     color: DgopService.cpuTemperature > 85 ? Theme.tempDanger : DgopService.cpuTemperature > 69 ? Theme.tempWarning : Theme.widgetIconColor
+@@ -143,6 +147,7 @@ BasePill {
+                 }
+ 
+                 NumericText {
++                    visible: root.hasTemp
+                     isMonospace: false
+                     text: (DgopService.cpuTemperature === undefined || DgopService.cpuTemperature === null || DgopService.cpuTemperature < 0) ? "--°" : Math.round(DgopService.cpuTemperature) + "°"
+                     reserveText: root.minimumWidth ? "88°" : ""
+diff --git a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
+index 2f38a09..df3acee 100644
+--- a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
++++ b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
+@@ -452,7 +452,7 @@ PanelWindow {
+         if (frameVisibleWithoutConnectedChrome)
+             return _frameGapMargin("left");
+         const barInfo = getBarInfo();
+-        return barInfo.leftBar > 0 ? barInfo.leftBar : Theme.popupDistance;
++        return barInfo.leftBar > 0 ? barInfo.leftBar : Theme.edgeInset - 4 /* cardInset */;
+     }
+ 
+     function getRightMargin() {
+@@ -469,7 +469,7 @@ PanelWindow {
+         if (frameVisibleWithoutConnectedChrome)
+             return _frameGapMargin("right");
+         const barInfo = getBarInfo();
+-        return barInfo.rightBar > 0 ? barInfo.rightBar : Theme.popupDistance;
++        return barInfo.rightBar > 0 ? barInfo.rightBar : Theme.edgeInset - 4 /* cardInset */;
+     }
+ 
+     function getContentX() {
+diff --git a/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml b/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml
+index 5932626..6e97fd5 100644
+--- a/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml
++++ b/quickshell/Modules/WorkspaceOverlays/OverviewWidget.qml
+@@ -51,7 +51,7 @@ Item {
+ 
+         try {
+             const maxExisting = Math.max(...allWorkspaceIds);
+-            const totalNeeded = Math.max(workspacesShown, allWorkspaceIds.length);
++            const totalNeeded = Math.max(workspacesShown, allWorkspaceIds.filter(id => id > 0).length) /* Yotland: the scratch layer is not a workspace */;
+             const result = [];
+ 
+             for (let i = 1; i <= maxExisting; i++) {
+@@ -490,7 +490,7 @@ Item {
+                         height: monitorNameText.contentHeight + Theme.spacingXS * 2
+                         radius: Theme.cornerRadius
+                         color: Theme.surface
+-                        visible: labelItem.workspaceExists && labelItem.workspaceMonitorName !== ""
++                        visible: Quickshell.screens.length > 1 && labelItem.workspaceExists && labelItem.workspaceMonitorName !== "" // Yotland: one screen needs no name
+ 
+                         StyledText {
+                             id: monitorNameText
+diff --git a/quickshell/Services/WeatherService.qml b/quickshell/Services/WeatherService.qml
+index 190fdea..dca8232 100644
+--- a/quickshell/Services/WeatherService.qml
++++ b/quickshell/Services/WeatherService.qml
+@@ -554,7 +554,7 @@ Singleton {
+         if (cityName) {
+             getLocationFromCity(cityName);
+         } else {
+-            root.handleWeatherFailure();
++            root.weather.loading = false; // Yotland: no place set, nothing to retry
+         }
+     }
+ 
+diff --git a/quickshell/Widgets/DankPopoutStandalone.qml b/quickshell/Widgets/DankPopoutStandalone.qml
+index ce1ba47..28da164 100644
+--- a/quickshell/Widgets/DankPopoutStandalone.qml
++++ b/quickshell/Widgets/DankPopoutStandalone.qml
+@@ -524,8 +524,8 @@ Item {
+             const useAutoGaps = storedBarConfig?.popupGapsAuto !== undefined ? storedBarConfig.popupGapsAuto : true;
+             const manualGapValue = storedBarConfig?.popupGapsManual !== undefined ? storedBarConfig.popupGapsManual : 4;
+             const popupGap = useAutoGaps ? Math.max(4, storedBarSpacing) : manualGapValue;
+-            const leftGap = _edgeClearance("left", popupGap, adjacentBarInfo.leftBar > 0 ? adjacentBarInfo.leftBar : 0);
+-            const rightGap = _edgeClearance("right", popupGap, adjacentBarInfo.rightBar > 0 ? adjacentBarInfo.rightBar : 0);
++            const leftGap = _edgeClearance("left", Theme.edgeInset, adjacentBarInfo.leftBar > 0 ? adjacentBarInfo.leftBar : 0);
++            const rightGap = _edgeClearance("right", Theme.edgeInset, adjacentBarInfo.rightBar > 0 ? adjacentBarInfo.rightBar : 0);
+ 
+             switch (effectiveBarPosition) {
+             case SettingsData.Position.Left:

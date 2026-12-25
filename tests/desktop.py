@@ -6,6 +6,17 @@ def user(cmd):
 def hypr(what):
     return json.loads(machine.succeed(user(f"hyprctl -j {what}")))
 
+def bar(timeout=180):
+    """the bar, or a failure that shows what the shell said"""
+    try:
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=timeout)
+    except Exception:
+        machine.screenshot("no-bar")
+        print("=" * 30, "NO BAR: the shell never drew it. Processes, layers, shell log", "=" * 30)
+        for what in ("pgrep -af 'dms|quickshell'", user("hyprctl layers"), "tail -n 80 /run/user/1000/quickshell/by-id/*/log.log", "journalctl -b --no-pager | grep -iE 'dms|quickshell' | tail -n 80"):
+            print(machine.execute(what)[1])
+        raise
+
 def dump():
     machine.execute("journalctl -b --no-pager > /tmp/journal; cp /run/user/1000/hypr/*/hyprland.log /tmp/hyprland.log")
     for f in ("journal", "hyprland.log"):
@@ -17,7 +28,7 @@ try:
     machine.wait_until_succeeds("ls /run/user/1000/hypr/*/.socket.sock", timeout=120)
 
     with subtest("the bar is up"):
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=180)
+        bar()
     with subtest("the first login says where to start; clicking it shows the keys"):
         machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:notification-popup"), timeout=60)
         machine.sleep(3)
@@ -122,6 +133,26 @@ try:
     machine.send_key("meta_l-slash")
     machine.sleep(2)
 
+    with subtest("the shell comes back when it dies"):
+        machine.succeed(user("dms kill"))
+        machine.wait_until_fails(user("hyprctl layers | grep -q dms:bar"), timeout=20)
+        bar(60)
+
+    with subtest("a typo in tree.lua costs the menu's changes, not the config"):
+        machine.succeed(user("mkdir -p ~/.config/yotland && echo \"return nonsense(\" > ~/.config/yotland/tree.lua && hyprctl reload"))
+        machine.sleep(4)
+        machine.fail("test -e /home/yotland/.local/state/yotland/config-bad")
+        assert "\"d\"" in machine.succeed("cat /home/yotland/.local/state/arpeggio/tree.json"), "no menu"
+        machine.succeed(user("rm ~/.config/yotland/tree.lua && hyprctl reload"))
+
+    with subtest("the menu follows the glass level while it is open"):
+        machine.send_key("meta_l")
+        machine.sleep(1)
+        machine.succeed(user("/etc/yotland/root/bin/glass-level 1"))
+        machine.wait_until_succeeds("grep -q '\"glass\":1' /home/yotland/.local/state/arpeggio/tree.json", timeout=15)
+        machine.send_key("esc")
+        machine.succeed(user("/etc/yotland/root/bin/glass-level default"))
+
     with subtest("log out, then log in with a password"):
         machine.execute(user('hyprctl dispatch "hl.dsp.exit()"'))
         machine.wait_until_succeeds("pgrep -x tuigreet", timeout=60)
@@ -130,7 +161,7 @@ try:
         machine.send_chars("yotland\n", delay=0.1)
         machine.sleep(3)
         machine.send_chars("yotland\n", delay=0.1)
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=120)
+        bar()
         machine.sleep(15)
         machine.succeed(portal)
         machine.fail(user("hyprctl layers | grep -q dms:notification-popup")) # the welcome is shown once

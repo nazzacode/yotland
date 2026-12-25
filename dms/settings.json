@@ -206,5 +206,6 @@
   ],
   "configVersion": 18,
   "customThemeFile": "/etc/yotland/root/dms/yotland-theme.json",
-  "showDock": false
+  "showDock": false,
+  "clockFormat": "24h"
 }

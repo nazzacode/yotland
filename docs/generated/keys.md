@@ -199,4 +199,4 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `w o` | window: pop out of tabs | `M-S-j` |
 | `, r` | config: reload |  |
 | `, s` | config: shell settings |  |
-| `, u` | config: your Lua file |  |
+| `, u` | config: your keys and rules |  |

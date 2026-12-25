@@ -1,6 +1,8 @@
 { pkgs, self }:
 let
   inherit (pkgs) lib;
+  parts = [ "layout" "glass" "bar" "leader" "wallpaper" "rescue" "terminal" "webapps" ];
+  boots = import ./boots.nix { inherit pkgs self; };
   run = name: inputs: text: pkgs.runCommand name { nativeBuildInputs = inputs; } "cd ${self}\n${text}\ntouch $out";
 in
 {
@@ -26,12 +28,17 @@ in
     touch $out
   '';
   example = self.nixosConfigurations.example.config.system.build.toplevel;
+  # the configurations the docs print
+  boots-example = boots "example" { imports = [ ../examples/minimal/configuration.nix ]; };
+  boots-no-bar = boots "no-bar" { yotland.bar.enable = false; yotland.wallpaper.enable = false; };
+  boots-layout-only = boots "layout-only" { yotland = lib.genAttrs [ "bar" "glass" "leader" "wallpaper" "webapps" ] (_: { enable = false; }); };
+  # a part without the session does nothing, and says so
+  warning = let w = (self.nixosConfigurations.example.extendModules { modules = [{ yotland = { enable = lib.mkForce false; layout.enable = true; }; }]; }).config.warnings;
+    in assert lib.any (lib.hasPrefix "yotland: these parts run only inside") w; pkgs.emptyFile;
   desktop = import ./desktop.nix { inherit pkgs self; };
 }
 // lib.mapAttrs' (part: _: {
-  # every part must evaluate and build on its own
+  # one part and nothing else must boot to a desktop you can use
   name = "part-${part}";
-  value = (self.nixosConfigurations.example.extendModules {
-    modules = [{ yotland = { enable = lib.mkForce false; ${part}.enable = true; }; }];
-  }).config.system.build.etc;
-}) { layout = 1; glass = 1; bar = 1; leader = 1; wallpaper = 1; rescue = 1; terminal = 1; webapps = 1; }
+  value = boots "part-${part}" { yotland = lib.genAttrs parts (p: { enable = lib.mkForce (p == part); }); };
+}) (lib.genAttrs parts (_: 1))
