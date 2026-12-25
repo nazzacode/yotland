@@ -1,0 +1,122 @@
+diff --git a/quickshell/Modules/DankBar/Widgets/Clock.qml b/quickshell/Modules/DankBar/Widgets/Clock.qml
+index c0addd9..6b9d780 100644
+--- a/quickshell/Modules/DankBar/Widgets/Clock.qml
++++ b/quickshell/Modules/DankBar/Widgets/Clock.qml
+@@ -229,15 +229,21 @@ BasePill {
+                     sourceComponent: dateFirst && !compact ? dateComponent : timeComponent
+                 }
+ 
+-                StyledText {
++                // Yotland: small round dot — same divider as joined pill groups
++                Item {
+                     id: middleDot
+-                    text: "•"
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: Theme.outlineButton
+-                    width: Math.ceil(implicitWidth)
+-                    horizontalAlignment: Text.AlignHCenter
++                    width: 3 + Theme.spacingS
++                    height: root.widgetThickness
+                     anchors.verticalCenter: parent.verticalCenter
+                     visible: !compact
++
++                    Rectangle {
++                        anchors.centerIn: parent
++                        width: 3
++                        height: 3
++                        radius: 1.5
++                        color: Theme.withAlpha(Theme.widgetTextColor, 0.4)
++                    }
+                 }
+ 
+                 Loader {
+diff --git a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+index e12ca73..b4dbf76 100644
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+@@ -1389,7 +1389,7 @@ Item {
+                 readonly property color quickshellIconActiveColor: getContrastingIconColor(activeColor)
+                 readonly property color quickshellIconInactiveColor: getContrastingIconColor(unfocusedColor)
+ 
+-                readonly property color requestedColor: isActive ? activeColor : isUrgent ? urgentColor : isPlaceholder ? Theme.surfaceTextLight : isHovered ? Theme.withAlpha(unfocusedColor, 0.7) : isOccupied ? occupiedColor : unfocusedColor
++                readonly property color requestedColor: isActive ? activeColor : isPlaceholder ? Theme.surfaceTextLight : isHovered ? Theme.withAlpha(Theme.widgetTextColor, 0.1) : "transparent"
+ 
+                 property bool colorAnimationReady: false
+ 
+@@ -1678,8 +1678,20 @@ Item {
+                     color: delegateRoot.displayColor
+                     opacity: dragHandler.dragging ? 0.8 : 1.0
+ 
+-                    border.width: dragHandler.dragging ? 2 : (isUrgent ? 2 : (isDropTarget ? 2 : 0))
+-                    border.color: dragHandler.dragging ? Theme.primary : (isUrgent ? urgentColor : (isDropTarget ? Theme.primary : Theme.withAlpha(Theme.primary, 0)))
++                    // Yotland: occupied marker (W2) — small dot under the label instead of a filled pill; urgent = slightly larger red dot (no pill fill/border)
++                    Rectangle {
++                        visible: (isUrgent || isOccupied && !isActive) && !isPlaceholder && !root.isVertical
++                        width: isUrgent ? 4 : 3
++                        height: width
++                        radius: width / 2
++                        anchors.horizontalCenter: parent.horizontalCenter
++                        anchors.top: parent.bottom
++                        anchors.topMargin: 1
++                        color: isUrgent ? urgentColor : Theme.withAlpha(Theme.widgetTextColor, 0.6)
++                    }
++
++                    border.width: dragHandler.dragging ? 2 : (isDropTarget ? 2 : 0)
++                    border.color: dragHandler.dragging ? Theme.primary : (isDropTarget ? Theme.primary : Theme.withAlpha(Theme.primary, 0))
+ 
+                     transform: Translate {
+                         x: root.isVertical ? 0 : (dragHandler.dragging ? dragHandler.dragAxisOffset : 0)
+@@ -1753,7 +1765,7 @@ Item {
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             name: loadedIconData?.value ?? ""
+                                             size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                            color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                            color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             weight: (isActive && !isPlaceholder) ? 500 : 400
+                                         }
+                                     }
+@@ -1767,7 +1779,7 @@ Item {
+                                             id: wsText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedIconData?.value ?? ""
+-                                            color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                            color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                             font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
+                                         }
+@@ -1782,7 +1794,7 @@ Item {
+                                             id: wsIndexText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedHasIcon ? (modelData?.name ?? "") : root.getWorkspaceIndex(modelData, index)
+-                                            color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                            color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                             font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
+                                         }
+@@ -1924,7 +1936,7 @@ Item {
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         name: loadedIconData?.value ?? ""
+                                         size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                        color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                        color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         weight: (isActive && !isPlaceholder) ? 500 : 400
+                                     }
+ 
+@@ -1932,7 +1944,7 @@ Item {
+                                         visible: loadedHasIcon && loadedIconData?.type === "text"
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: loadedIconData?.value ?? ""
+-                                        color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                        color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                         font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
+                                     }
+@@ -1941,7 +1953,7 @@ Item {
+                                         visible: (SettingsData.showWorkspaceIndex || SettingsData.showWorkspaceName) && !loadedHasIcon
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: root.getWorkspaceIndex(modelData, index)
+-                                        color: (isActive || isUrgent) ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium
++                                        color: isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+                                         font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
+                                     }

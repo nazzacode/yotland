@@ -1,0 +1,105 @@
+diff -ruN a/quickshell/DMSShell.qml b/quickshell/DMSShell.qml
+--- a/quickshell/DMSShell.qml
++++ b/quickshell/DMSShell.qml
+@@ -1220,6 +1220,12 @@
+                 Variants {
+                     model: SettingsData.getFilteredScreens("osd")
+ 
++                    delegate: GlassOSD {} // Yotland
++                }
++
++                Variants {
++                    model: SettingsData.getFilteredScreens("osd")
++
+                     delegate: IdleInhibitorOSD {}
+                 }
+ 
+diff -ruN a/quickshell/Modules/OSD/GlassOSD.qml b/quickshell/Modules/OSD/GlassOSD.qml
+--- a/quickshell/Modules/OSD/GlassOSD.qml
++++ b/quickshell/Modules/OSD/GlassOSD.qml
+@@ -0,0 +1,85 @@
++// Yotland: Liquid Glass level OSD (same look as brightness/volume). Shows when ~/.local/state/yotland/glass-level
++// changes (keys, apgo, CC tile); the slider sets the level via bin/glass-level.
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import qs.Common
++import qs.Widgets
++
++DankOSD {
++    id: root
++
++    readonly property string home: Quickshell.env("HOME")
++    readonly property real osdValueReserve: SettingsData.osdAlwaysShowValue ? 48 : 0
++    property int _level: 50
++    property bool _loaded: false
++    property real _wanted: -1
++
++    osdWidth: Math.min(216 + osdValueReserve, screenWidth - Theme.spacingM * 2)
++    osdHeight: 40 + Theme.spacingS * 2
++    autoHideInterval: 3000
++    enableMouseInteraction: true
++
++    function _apply() {
++        if (_wanted < 0 || runner.running)
++            return;
++        runner.command = [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/glass-level", (_wanted / 100).toFixed(2)];
++        _wanted = -1;
++        runner.running = true;
++    }
++
++    FileView {
++        path: root.home + "/.local/state/yotland/glass-level"
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: {
++            const v = parseFloat(text());
++            if (isNaN(v))
++                return;
++            const lv = Math.round(v * 100);
++            const changed = lv !== root._level;
++            if (root._wanted < 0)
++                root._level = lv;
++            if (root._loaded && changed)
++                root.show();
++            root._loaded = true;
++        }
++    }
++
++    Process {
++        id: runner
++        onExited: root._apply()
++    }
++
++    Timer {
++        id: debounce
++        interval: 150
++        onTriggered: root._apply()
++    }
++
++    content: Item {
++        anchors.fill: parent
++
++        MouseArea {
++            anchors.fill: parent
++            onClicked: root.hide()
++        }
++
++        OsdLevelRow {
++            anchors.fill: parent
++            iconName: "blur_on"
++            iconColor: Theme.primary
++            value: root._level
++            minimum: 0
++            maximum: 100
++            unit: "%"
++            onHoverChanged: hovered => setChildHovered(hovered)
++            onSliderValueChanged: newValue => {
++                root._level = newValue;
++                root._wanted = newValue;
++                debounce.restart();
++                resetHideTimer();
++            }
++        }
++    }
++}

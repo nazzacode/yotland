@@ -1,0 +1,47 @@
+# hypr-glass-tabs: frosted-glass groupbar (one rounded surface per group, hover ×, close animation).
+# Upstream tests only Hyprland 0.56.2 (efb5099) and checks the full ABI on load; build with the same
+# nixpkgs as programs.hyprland.package. $out = the runtime dir its installer would create:
+# glass-tabs.so + load.lua/style.lua/drag.lua, so `dofile(<out>/load.lua)` works unchanged.
+{ lib, hyprlandPlugins, fetchFromGitHub, hyprland, lua, librsvg }:
+
+hyprlandPlugins.mkHyprlandPlugin {
+  pluginName = "hypr-glass-tabs";
+  version = "1.2.1-unstable-2026-09";
+
+  src = fetchFromGitHub {
+    owner = "EwhenJoo";
+    repo = "hypr-glass-tabs";
+    rev = "93a842dc4932d40c1b7e4454dc24907645bb7592";
+    hash = "sha256-RY/POUuBWp3MsDrsY7d5yKmTXz3tQ4QdHyV01rZfGKw=";
+  };
+
+  # Yotland: per-tab tiles w/ gaps (≈ VS Code glass), monochrome app logos (SVG via librsvg, rules live in hypr/tab-icons.lua), app-name suffix stripped, centred Inter (long: left + fade, no ellipsis)
+  patches = [ ./patches/glass-tabs-yotland.patch ];
+  # 1-tab group = no bar (= native disable_when_only, set in glass.lua); title size = design token (design/tokens.json), same as DMS bar pill text
+  postPatch = let text = toString (lib.importJSON ../design/tokens.json).text; in ''
+    substituteInPlace src/main.cpp \
+      --replace-fail "Nerd Font Propo 13" "Nerd Font Propo ${text}" \
+      --replace-fail "absolute_size(font,13*PANGO_SCALE)" "absolute_size(font,${text}*PANGO_SCALE)" \
+      --replace-fail "m_group->current()!=w) return;" "m_group->current()!=w || w->m_group->size()<2) return;" \
+      --replace-fail "!owner->m_group || owner->hasPopupAt(point)) return {};" "!owner->m_group || owner->m_group->size()<2 || owner->hasPopupAt(point)) return {};"
+  '';
+
+  buildInputs = [ lua librsvg ];
+  makeFlags = [ "HYPRLAND_INCLUDE=${hyprland.dev or hyprland}/include/hyprland" ];
+  buildFlags = [ "build/glass-tabs.so" ];
+
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 build/glass-tabs.so $out/glass-tabs.so
+    install -Dm644 -t $out config/load.lua config/style.lua config/drag.lua
+    install -Dm755 -t $out config/update-theme.sh
+    mkdir -p $out/lib && ln -s ../glass-tabs.so $out/lib/libglass-tabs.so
+    runHook postInstall
+  '';
+
+  meta = {
+    description = "Frosted glass group bar for Hyprland";
+    homepage = "https://github.com/EwhenJoo/hypr-glass-tabs";
+    platforms = lib.platforms.linux;
+  };
+}

@@ -1,0 +1,367 @@
+diff --git a/quickshell/Modules/DankBar/BarJoins.js b/quickshell/Modules/DankBar/BarJoins.js
+new file mode 100644
+index 0000000..1812516
+--- /dev/null
++++ b/quickshell/Modules/DankBar/BarJoins.js
+@@ -0,0 +1,29 @@
++.pragma library
++
++// Yotland: consecutive visible widgets sharing a settings "group" render as one pill (BasePill joinPrev/joinNext).
++// wrappers: [{ data, item }] in bar order; entry "sep" ("dot" | "none") styles the seam before that widget.
++function apply(wrappers) {
++    let prev = null;
++    let prevGroup = "";
++    for (const w of wrappers) {
++        const it = w.item;
++        if (!it || !it.visible)
++            continue;
++        const group = w.data?.group || "";
++        const join = group !== "" && prev !== null && group === prevGroup;
++        if (it.joinPrev !== undefined)
++            it.joinPrev = join;
++        if (it.joinNext !== undefined)
++            it.joinNext = false;
++        if (it.joinSep !== undefined)
++            it.joinSep = w.data?.sep || "dot";
++        if (it.joinNextSep !== undefined)
++            it.joinNextSep = "dot";
++        if (join && prev.joinNext !== undefined)
++            prev.joinNext = true;
++        if (join && prev.joinNextSep !== undefined)
++            prev.joinNextSep = w.data?.sep || "dot";
++        prev = it;
++        prevGroup = group;
++    }
++}
+diff --git a/quickshell/Modules/DankBar/CenterSection.qml b/quickshell/Modules/DankBar/CenterSection.qml
+index 529ab9c..733e3ae 100644
+--- a/quickshell/Modules/DankBar/CenterSection.qml
++++ b/quickshell/Modules/DankBar/CenterSection.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import qs.Common
++import "BarJoins.js" as BarJoins
+ 
+ Item {
+     id: root
+@@ -39,9 +40,20 @@ Item {
+             applyIndexLayout();
+         }
+         updateContentExtent();
++        applyJoins();
+         blurBarWindow?.refreshBlurRegion?.();
+     }
+ 
++    function applyJoins() {
++        const ws = [];
++        for (let i = 0; i < centerRepeater.count; i++) {
++            const wrapper = centerRepeater.itemAt(i);
++            if (wrapper && wrapper.active)
++                ws.push({ data: wrapper.itemData, item: wrapper.item });
++        }
++        BarJoins.apply(ws);
++    }
++
+     function updateContentExtent() {
+         if (centerWidgets.length === 0) {
+             contentStart = 0;
+diff --git a/quickshell/Modules/DankBar/LeftSection.qml b/quickshell/Modules/DankBar/LeftSection.qml
+index acd916d..ba71103 100644
+--- a/quickshell/Modules/DankBar/LeftSection.qml
++++ b/quickshell/Modules/DankBar/LeftSection.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import qs.Common
++import "BarJoins.js" as BarJoins
+ 
+ Item {
+     id: root
+@@ -50,12 +51,33 @@ Item {
+                 return baseSpacing + (outlineThickness * 2);
+             }
+             spacing: widgetSpacing
++            // Yotland: pill groups (see BarJoins.js)
++            Timer {
++                id: joinTimer
++                interval: 0
++                onTriggered: {
++                    const ws = [];
++                    for (let i = 0; i < rowRepeater.count; i++) {
++                        const w = rowRepeater.itemAt(i);
++                        if (w && w.visible)
++                            ws.push({ data: w.itemData, item: w.item });
++                    }
++                    BarJoins.apply(ws);
++                    root.refreshBlur();
++                }
++            }
+             Repeater {
+                 id: rowRepeater
+                 model: root.widgetsModel
++                onCountChanged: joinTimer.restart()
+                 Item {
+                     readonly property real rowSpacing: parent.widgetSpacing
+                     property var itemData: modelData
++                    readonly property var item: widgetLoader.item
++                    readonly property bool itemVisible: widgetLoader.item?.visible ?? false
++                    onItemChanged: joinTimer.restart()
++                    onItemVisibleChanged: joinTimer.restart()
++                    onVisibleChanged: joinTimer.restart()
+                     visible: widgetLoader.active && widgetLoader.widgetEnabled
+                     width: widgetLoader.item ? widgetLoader.item.width : 0
+                     height: widgetLoader.item ? widgetLoader.item.height : 0
+diff --git a/quickshell/Modules/DankBar/RightSection.qml b/quickshell/Modules/DankBar/RightSection.qml
+index b80ffb3..d4bbf03 100644
+--- a/quickshell/Modules/DankBar/RightSection.qml
++++ b/quickshell/Modules/DankBar/RightSection.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import qs.Common
++import "BarJoins.js" as BarJoins
+ 
+ Item {
+     id: root
+@@ -52,12 +53,33 @@ Item {
+             }
+             spacing: widgetSpacing
+             anchors.right: parent ? parent.right : undefined
++            // Yotland: pill groups (see BarJoins.js)
++            Timer {
++                id: joinTimer
++                interval: 0
++                onTriggered: {
++                    const ws = [];
++                    for (let i = 0; i < rowRepeater.count; i++) {
++                        const w = rowRepeater.itemAt(i);
++                        if (w && w.visible)
++                            ws.push({ data: w.itemData, item: w.item });
++                    }
++                    BarJoins.apply(ws);
++                    root.refreshBlur();
++                }
++            }
+             Repeater {
+                 id: rowRepeater
+                 model: root.widgetsModel
++                onCountChanged: joinTimer.restart()
+                 Item {
+                     readonly property real rowSpacing: parent.widgetSpacing
+                     property var itemData: modelData
++                    readonly property var item: widgetLoader.item
++                    readonly property bool itemVisible: widgetLoader.item?.visible ?? false
++                    onItemChanged: joinTimer.restart()
++                    onItemVisibleChanged: joinTimer.restart()
++                    onVisibleChanged: joinTimer.restart()
+                     visible: widgetLoader.active && widgetLoader.widgetEnabled
+                     width: widgetLoader.item ? widgetLoader.item.width : 0
+                     height: widgetLoader.item ? widgetLoader.item.height : 0
+diff --git a/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml b/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
+index 62dcb04..6d30483 100644
+--- a/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
++++ b/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
+@@ -632,7 +632,7 @@ BasePill {
+                 id: controlIndicators
+                 visible: !root.isVerticalOrientation
+                 anchors.centerIn: parent
+-                spacing: Theme.spacingXS
++                spacing: root.seamless ? root.seamGap : Theme.spacingXS
+ 
+                 Repeater {
+                     model: root.controlCenterRenderModel
+diff --git a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
+index 6b1f863..6dc59cb 100644
+--- a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
++++ b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
+@@ -25,7 +25,8 @@ BasePill {
+     property bool useSingleLineOverflowPopup: widgetData?.trayPopupSingleLine ?? SettingsData.trayPopupSingleLine
+     property bool useAutomaticOverflow: widgetData?.trayAutoOverflow ?? SettingsData.trayAutoOverflow
+     property int configuredMaxVisibleItems: widgetData?.trayMaxVisibleItems ?? SettingsData.trayMaxVisibleItems
+-    property real configuredIconSpacing: Math.max(0, widgetData?.trayIconSpacing ?? SettingsData.trayIconSpacing)
++    property real configuredIconSpacing: seamless ? Math.max(0, seamGap - 6) : Math.max(0, widgetData?.trayIconSpacing ?? SettingsData.trayIconSpacing)
++    seamInset: -1.5 // tray art fills its box edge to edge (no glyph side bearings like Material icons) → a little more room
+     property real sectionAvailablePrimarySize: 0
+     readonly property var hiddenTrayIds: {
+         const envValue = Quickshell.env("DMS_HIDE_TRAYIDS") || "";
+diff --git a/quickshell/Modules/Plugins/BasePill.qml b/quickshell/Modules/Plugins/BasePill.qml
+index 6c215ef..0e94257 100644
+--- a/quickshell/Modules/Plugins/BasePill.qml
++++ b/quickshell/Modules/Plugins/BasePill.qml
+@@ -21,6 +21,20 @@ Item {
+     property bool isLast: false
+     property real sectionSpacing: 0
+     property bool enableBackgroundHover: true
++    // Yotland: adjacent pills with the same settings "group" join into one shape (set by BarJoins via the bar sections)
++    property bool joinPrev: false
++    property bool joinNext: false
++    property string joinSep: "dot" // seam with the previous pill: "dot" | "none"
++    property string joinNextSep: "dot" // seam with the next pill
++    // "none" seams: pill padding gives way to one even gap between contents (seamGap), like a macOS menu bar
++    readonly property real seamGap: Theme.spacingM
++    property real seamInset: 0 // transparent margin the content already has at its edges (tray item boxes)
++    readonly property bool seamlessPrev: joinPrev && joinSep === "none"
++    readonly property bool seamlessNext: joinNext && joinNextSep === "none"
++    readonly property bool seamless: seamlessPrev || seamlessNext
++    readonly property real seamPad: Math.max(0, (seamGap - sectionSpacing) / 2 - seamInset)
++    readonly property real padLeft: seamlessPrev ? seamPad : horizontalPadding
++    readonly property real padRight: seamlessNext ? seamPad : horizontalPadding
+     property bool enableCursor: true
+     readonly property bool isMouseHovered: mouseArea.containsMouse
+     property bool isLeftBarEdge: false
+@@ -30,7 +44,7 @@ Item {
+     property real crossEdgeExtension: 0
+     readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
+     readonly property real horizontalPadding: (barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap((barConfig?.widgetPadding ?? 12) * (widgetThickness / 30), dpr)
+-    readonly property real visualWidth: Theme.snap(isVerticalOrientation ? widgetThickness : (contentLoader.item ? (contentLoader.item.implicitWidth + horizontalPadding * 2) : 0), dpr)
++    readonly property real visualWidth: Theme.snap(isVerticalOrientation ? widgetThickness : (contentLoader.item ? (contentLoader.item.implicitWidth + padLeft + padRight) : 0), dpr)
+     readonly property real visualHeight: Theme.snap(isVerticalOrientation ? (contentLoader.item ? (contentLoader.item.implicitHeight + horizontalPadding * 2) : 0) : widgetThickness, dpr)
+     readonly property alias visualContent: visualContent
+     readonly property real barEdgeExtension: 1000
+@@ -59,17 +73,22 @@ Item {
+         height: root.visualHeight
+         anchors.centerIn: parent
+ 
++        // joined sides: the rounded outline runs on past the seam and is clipped there, so a group reads as one rim
++        Item {
++            id: outlineClip
++            readonly property real bw: (barConfig?.widgetOutlineEnabled ?? false) ? (barConfig?.widgetOutlineThickness ?? 1) : 0
++            readonly property real ext: Theme.cornerRadius * 2 + root.sectionSpacing
++            x: background.x - bw
++            y: -bw
++            width: background.width + bw * 2
++            height: parent.height + bw * 2
++            clip: root.joinPrev || root.joinNext
++
+         Rectangle {
+             id: outline
+-            anchors.centerIn: parent
+-            width: {
+-                const borderWidth = (barConfig?.widgetOutlineEnabled ?? false) ? (barConfig?.widgetOutlineThickness ?? 1) : 0;
+-                return parent.width + borderWidth * 2;
+-            }
+-            height: {
+-                const borderWidth = (barConfig?.widgetOutlineEnabled ?? false) ? (barConfig?.widgetOutlineThickness ?? 1) : 0;
+-                return parent.height + borderWidth * 2;
+-            }
++            x: root.joinPrev ? -outlineClip.ext : 0
++            width: parent.width + (root.joinPrev ? outlineClip.ext : 0) + (root.joinNext ? outlineClip.ext : 0)
++            height: parent.height
+             radius: (barConfig?.noBackground ?? false) ? 0 : Theme.cornerRadius
+             color: "transparent"
+             border.width: {
+@@ -96,11 +115,19 @@ Item {
+                 }
+             }
+         }
++        }
+ 
+         Rectangle {
+             id: background
+             anchors.fill: parent
++            // joined sides reach halfway into the gap and lose their rounding → neighbours meet edge to edge
++            anchors.leftMargin: root.joinPrev ? -root.sectionSpacing / 2 : 0
++            anchors.rightMargin: root.joinNext ? -root.sectionSpacing / 2 : 0
+             radius: (barConfig?.noBackground ?? false) ? 0 : Theme.cornerRadius
++            topLeftRadius: root.joinPrev ? 0 : radius
++            bottomLeftRadius: root.joinPrev ? 0 : radius
++            topRightRadius: root.joinNext ? 0 : radius
++            bottomRightRadius: root.joinNext ? 0 : radius
+             color: {
+                 if (barConfig?.noBackground ?? false) {
+                     return "transparent";
+@@ -118,6 +145,34 @@ Item {
+             }
+         }
+ 
++        Rectangle {
++            visible: root.joinPrev && root.joinSep === "dot" && !root.isVerticalOrientation
++            x: -root.sectionSpacing / 2 - 1.5
++            width: 3
++            height: 3
++            radius: 1.5
++            anchors.verticalCenter: parent.verticalCenter
++            color: Theme.withAlpha(Theme.widgetTextColor, 0.4)
++        }
++
++        // blur regions are rounded rects per item: square fills from the centre out over joined sides, so the
++        // merged shape has no unblurred notches where the inner corners used to be
++        Item {
++            id: blurJoinL
++            visible: root.joinPrev
++            x: -root.sectionSpacing / 2
++            width: parent.width / 2 + root.sectionSpacing / 2
++            height: parent.height
++        }
++
++        Item {
++            id: blurJoinR
++            visible: root.joinNext
++            x: parent.width / 2
++            width: parent.width / 2 + root.sectionSpacing / 2
++            height: parent.height
++        }
++
+         DankRipple {
+             id: rippleLayer
+             rippleColor: Theme.surfaceText
+@@ -128,6 +183,7 @@ Item {
+             id: contentLoader
+             anchors.verticalCenter: parent.verticalCenter
+             anchors.horizontalCenter: parent.horizontalCenter
++            anchors.horizontalCenterOffset: root.isVerticalOrientation ? 0 : (root.padLeft - root.padRight) / 2
+         }
+     }
+ 
+@@ -181,10 +237,16 @@ Item {
+     function _updateBlurRegistration() {
+         if (_shouldBlur && !_blurRegistered) {
+             blurBarWindow.registerBlurWidget(visualContent);
++            blurBarWindow.registerBlurWidget(blurJoinL);
++            blurBarWindow.registerBlurWidget(blurJoinR);
+             _blurRegistered = true;
+         } else if (!_shouldBlur && _blurRegistered) {
+             if (blurBarWindow && blurBarWindow.unregisterBlurWidget)
+                 blurBarWindow.unregisterBlurWidget(visualContent);
++            if (blurBarWindow && blurBarWindow.unregisterBlurWidget) {
++                blurBarWindow.unregisterBlurWidget(blurJoinL);
++                blurBarWindow.unregisterBlurWidget(blurJoinR);
++            }
+             _blurRegistered = false;
+         }
+     }
+@@ -193,5 +255,9 @@ Item {
+     Component.onDestruction: {
+         if (_blurRegistered && blurBarWindow && blurBarWindow.unregisterBlurWidget)
+             blurBarWindow.unregisterBlurWidget(visualContent);
++        if (_blurRegistered && blurBarWindow && blurBarWindow.unregisterBlurWidget) {
++            blurBarWindow.unregisterBlurWidget(blurJoinL);
++            blurBarWindow.unregisterBlurWidget(blurJoinR);
++        }
+     }
+ }
+diff --git a/quickshell/Modules/Plugins/PluginComponent.qml b/quickshell/Modules/Plugins/PluginComponent.qml
+index 3edfa18..a645bfb 100644
+--- a/quickshell/Modules/Plugins/PluginComponent.qml
++++ b/quickshell/Modules/Plugins/PluginComponent.qml
+@@ -25,6 +25,11 @@ Item {
+     property bool isBottomBarEdge: false
+     property real sectionSpacing: 0
+     property real crossEdgeExtension: 0
++    // Yotland: pill groups, forwarded to the horizontal pill (set by BarJoins)
++    property bool joinPrev: false
++    property bool joinNext: false
++    property string joinSep: "dot"
++    property string joinNextSep: "dot"
+ 
+     property string visibilityCommand: ""
+     property int visibilityInterval: 0
+@@ -199,6 +204,10 @@ Item {
+         barConfig: root.barConfig
+         blurBarWindow: root.blurBarWindow
+         content: root.horizontalBarPill
++        joinPrev: root.joinPrev
++        joinNext: root.joinNext
++        joinSep: root.joinSep
++        joinNextSep: root.joinNextSep
+         isFirst: root.isFirst
+         isLast: root.isLast
+         isLeftBarEdge: root.isLeftBarEdge

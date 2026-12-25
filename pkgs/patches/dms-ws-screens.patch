@@ -1,0 +1,127 @@
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+@@ -296,7 +296,8 @@
+     }
+ 
+     function getHyprlandActiveWorkspace() {
+-        if (!root.screenName || SettingsData.workspaceFollowFocus) {
++        // Yotland: follow-focus lists every workspace, but each bar highlights what its OWN screen shows
++        if (!root.screenName) {
+             return Hyprland.focusedWorkspace?.id || 1;
+         }
+ 
+@@ -1164,6 +1165,8 @@
+                         return !!(modelData && root.swayWorkspaceKey(modelData) === root.currentWorkspace);
+                     return modelData === root.currentWorkspace;
+                 }
++                // Yotland: open on another screen → outline (multi-monitor)
++                property bool isShownElsewhere: CompositorService.isHyprland && !!modelData && Array.from(Hyprland.monitors?.values || []).some(m => m.name !== root.screenName && m.activeWorkspace?.id === modelData.id)
+                 property bool isOccupied: {
+                     if (root.useAqueous)
+                         return AqueousService.toplevels.some(w => w.aqueousWorkspaceId === modelData?.id);
+@@ -1389,7 +1392,7 @@
+                 readonly property color quickshellIconActiveColor: getContrastingIconColor(activeColor)
+                 readonly property color quickshellIconInactiveColor: getContrastingIconColor(unfocusedColor)
+ 
+-                readonly property color requestedColor: isActive ? activeColor : isPlaceholder ? Theme.surfaceTextLight : isHovered ? Theme.withAlpha(Theme.widgetTextColor, 0.1) : "transparent"
++                readonly property color requestedColor: isPlaceholder ? Theme.surfaceTextLight : isHovered ? Theme.withAlpha(Theme.widgetTextColor, 0.1) : "transparent"
+ 
+                 property bool colorAnimationReady: false
+ 
+@@ -1680,14 +1683,16 @@
+ 
+                     // Yotland: occupied marker (W2) — small dot under the label instead of a filled pill; urgent = slightly larger red dot (no pill fill/border)
+                     Rectangle {
+-                        visible: (isUrgent || isOccupied && !isActive) && !isPlaceholder && !root.isVertical
+-                        width: isUrgent ? 4 : 3
+-                        height: width
+-                        radius: width / 2
++                        // multi-monitor: bar = open on a screen (bright: this one, dim: another); dot = has windows. No chip, no bold
++                        readonly property bool open: (isActive || delegateRoot.isShownElsewhere) && !isUrgent
++                        visible: (isUrgent || isOccupied || open) && !isPlaceholder && !root.isVertical
++                        width: open ? 14 : isUrgent ? 4 : 3
++                        height: open ? 3 : width
++                        radius: height / 2
+                         anchors.horizontalCenter: parent.horizontalCenter
+-                        anchors.top: parent.bottom
+-                        anchors.topMargin: 1
+-                        color: isUrgent ? urgentColor : Theme.withAlpha(Theme.widgetTextColor, 0.6)
++                        anchors.verticalCenter: parent.bottom // all sizes share one centre line, clear of the pill's bottom edge
++                        anchors.verticalCenterOffset: -1
++                        color: isUrgent ? urgentColor : isActive ? Theme.widgetTextColor : delegateRoot.isShownElsewhere ? Theme.withAlpha(Theme.widgetTextColor, 0.45) : Theme.withAlpha(Theme.widgetTextColor, 0.6)
+                     }
+ 
+                     border.width: dragHandler.dragging ? 2 : (isDropTarget ? 2 : 0)
+@@ -1746,6 +1751,7 @@
+                             Loader {
+                                 id: contentRow
+                                 anchors.centerIn: parent
++                                anchors.verticalCenterOffset: root.isVertical ? 0 : -2 // label + dot centred as one block
+                                 sourceComponent: root.isVertical ? columnLayout : rowLayout
+                             }
+ 
+@@ -1765,7 +1771,7 @@
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             name: loadedIconData?.value ?? ""
+                                             size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                            color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             weight: (isActive && !isPlaceholder) ? 500 : 400
+                                         }
+                                     }
+@@ -1779,9 +1785,9 @@
+                                             id: wsText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedIconData?.value ?? ""
+-                                            color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                            font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
++                                            font.weight: Theme.fontWeight
+                                         }
+                                     }
+ 
+@@ -1794,9 +1800,9 @@
+                                             id: wsIndexText
+                                             anchors.verticalCenter: parent.verticalCenter
+                                             text: loadedHasIcon ? (modelData?.name ?? "") : root.getWorkspaceIndex(modelData, index)
+-                                            color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                            color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                             font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                            font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
++                                            font.weight: Theme.fontWeight
+                                         }
+                                     }
+ 
+@@ -1936,7 +1942,7 @@
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         name: loadedIconData?.value ?? ""
+                                         size: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                        color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         weight: (isActive && !isPlaceholder) ? 500 : 400
+                                     }
+ 
+@@ -1944,18 +1950,18 @@
+                                         visible: loadedHasIcon && loadedIconData?.type === "text"
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: loadedIconData?.value ?? ""
+-                                        color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                        font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
++                                        font.weight: Theme.fontWeight
+                                     }
+ 
+                                     StyledText {
+                                         visible: (SettingsData.showWorkspaceIndex || SettingsData.showWorkspaceName) && !loadedHasIcon
+                                         anchors.horizontalCenter: parent.horizontalCenter
+                                         text: root.getWorkspaceIndex(modelData, index)
+-                                        color: isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95) : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
++                                        color: isActive ? Theme.widgetTextColor : isPlaceholder ? Theme.surfaceTextAlpha : isOccupied ? Theme.widgetTextColor : Theme.withAlpha(Theme.widgetTextColor, 0.45)
+                                         font.pixelSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
+-                                        font.weight: (isActive && !isPlaceholder) ? Math.max(Theme.fontWeight, Font.DemiBold) : Theme.fontWeight
++                                        font.weight: Theme.fontWeight
+                                     }
+ 
+                                     Repeater {

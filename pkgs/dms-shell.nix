@@ -1,0 +1,37 @@
+# DankMaterialShell, patched: grouped pills, stats pill, glass, glass-level OSD, neutral icons.
+# QML is embedded in the Go binary at build → patch ../quickshell before the stock preBuild.
+{ dms-shell }:
+dms-shell.overrideAttrs (o: {
+  preBuild = ''
+    chmod -R u+w ../quickshell
+    # cpu pill also shows memory + temperature, dot-separated (one stats pill; memUsage/cpuTemp widgets dropped)
+    patch -d .. -p1 < ${./patches/dms-stats-pill.patch}
+    # adjacent bar widgets with the same settings "group" join into one pill (seam: "sep" dot|none)
+    patch -d .. -p1 < ${./patches/dms-pill-groups.patch}
+    # clock date·time dot; workspaces W2: no fill for occupied, bright/dim labels, dot under occupied
+    patch -d .. -p1 < ${./patches/dms-bar-tweaks.patch}
+    # glass: bar text alpha follows bin/glass-level (widgetTextAlpha); 1px top highlight on pills (after pill-groups)
+    patch -d .. -p1 < ${./patches/dms-glass.patch}
+    # glass level OSD (like brightness/volume), shown when ~/.local/state/yotland/glass-level changes
+    patch -d .. -p1 < ${./patches/dms-glass-osd.patch}
+    substituteInPlace ../quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml \
+      --replace-fail 'networkStatus !== "disconnected" ? Theme.primary' 'networkStatus !== "disconnected" ? Theme.widgetIconColor' \
+      --replace-fail 'BluetoothService.connecting) ? Theme.primary' 'BluetoothService.connecting) ? Theme.widgetIconColor'
+    # cpu/mem/temp warn colours follow theme (stock = hardcoded neon #ff9933/#ff5555)
+    substituteInPlace ../quickshell/Common/Theme.qml \
+      --replace-fail 'property color tempWarning: "#ff9933"' 'property color tempWarning: warning' \
+      --replace-fail 'property color tempDanger: "#ff5555"' 'property color tempDanger: error'
+    # active workspace label: contrast with its pill (stock = surfaceContainer → white-on-white with a light pill)
+    substituteInPlace ../quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml \
+      --replace-fail 'isActive ? Theme.withAlpha(Theme.surfaceContainer, 0.95)' 'isActive ? Theme.withAlpha(getContrastingIconColor(requestedColor), 0.95)'
+    # media pill: neutral, no accent (stock = blue visualizer + solid blue play disc). Order matters: primaryHover ⊃ primary
+    substituteInPlace ../quickshell/Modules/DankBar/Widgets/AudioVisualization.qml \
+      --replace-fail 'property color barColor: Theme.primary' 'property color barColor: Theme.withAlpha(Theme.widgetTextColor, 0.55)'
+    substituteInPlace ../quickshell/Modules/DankBar/Widgets/Media.qml \
+      --replace-fail 'color: root._isPlaying ? Theme.primary : Theme.primaryHover' 'color: Theme.withAlpha(Theme.widgetTextColor, 0.12)' \
+      --replace-fail 'color: root._isPlaying ? Theme.background : Theme.primary' 'color: Theme.widgetTextColor' \
+      --replace-fail 'color: Theme.primary' 'color: Theme.widgetIconColor'
+    # multi-monitor pill: lists all ws (workspaceFollowFocus); under the label: bar = open on a screen (bright: this one, dim: another), dot = has windows; no chip/bold (last: diffed against all of the above)
+    patch -d .. -p1 < ${./patches/dms-ws-screens.patch}
+  '' + o.preBuild;
+})

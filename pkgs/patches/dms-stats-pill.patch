@@ -1,0 +1,77 @@
+diff --git a/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml b/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
+index e85bcbd..e965b90 100644
+--- a/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
++++ b/quickshell/Modules/DankBar/Widgets/CpuMonitor.qml
+@@ -17,10 +17,10 @@ BasePill {
+     signal cpuClicked
+ 
+     Component.onCompleted: {
+-        DgopService.addRef(["cpu"]);
++        DgopService.addRef(["cpu", "memory"]);
+     }
+     Component.onDestruction: {
+-        DgopService.removeRef(["cpu"]);
++        DgopService.removeRef(["cpu", "memory"]);
+     }
+ 
+     content: Component {
+@@ -72,6 +72,29 @@ BasePill {
+                 anchors.centerIn: parent
+                 spacing: Theme.spacingXS
+ 
++                DankIcon {
++                    name: "developer_board"
++                    size: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
++                    color: DgopService.memoryUsage > 90 ? Theme.tempDanger : DgopService.memoryUsage > 75 ? Theme.tempWarning : Theme.widgetIconColor
++                    anchors.verticalCenter: parent.verticalCenter
++                }
++
++                NumericText {
++                    isMonospace: false
++                    text: DgopService.memoryUsage ? DgopService.memoryUsage.toFixed(0) + "%" : "--%"
++                    reserveText: root.minimumWidth ? "88%" : ""
++                    width: Math.ceil(Math.max(implicitWidth, reservedWidth))
++                    horizontalAlignment: Text.AlignHCenter
++                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
++                    color: Theme.widgetTextColor
++                    anchors.verticalCenter: parent.verticalCenter
++                }
++
++                Item {
++                    width: Theme.spacingM - Theme.spacingXS * 2
++                    height: parent.height
++                }
++
+                 DankIcon {
+                     id: cpuIcon
+                     name: "memory"
+@@ -106,6 +129,29 @@ BasePill {
+                     color: Theme.widgetTextColor
+                     anchors.verticalCenter: parent.verticalCenter
+                 }
++
++                Item {
++                    width: Theme.spacingM - Theme.spacingXS * 2
++                    height: parent.height
++                }
++
++                DankIcon {
++                    name: "device_thermostat"
++                    size: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
++                    color: DgopService.cpuTemperature > 85 ? Theme.tempDanger : DgopService.cpuTemperature > 69 ? Theme.tempWarning : Theme.widgetIconColor
++                    anchors.verticalCenter: parent.verticalCenter
++                }
++
++                NumericText {
++                    isMonospace: false
++                    text: (DgopService.cpuTemperature === undefined || DgopService.cpuTemperature === null || DgopService.cpuTemperature < 0) ? "--°" : Math.round(DgopService.cpuTemperature) + "°"
++                    reserveText: root.minimumWidth ? "88°" : ""
++                    width: Math.ceil(Math.max(implicitWidth, reservedWidth))
++                    horizontalAlignment: Text.AlignHCenter
++                    font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
++                    color: Theme.widgetTextColor
++                    anchors.verticalCenter: parent.verticalCenter
++                }
+             }
+         }
+     }

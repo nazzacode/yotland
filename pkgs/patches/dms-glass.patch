@@ -1,0 +1,61 @@
+diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
+index e152b86..0ca1200 100644
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -1454,6 +1454,13 @@ Singleton {
+         return withAlpha(blended, Math.max(0.3, blended.a));
+     }
+ 
++    // Yotland: bar text/icon alpha follows the glass level (bin/glass-level writes barConfigs[0].widgetTextAlpha):
++    // clear glass → near-opaque text, tinted → 86%. Apple keeps text legible as the glass clears.
++    readonly property real widgetTextAlpha: {
++        const a = typeof SettingsData === "undefined" ? undefined : SettingsData.barConfigs?.[0]?.widgetTextAlpha;
++        return typeof a === "number" ? Math.max(0.5, Math.min(1, a)) : 1;
++    }
++
+     property color widgetIconColor: {
+         if (typeof SettingsData === "undefined") {
+             return surfaceText;
+@@ -1464,7 +1471,7 @@ Singleton {
+             return surfaceText;
+         case "default":
+         default:
+-            return surfaceText;
++            return withAlpha(surfaceText, widgetTextAlpha);
+         }
+     }
+ 
+@@ -1480,7 +1487,7 @@ Singleton {
+             return primary;
+         case "default":
+         default:
+-            return surfaceText;
++            return withAlpha(surfaceText, widgetTextAlpha);
+         }
+     }
+ 
+diff --git a/quickshell/Modules/Plugins/BasePill.qml b/quickshell/Modules/Plugins/BasePill.qml
+index 0e94257..d9d3ebd 100644
+--- a/quickshell/Modules/Plugins/BasePill.qml
++++ b/quickshell/Modules/Plugins/BasePill.qml
+@@ -155,6 +155,20 @@ Item {
+             color: Theme.withAlpha(Theme.widgetTextColor, 0.4)
+         }
+ 
++        // Yotland: Liquid Glass top highlight — 1px light line just inside the top edge, inset past rounded corners
++        // (runs to the seam on joined sides so a group keeps one continuous highlight)
++        Rectangle {
++            visible: !(barConfig?.noBackground ?? false) && !root.isVerticalOrientation
++            anchors.top: background.top
++            anchors.topMargin: 1
++            anchors.left: background.left
++            anchors.leftMargin: root.joinPrev ? 0 : Theme.cornerRadius * 0.7
++            anchors.right: background.right
++            anchors.rightMargin: root.joinNext ? 0 : Theme.cornerRadius * 0.7
++            height: 1
++            color: Theme.withAlpha("#ffffff", Theme.isLightMode ? 0.7 : 0.16)
++        }
++
+         // blur regions are rounded rects per item: square fills from the centre out over joined sides, so the
+         // merged shape has no unblurred notches where the inner corners used to be
+         Item {
