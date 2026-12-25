@@ -13,4 +13,4 @@ Sizes come from `design/tokens.json`, shared with the tab strip.
 
 ## Settings
 
-Change anything in the shell's own settings window (tap `Super`, `,`, `s`). It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. To get the shipped layout back, delete the file and rebuild.
+Change anything in the shell's own settings window (tap `Super`, `,`, `s`). It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. The weather starts out set to New York; change it under Time & Weather. To get the shipped layout back, delete the file and rebuild.
