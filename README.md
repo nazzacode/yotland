@@ -45,7 +45,7 @@ Colonnade, Arpeggio, Wallpick and Glass Mode have their own pages and also work 
 <td valign="top"><img src="docs/img/glass.webp" alt="The bar, an editor and a web page go from clear to dark and back over a bright wallpaper"><br><b>Glass</b><br>Bar, popups, tabs and terminal share one level. The tint is worked out so that text stays readable. <code>Super+Alt+-</code> <code>Super+Alt+=</code></td>
 </tr>
 <tr>
-<td valign="top"><a href="https://github.com/nazzacode/glass-mode"><img src="docs/img/glass-mode.webp" alt="A documentation page seen through dark glass"></a><br><b><a href="https://github.com/nazzacode/glass-mode">Glass Mode</a></b>, web pages<br>The same glass inside Firefox and Zen. A separate extension.</td>
+<td valign="top"><a href="https://github.com/nazzacode/glass-mode"><img src="docs/img/glass-mode.webp" alt="A documentation page seen through dark glass"></a><br><b><a href="https://github.com/nazzacode/glass-mode">Glass Mode</a></b>, web pages<br>The same glass inside the Zen browser. A separate extension.</td>
 <td valign="top"><a href="docs/use.md#keys"><img src="docs/img/keys.webp" alt="The key sheet: a table of go, move and rearrange, then the single keys by group"></a><br><b>Keys</b><br><code>Super</code> goes, <code>Super+Shift</code> moves. For windows, workspaces and monitors alike. <code>Super+/</code> shows them all.</td>
 </tr>
 </table>
