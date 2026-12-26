@@ -8,7 +8,7 @@ Yotland is a NixOS desktop on Hyprland. All of it is text: Nix for what is insta
 |---|---|---|
 | another key, a window rule | `~/.config/yotland/user.lua` | on save |
 | another menu entry | `~/.config/yotland/tree.lua`, see [docs/change.md](docs/change.md) | on save |
-| a part on or off, web apps, wallpaper folder | the `yotland` options in their NixOS config, [all of them](docs/generated/options.md) | after `nixos-rebuild switch` |
+| a part on or off, web apps | the `yotland` options in their NixOS config, [all of them](docs/generated/options.md) | after `nixos-rebuild switch` |
 | another program | `environment.systemPackages` in their NixOS config | after a rebuild |
 | something Yotland can't do yet | this repository, [CONTRIBUTING](.github/CONTRIBUTING.md) | with `yotland.liveDir`, on save |
 
