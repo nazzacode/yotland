@@ -14,6 +14,11 @@ I have always used Windows and Linux, and was a big xmonad fan. I wanted a deskt
 
 Built on [Hyprland](https://hyprland.org) and NixOS. Early: one person's daily desktop on two machines. This packaged version has so far run only in virtual machines.
 
+- **Nothing shrinks.** A new window opens as a tab over the last one, full size. It becomes a column only when you move it.
+- **Glass you can read through.** Bar, menus, tabs, terminal and web pages are one material, and the tint is worked out so that text stays legible over any wallpaper.
+- **Several computers, one config.** Change it once and every machine follows. If an update is bad, the version before is one choice at boot.
+- **Few keys.** `Super` goes, `Super+Shift` moves, and a tap on `Super` shows the rest.
+
 ## Try it
 
 With Nix and flakes, on any x86_64 Linux:
