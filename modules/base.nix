@@ -1,5 +1,5 @@
 # Files every part reads: the runtime tree and this machine's settings, at fixed paths under /etc/yotland.
-{ config, lib, pkgs, yotland-root, colonnade, ... }:
+{ config, lib, pkgs, yotland-root, tabstack, ... }:
 let
   cfg = config.yotland;
   h = cfg.host;
@@ -22,7 +22,7 @@ in
     warnings = lib.optional (!cfg.enable && started != [ ])
       "yotland: these parts run only inside the Yotland session, which is off: ${lib.concatStringsSep ", " started}. Set yotland.enable = true and turn off the parts you do not want.";
     environment.etc."yotland/root".source = if cfg.liveDir == null then yotland-root else cfg.liveDir;
-    environment.etc."yotland/colonnade".source = colonnade; # flake input: the layout and the scratch layer
+    environment.etc."yotland/tabstack".source = tabstack; # flake input: the layout and the scratch layer
     environment.etc."yotland/settings.lua".text = lua settings;
     environment.systemPackages = with pkgs; [ python3 libnotify ]; # bin/ helpers
 

@@ -33,11 +33,11 @@ The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. 
 
 ## The parts
 
-Colonnade, Arpeggio, Wallpick and Glass Mode have their own pages and also work without Yotland.
+Tabstack, Arpeggio, Wallpick and Glass Mode have their own pages and also work without Yotland.
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="https://github.com/nazzacode/colonnade"><img src="docs/img/layout.webp" alt="Three tabs become columns, one joins the tabs next to it, and all become tabs again"></a><br><b><a href="https://github.com/nazzacode/colonnade">Colonnade</a></b>, windows<br>A new window opens as a tab. Move it sideways and it becomes a column. Columns always fit the screen.</td>
+<td width="50%" valign="top"><a href="https://github.com/nazzacode/tabstack"><img src="docs/img/layout.webp" alt="Three tabs become columns, one joins the tabs next to it, and all become tabs again"></a><br><b><a href="https://github.com/nazzacode/tabstack">Tabstack</a></b>, windows<br>A new window opens as a tab. Move it sideways and it becomes a column. Columns always fit the screen.</td>
 <td width="50%" valign="top"><a href="https://github.com/nazzacode/arpeggio"><img src="docs/img/arpeggio.webp" alt="A tap on Super opens a small menu of letters"></a><br><b><a href="https://github.com/nazzacode/arpeggio">Arpeggio</a></b>, menu<br>Tap <code>Super</code>, then a letter or two. It shows the direct key as you go.</td>
 </tr>
 <tr>
@@ -74,7 +74,7 @@ Rebuild, log out, choose Yotland, tap `Super`. [Full instructions](docs/install.
 
 Every part has its own switch: `yotland.bar.enable = false;` keeps your own bar. [Only some of it](docs/change.md#only-some-of-it)
 
-Not on NixOS: Colonnade, Arpeggio and Wallpick each work alone, on other distributions too.
+Not on NixOS: Tabstack, Arpeggio and Wallpick each work alone, on other distributions too.
 
 ## Why
 

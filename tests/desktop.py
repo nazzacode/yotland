@@ -51,7 +51,7 @@ try:
         errors = machine.succeed(user("hyprctl configerrors")).strip()
         assert errors in ("", "no errors"), errors
         machine.fail("test -e /home/yotland/.local/state/yotland/config-bad")
-        assert hypr("getoption general:layout")["str"] == "lua:colonnade"
+        assert hypr("getoption general:layout")["str"] == "lua:tabstack"
     with subtest("apps follow the shell between dark and light"):
         scheme = lambda: machine.succeed("su - yotland -c '. /etc/set-environment; export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; gsettings get org.gnome.desktop.interface color-scheme'")
         assert "prefer-dark" in scheme()
@@ -111,7 +111,7 @@ try:
         machine.send_key("esc")
         machine.sleep(1)
         machine.send_key("meta_l-shift-ret")
-        machine.wait_until_succeeds(user("hyprctl clients | grep -q colonnade.term"), timeout=30)
+        machine.wait_until_succeeds(user("hyprctl clients | grep -q tabstack.term"), timeout=30)
         machine.sleep(2)
         machine.screenshot("3-dropdown")
         machine.send_key("meta_l-shift-ret")

@@ -199,7 +199,7 @@ false
 
 ## yotland.layout.enable
 
-Tabs first, and the Colonnade layout. Off: Hyprland’s dwindle layout, no automatic tabs.
+Tabs first, and the Tabstack layout. Off: Hyprland’s dwindle layout, no automatic tabs.
 
 *Type:*
 boolean

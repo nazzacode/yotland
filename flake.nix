@@ -14,8 +14,8 @@
       url = "github:nazzacode/arpeggio";
       flake = false;
     };
-    colonnade = {
-      url = "github:nazzacode/colonnade";
+    tabstack = {
+      url = "github:nazzacode/tabstack";
       flake = false;
     };
     wallpick = {
@@ -24,12 +24,12 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio, colonnade, wallpick }:
+  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, arpeggio, tabstack, wallpick }:
     let
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
       yotpkgs = import ./pkgs { inherit pkgs wallpick; held = nixpkgs-hyprland.legacyPackages.${system}; };
-      module = import ./modules { inherit yotpkgs arpeggio colonnade; root = import ./desktop { inherit (nixpkgs) lib; }; };
+      module = import ./modules { inherit yotpkgs arpeggio tabstack; root = import ./desktop { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
     in
@@ -44,7 +44,7 @@
         inherit (yotpkgs) dms-shell wallpick hypr-rescue yot-config;
         inherit vm;
         iso = self.nixosConfigurations.iso.config.system.build.isoImage;
-        docs = import ./docs/generate.nix { inherit pkgs self colonnade; };
+        docs = import ./docs/generate.nix { inherit pkgs self tabstack; };
         default = vm;
       };
 

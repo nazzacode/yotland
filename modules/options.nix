@@ -66,7 +66,7 @@ in
     browser = mkOption { type = types.str; default = "firefox"; description = "Command for the leader's browser entry. Installing it is up to you."; };
     files = mkOption { type = types.str; default = "nautilus --new-window"; description = "Command for `Super+E`."; };
 
-    layout.enable = part "Tabs first, and the Colonnade layout. Off: Hyprland's dwindle layout, no automatic tabs.";
+    layout.enable = part "Tabs first, and the Tabstack layout. Off: Hyprland's dwindle layout, no automatic tabs.";
     glass.enable = part "Glass on the bar, popups and tabs (hyprglass, hypr-glass-tabs).";
     bar.enable = part "The bar, launcher, notifications, lock screen and settings: Dux (DankMaterialShell until 2.0), patched.";
     leader = {

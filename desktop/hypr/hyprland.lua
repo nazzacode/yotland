@@ -9,7 +9,7 @@ local yot = rawget(_G, "YOT")
 local root = (yot and yot.root) or os.getenv("YOTLAND_DIR") or "/etc/yotland/root"
 local base = os.getenv("YOTLAND_DIR") or "/etc/yotland/root" -- bin/, dms/ …: always the real tree, also when Lua runs from last-good
 local arpeggio = os.getenv("YOTLAND_ARPEGGIO") or "/etc/yotland/arpeggio"
-local colonnade_dir = os.getenv("YOTLAND_COLONNADE") or "/etc/yotland/colonnade" -- the layout, the scratch layer, mouse resize
+local tabstack_dir = os.getenv("YOTLAND_TABSTACK") or "/etc/yotland/tabstack" -- the layout, the scratch layer, mouse resize
 -- machine + parts, written by the NixOS module (yotland.host, yotland.<part>.enable); every field has a default here
 local set = (function()
   local ok, t = pcall(dofile, os.getenv("YOTLAND_SETTINGS") or "/etc/yotland/settings.lua")
@@ -149,7 +149,7 @@ local names = (function()
   return { load = load, set = set }
 end)()
 local saved = names.load()
-local ws_layout = {} -- per-ws layout overrides (id → layout); the rest follow general.layout (lua:colonnade) / M-\
+local ws_layout = {} -- per-ws layout overrides (id → layout); the rest follow general.layout (lua:tabstack) / M-\
 for i = 1, 12 do hl.workspace_rule({ workspace = tostring(i), persistent = true, default_name = saved[tostring(i)] or label(i), layout = ws_layout[i] }) end
 -- no stray ws: all of 1..12 exist, so a new/returning output gets a fresh id (13, 14…) and shows that.
 -- → a screen showing a stray adopts a hex ws: where you were if that lives there (sleep/replug), else the highest
@@ -268,7 +268,7 @@ hl.config({
       inactive_border = rgba(c.fg, "14"),
     },
     resize_on_border = true,
-    layout = part("layout") and "lua:colonnade" or "dwindle", -- ours, below; every ws (M-\ cycles)
+    layout = part("layout") and "lua:tabstack" or "dwindle", -- ours, below; every ws (M-\ cycles)
   },
   decoration = {
     rounding = ui.radius, -- = DMS cornerRadius (bar pills, popouts)
@@ -317,7 +317,7 @@ hl.config({
       border_inactive = rgba(c.fg, "14"),
     },
     auto_group = part("layout"), -- new windows join the focused group (tabs by default, see hook below)
-    drag_into_group = 2, -- tab in by dropping on the tab bar only: body drops re-slot (colonnade col_drop)
+    drag_into_group = 2, -- tab in by dropping on the tab bar only: body drops re-slot (tabstack col_drop)
     groupbar = hl.plugin.glass_tabs and {} or { -- glass-tabs (glass.lua) paints the bar itself
       enabled = true,
       disable_when_only = true, -- 0.56: no bar on a single tab
@@ -442,7 +442,7 @@ local function pin_ws()
   end
 end
 for sel in pairs(gaps) do apply_gaps(sel) end
--- ws id → { out = css, gin = css } for lua layouts (colonnade budgets gaps itself)
+-- ws id → { out = css, gin = css } for lua layouts (tabstack budgets gaps itself)
 local function ws_gaps(id)
   local g = gaps[tostring(id)] or gaps[""]
   return { out = css(g.v, g.h), gin = css(g.iv, g.ih) }
@@ -473,7 +473,7 @@ local function set_gaps(g, ws)
   apply_gaps(sel)
   save_later()
 end
--- colonnade: mouse drag on an outer edge → that ws's outer gaps (inner stay). Called from inside the layout
+-- tabstack: mouse drag on an outer edge → that ws's outer gaps (inner stay). Called from inside the layout
 -- callback → collect, apply next tick (a rule from in there would re-enter the layout); whole px only, rest carried
 local drag = { id = nil, v = 0, h = 0, armed = false }
 local function gap_drag(id, dv, dh)
@@ -502,9 +502,9 @@ local function nudge_gaps(dv, dh)
   end
 end
 local function reset_gaps() set_gaps({ iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih, h = GAPS0.h }) end
----------------- layout: Colonnade (github.com/nazzacode/colonnade) ----------------
+---------------- layout: Tabstack (github.com/nazzacode/tabstack) ----------------
 -- default on every ws: weighted columns, tabs join sideways / split down, drag to re-slot or resize.
-local colonnade = dofile(colonnade_dir .. "/layout.lua")(state_dir, ws_gaps, gap_drag)
+local tabstack = dofile(tabstack_dir .. "/layout.lua")(state_dir, ws_gaps, gap_drag)
 
 ---------------- keys ----------------
 -- One table → binds + Super+/ cheatsheet (keys.lua writes DMS JSON on reload, so they can't drift).
@@ -592,7 +592,7 @@ end
 
 -- M-S-h/l inside a tab group: reorder the tab first, leave the group only from the edge tab.
 -- M-S-j/k: plain group-aware move; in dwindle with nothing there, restack (stack_move).
--- lua:colonnade workspaces: col_move.
+-- lua:tabstack workspaces: col_move.
 local function tab_move(dir)
   local plain = hl.dsp.window.move({ direction = dir, group_aware = true })
   local vert = dir ~= "left" and dir ~= "right" and stack_move(dir, plain)
@@ -603,7 +603,7 @@ local function tab_move(dir)
     local solo = not g or (g.size or 0) < 2
     -- ws.tiled_layout misreports Lua layouts (0.56: ws 3 said lua:centred) → resolve from our own table
     local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    if lay == "lua:colonnade" and not w.floating then return colonnade.move(w, dir) end
+    if lay == "lua:tabstack" and not w.floating then return tabstack.move(w, dir) end
     if vert then return vert() end
     if solo then return hl.dispatch(plain) end
     local i
@@ -669,8 +669,8 @@ local function on_mon(back, dsp)
 end
 
 -- Sends (M-S-ws / M-S-, .) move one window: native movewindow takes the whole tab group, so pop the tab out first.
--- Lone tab (every tile is a 1-group) moves as is: dissolving it re-added its target → colonnade re-slotted it
--- (drop) and the next window opened there couldn't tab onto it. Popped tab: colonnade.leaving keeps it from
+-- Lone tab (every tile is a 1-group) moves as is: dissolving it re-added its target → tabstack re-slotted it
+-- (drop) and the next window opened there couldn't tab onto it. Popped tab: tabstack.leaving keeps it from
 -- taking a column here on its way out, then it's re-grouped there. to = { workspace = n } | { monitor = d }; stay.
 local function send(to)
   return function()
@@ -681,7 +681,7 @@ local function send(to)
     local a = "address:" .. w.address
     local pop = w.group and (w.group.size or 0) > 1
     if pop then
-      colonnade.leaving(w)
+      tabstack.leaving(w)
       hl.dispatch(hl.dsp.window.move({ out_of_group = true, window = a }))
     end
     hl.dispatch(hl.dsp.window.move({ workspace = to.workspace, monitor = mon, follow = false, window = a }))
@@ -717,10 +717,10 @@ local function cycle(step)
   end
 end
 
--- scratch layer (Colonnade's drawers): 5 snap slots + drop-down terminal. Broken file → no-op stubs, keymap survives
+-- scratch layer (Tabstack's drawers): 5 snap slots + drop-down terminal. Broken file → no-op stubs, keymap survives
 local scratch = (function()
   local ok, m = pcall(function()
-    local drawers = dofile(colonnade_dir .. "/drawers.lua")
+    local drawers = dofile(tabstack_dir .. "/drawers.lua")
     drawers().SOLO_PAT = { "^app%.zen_browser%.zen", "^webapp%-", "^chrome%-" } -- browsers open on the workspace, not in a slot
     return drawers({ terminal = terminal, tab_move = tab_move })
   end)
@@ -730,14 +730,14 @@ local scratch = (function()
 end)()
 
 -- M-- / M-= family: floating window focused → resize just it (around its slot); else gaps as before
--- colonnade shares h over n+1 equal gaps → step h by dh·(n+1)/2 so every gap moves dh, like top/bottom
+-- tabstack shares h over n+1 equal gaps → step h by dh·(n+1)/2 so every gap moves dh, like top/bottom
 local function zoom(dv, dh)
   return function()
     local w = hl.get_active_window()
     if w and w.floating and (w.fullscreen or 0) == 0 then return scratch.grow(w, -dh * 10, -dv * 10) end
     local ws = hl.get_active_workspace()
     local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    local n = lay == "lua:colonnade" and colonnade.ncols(ws.id) or 0
+    local n = lay == "lua:tabstack" and tabstack.ncols(ws.id) or 0
     nudge_gaps(dv, n > 1 and math.floor(dh * (n + 1) / 2 + 0.5) or dh)()
   end
 end
@@ -851,7 +851,7 @@ hl.timer(function()
 end, { timeout = 300, type = "oneshot" })
 
 -- M-←↓↑→: move the border that way: the one on the arrow side, or the far one at the screen edge
--- (→ with a neighbour right = wider, in the last column = narrower). Colonnade = layoutmsg nudge; other layouts:
+-- (→ with a neighbour right = wider, in the last column = narrower). Tabstack = layoutmsg nudge; other layouts:
 -- native relative resize (grows right/down). Floating → grows about its slot anchor (← narrower ↓ shorter ↑ taller → wider).
 local function size(dir, px)
   local dx = (dir == "r" and px) or (dir == "l" and -px) or 0
@@ -862,7 +862,7 @@ local function size(dir, px)
     if w.floating then return scratch.grow(w, dx, dy) end
     local ws = w.workspace
     local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    if lay == "lua:colonnade" then return hl.dispatch(hl.dsp.layout("nudge " .. dir .. " " .. px)) end
+    if lay == "lua:tabstack" then return hl.dispatch(hl.dsp.layout("nudge " .. dir .. " " .. px)) end
     hl.dispatch(hl.dsp.window.resize({ x = dx, y = -dy, relative = true }))
   end
 end
@@ -875,14 +875,14 @@ local function reset_size()
   reset_gaps()
 end
 
--- colonnade-only layoutmsg (other layouts: nothing, or `alt` dispatcher)
+-- tabstack-only layoutmsg (other layouts: nothing, or `alt` dispatcher)
 local function on_col(m, alt)
   return function()
     local w = hl.get_active_window()
     local ws = w and w.workspace or hl.get_active_workspace()
     local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
     if w and w.floating then return alt and hl.dispatch(alt) end
-    if lay == "lua:colonnade" then return hl.dispatch(hl.dsp.layout(m)) end
+    if lay == "lua:tabstack" then return hl.dispatch(hl.dsp.layout(m)) end
     if alt then hl.dispatch(alt) end
   end
 end
@@ -1036,8 +1036,8 @@ local function keymap(K)
   K.apply(keys)
   -- Super + right-drag: the nearest border follows the mouse. Stock Hyprland tells a Lua layout nothing about mouse resizes
   if part("layout") then
-    local here = function(ws) return ws ~= nil and (ws_layout[ws.id] or hl.get_config("general.layout")) == "lua:colonnade" end
-    dofile(colonnade_dir .. "/mouse.lua")(here)("SUPER", "mouse:273")
+    local here = function(ws) return ws ~= nil and (ws_layout[ws.id] or hl.get_config("general.layout")) == "lua:tabstack" end
+    dofile(tabstack_dir .. "/mouse.lua")(here)("SUPER", "mouse:273")
   end
   K.write_sheet("yotland", "Yotland keys  ·  M Super · S Shift · C Ctrl", keys)
   K.write_overlay(keys, { kb = host.kb }) -- M-/ sheet (Arpeggio's shell/Sheet.qml)

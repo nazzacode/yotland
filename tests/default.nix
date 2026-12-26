@@ -6,7 +6,7 @@ let
   run = name: inputs: text: pkgs.runCommand name { nativeBuildInputs = inputs; } "cd ${self}\n${text}\ntouch $out";
 in
 {
-  # config syntax + unit test of the last-good loader (Colonnade tests its layout and drawers itself)
+  # config syntax + unit test of the last-good loader (Tabstack tests its layout and drawers itself)
   lua = run "yotland-lua" [ pkgs.lua5_5 ] ''
     cd desktop; for f in hypr/*.lua leader/*.lua; do luac -p -o /dev/null "$f"; done
     cd hypr; for t in tests/*_test.lua; do lua "$t" .; done

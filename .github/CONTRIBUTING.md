@@ -27,7 +27,7 @@ flake.nix
 /etc/yotland/
 ├─ root            → that store path, or yotland.liveDir
 ├─ settings.lua    your options, for Lua to read
-├─ colonnade       → layout, scratch layer, mouse resize (flake input)
+├─ tabstack       → layout, scratch layer, mouse resize (flake input)
 ├─ arpeggio        → menu engine (flake input)
 ├─ hypr-plugins/   → glass plugins
 └─ webapps.lua

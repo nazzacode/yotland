@@ -16,22 +16,6 @@
         "type": "github"
       }
     },
-    "colonnade": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798180193,
-        "narHash": "sha256-NiyWZeDFYZdzounpJzVV+Tk4T8qi0pWPr9jP9OpakSY=",
-        "owner": "nazzacode",
-        "repo": "colonnade",
-        "rev": "17bf1f7708dd322d343f649e55f1c187f5d09a10",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nazzacode",
-        "repo": "colonnade",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -88,11 +72,27 @@
     "root": {
       "inputs": {
         "arpeggio": "arpeggio",
-        "colonnade": "colonnade",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
         "nixpkgs-hyprland": "nixpkgs-hyprland",
+        "tabstack": "tabstack",
         "wallpick": "wallpick"
+      }
+    },
+    "tabstack": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798290435,
+        "narHash": "sha256-KgmUMcc93gtsAstG5kXo/6i8mLX1/yKwuhrDchbLDo0=",
+        "owner": "nazzacode",
+        "repo": "tabstack",
+        "rev": "be57d9761870788820c3c1d99555a02257866246",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nazzacode",
+        "repo": "tabstack",
+        "type": "github"
       }
     },
     "wallpick": {

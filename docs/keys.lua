@@ -1,9 +1,9 @@
 -- Bind table + leader tree → docs/generated/keys.md. Runs the real config against a mock compositor.
--- lua docs/keys.lua <repo> <out dir> <colonnade>
-local repo, out, colonnade = arg[1], arg[2], arg[3]
+-- lua docs/keys.lua <repo> <out dir> <tabstack>
+local repo, out, tabstack = arg[1], arg[2], arg[3]
 local nop; nop = setmetatable({}, { __index = function() return nop end, __call = function() return nop end })
 local getenv = os.getenv
-local env = { YOTLAND_DIR = repo, HOME = os.tmpname() .. ".d", YOTLAND_SETTINGS = "/nonexistent", YOTLAND_ARPEGGIO = "/nonexistent", YOTLAND_COLONNADE = colonnade }
+local env = { YOTLAND_DIR = repo, HOME = os.tmpname() .. ".d", YOTLAND_SETTINGS = "/nonexistent", YOTLAND_ARPEGGIO = "/nonexistent", YOTLAND_TABSTACK = tabstack }
 os.getenv = function(k) if env[k] then return env[k] elseif k:match("^XDG_") then return nil end return getenv(k) end
 os.execute = function() return true end
 hl = setmetatable({

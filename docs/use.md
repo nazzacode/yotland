@@ -41,9 +41,9 @@ The first window on a workspace starts a group of tabs. The next one opens as a 
 - `Super+arrows` move a border. So does `Super` + right-drag.
 - `Super+Backspace` makes everything even again
 
-Everything always fits the screen; nothing scrolls. Each workspace remembers its columns. More in [Colonnade's README](https://github.com/nazzacode/colonnade).
+Everything always fits the screen; nothing scrolls. Each workspace remembers its columns. More in [Tabstack's README](https://github.com/nazzacode/tabstack).
 
-`Super+'` shows a floating layer over any workspace, called scratch here and drawers in Colonnade. `Super+Shift+'` puts a window in or takes it out. `Super+Shift+Enter` is a drop-down terminal.
+`Super+'` shows a floating layer over any workspace, called scratch here and drawers in Tabstack. `Super+Shift+'` puts a window in or takes it out. `Super+Shift+Enter` is a drop-down terminal.
 
 ## The menu
 
