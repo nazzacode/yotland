@@ -108,7 +108,7 @@ end
 
 ---------------- glass-tabs: groupbar ----------------
 -- Patched (pkgs/patches/glass-tabs-yotland.patch): monochrome app logo per class (tab-icons.lua), app-name suffix dropped,
--- left-aligned Inter, fade instead of "…". Own loader, not upstream load.lua: skips its drag.lua
+-- left-aligned interface font, fade instead of "…". Own loader, not upstream load.lua: skips its drag.lua
 -- (Super+LMB slot-swap would override our mouse binds). hyprland.lua drops native groupbar paint when loaded.
 local gt = plugins .. "glass-tabs/" -- → /etc/yotland/hypr-plugins/glass-tabs
 if session.tabs and exists(gt .. "glass-tabs.so") then

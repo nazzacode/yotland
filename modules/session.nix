@@ -42,7 +42,7 @@ in
     };
 
     fonts.fontconfig.enable = true; # the installer image turns it off
-    fonts.packages = with pkgs; [ inter nerd-fonts.jetbrains-mono dejavu_fonts noto-fonts-color-emoji ];
+    fonts.packages = with pkgs; [ (google-fonts.override { fonts = [ "RadioCanada" ]; }) nerd-fonts.jetbrains-mono dejavu_fonts noto-fonts-color-emoji ];
 
     # without a schema on the path, gsettings fails and the shell cannot tell apps about dark and light
     environment.sessionVariables.GSETTINGS_SCHEMA_DIR = lib.mkDefault (pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas);

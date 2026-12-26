@@ -18,6 +18,8 @@ Built on [Hyprland](https://hyprland.org) and NixOS. Early: one person's daily d
 - **Glass you can read through.** Bar, menus, tabs, terminal and web pages are one material, and the tint is worked out so that text stays legible over any wallpaper.
 - **Several computers, one config.** Change it once and every machine follows. If an update is bad, the version before is one choice at boot.
 - **Few keys.** `Super` goes, `Super+Shift` moves, and a tap on `Super` shows the rest.
+- **You see where you are.** Every workspace stays in the bar.
+- **Change it by asking.** The whole desktop is text. [AGENTS.md](AGENTS.md) tells your AI where things are and how to check a change.
 
 ## Try it
 

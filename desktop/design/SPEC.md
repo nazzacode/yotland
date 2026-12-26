@@ -13,7 +13,7 @@ Size = `tokens.json` (this dir). One number, one place; nothing downstream hardc
 | pad    | 6     | horizontal padding inside a pill               | DMS `widgetPadding`                        |
 | gap    | 4     | space between pills / bar ↔ screen edge        | DMS `spacing`                              |
 | radius | 8     | corner radius: windows, popouts, pills         | DMS `cornerRadius`, hypr `rounding`        |
-| font   | Inter | UI family: DMS, window tabs                    | DMS `fontFamily`, groupbar, glass-tabs, `fonts.packages` (rebuild) |
+| font   | Radio Canada | UI family: DMS, window tabs                    | DMS `fontFamily`, groupbar, glass-tabs, `fonts.packages` (rebuild) |
 
 ## Rules
 - text = VSCode tab text (13 css px × 1.2^window.zoomLevel 1.75 ≈ 18): the reference size.

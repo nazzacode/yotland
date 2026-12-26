@@ -27,7 +27,7 @@
 | ffmpeg | LGPL-2.1 or later and GPL parts |
 | Simple Icons | CC0-1.0 |
 | Adwaita icons | CC BY-SA 3.0 or LGPL-3.0 |
-| Inter, JetBrains Mono | OFL-1.1 |
+| Radio Canada, JetBrains Mono | OFL-1.1 |
 
 An ISO or VM image contains these as binaries. Whoever hands one out must offer the matching source for the GPL and LGPL programs. The flake lock names every source exactly, and `nix build --inputs-from . nixpkgs#mpvpaper.src` fetches one.
 
