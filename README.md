@@ -1,6 +1,8 @@
 # YOTLAND
 
-**Year Of The Linux And NixOS Desktop.** Clean, keyboard-driven, out of the way.
+**A Linux desktop made of tabs and glass.**
+
+Yotland: Year Of The Linux And NixOS Desktop.
 
 [![ci](https://github.com/nazzacode/yotland/actions/workflows/ci.yml/badge.svg)](https://github.com/nazzacode/yotland/actions/workflows/ci.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-444)](LICENSE)
