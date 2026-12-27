@@ -56,7 +56,7 @@ One font, one set of colours, sizes and shapes. The sizes are in one file, the c
 
 Turns websites into glass. A [browser extension](https://github.com/nazzacode/glass-mode); `yotland.zen.enable = true;` fetches it and gives Zen the glass of the desktop. Zen itself comes as a Flatpak. Not possible in Chrome, untested in Firefox.
 
-- 35 sites styled by hand: Gmail, Google Calendar, Spotify, WhatsApp, GitHub, DuckDuckGo and more.
+- Styles for 35 sites so far: Gmail, Google Calendar, Spotify, WhatsApp, GitHub, DuckDuckGo and more.
 - Any other site: automatic glass, in beta.
 
 ## Web apps
