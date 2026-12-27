@@ -18,15 +18,22 @@ in
 patched // {
   stock = stack held; # the default: no patch, straight from the NixOS cache
   inherit neowall;
-  inherit (held) mesa quickshell dgop;
+  inherit (held) mesa quickshell dgop linux-pam;
   # renamed upstream in newer nixpkgs
   hyprland-qtutils = if (builtins.tryEval held.hyprland-qtutils.outPath).success then held.hyprland-qtutils else held.hyprland-guiutils;
   dms-shell = held.callPackage ./dms-shell.nix { };
   dms-plugins = held.callPackage ./dms-plugins.nix { };
   simple-icons = pkgs.callPackage ./simple-icons.nix { };
   # on the bottom layer, above the wallpaper the shell draws itself; `layer` in ~/.config/wallpick/config still wins
+  # our own picker (desktop/wallpick) on its program; Backdrop.qml, which draws the stills, stays
   wallpick = (pkgs.callPackage "${wallpick}/package.nix" { inherit (held) quickshell; inherit neowall; }).overrideAttrs {
-    postPatch = "substituteInPlace bin/wallpick --replace-fail '[layer]=background' '[layer]=bottom'";
+    patches = [ ./patches/wallpick-fav.patch ];
+    postPatch = ''
+      substituteInPlace bin/wallpick --replace-fail '[layer]=background' '[layer]=bottom'
+      find shell -name '*.qml' ! -name Backdrop.qml -delete
+      cp ${../desktop/wallpick}/*.qml shell/
+      cp ${../desktop/wallpick/shaders}/* shaders/
+    '';
   };
   yot-logos = pkgs.callPackage ./yot-logos.nix { };
 

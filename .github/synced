@@ -37,6 +37,7 @@ bin/bars
 bin/design
 bin/dms-design
 bin/glass-level
+bin/lock-picture
 bin/ui-size
 bin/yot-settings
 bin/yot-workspaces
@@ -140,3 +141,10 @@ scripts/hypr-rescue.sh
 scripts/hypr-shim.sh
 scripts/ws-names-watch.sh
 scripts/yot-config.sh
+wallpick/Label.qml
+wallpick/Mark.qml
+wallpick/Pane.qml
+wallpick/Shelf.qml
+wallpick/Theme.qml
+wallpick/Words.qml
+wallpick/shell.qml

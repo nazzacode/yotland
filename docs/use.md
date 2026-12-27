@@ -69,4 +69,5 @@ The glass never gets so clear that text on it stops being readable. How that is 
 - `Super+O` or three fingers up: every workspace. Go there, drag windows from one to another, `r` names one, `/` finds a window
 - `Super` tapped twice: the windows of this workspace side by side, also those behind a tab
 - `Super+Shift+V` clipboard
-- `Super+W` picks a wallpaper
+- `Super+W` picks a wallpaper: arrows to move, `Enter` to take it, `f` keeps it under Favourites, `p` freezes a moving one, `1` to `5` for the groups, `/` to search
+- `Super+Esc` locks: the time, the date and the password. The letters take their colour from the picture behind them

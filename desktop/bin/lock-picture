@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""lock-picture: what the lock screen stands on → ~/.local/state/yotland/lock.json
+{"picture": a still of the current wallpaper, "clock"|"corner": {"dark": letters are dark, "veil": 0..1 black (white
+under dark letters) they still need}, "status": {"dark"}, "box": how solid the password box is}. Run by the yotland-ink path unit when the wallpaper changes.
+A still, not the clip: the locker is the shell itself, and a video decoder that dies would leave the session behind a dead lock.
+  lock-picture [WALLPAPER]   with a name: only print"""
+import hashlib, json, os, subprocess, sys
+
+HOME = os.path.expanduser("~")
+STATE = os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state"
+CACHE = (os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache") + "/wallpick/"
+W, H = 480, 300  # measured on this many cells: a column behind a thin letter still counts
+LIGHT, DARK, BOX = 242, 26, 28  # letters, letters, the box's grey
+# where the letters lie, in parts of the screen (Modules/Lock/LockClock, LockCorner), and the contrast they need there:
+# the clock is huge, the day and the quote are small text. least = veil under light letters in any case, as drawn
+PARTS = {"clock": ([((.33, .13, .67, .31), 3.2), ((.42, .33, .58, .39), 5.5)], .20), "corner": ([((.03, .83, .34, .96), 5.0)], .26)}
+STATUS = (.86, .02, .99, .08)  # lies under the clock's veil
+lin = lambda c: (c / 255) ** 2.2
+contrast = lambda a, b: (max(lin(a), lin(b)) + .05) / (min(lin(a), lin(b)) + .05)
+mix = lambda c, over, a: c * (1 - a) + over * a
+run = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *a], capture_output=True, check=True).stdout
+
+
+def still(path):
+    """an image the shell can open: pictures as they are, a clip's frame at full size, a shader's thumbnail or the one a bundled
+    shader brings (drawing it anew could hang the GPU)"""
+    base = CACHE + hashlib.md5(path.encode()).hexdigest()[:16]
+    if path.lower().endswith((".png", ".jpg", ".jpeg", ".webp")): return path
+    if path.endswith(".glsl"): return base + ".jpg" if os.path.exists(base + ".jpg") else path[:-5] + ".jpg"
+    out = base + ".still.jpg"
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(path):
+        os.makedirs(CACHE, exist_ok=True)
+        run("-ss", "1", "-i", path, "-frames:v", "1", "-q:v", "2", out + ".part.jpg")
+        os.replace(out + ".part.jpg", out)
+    return out
+
+
+def cells(path, aspect):
+    """the part of the picture a screen of this shape shows, as rows of greys"""
+    crop = f"crop='min(iw,ih*{aspect})':'min(ih,iw/{aspect})',scale={W}:{H}:flags=area,format=gray"
+    raw = run("-i", path, "-vf", crop, "-frames:v", "1", "-f", "rawvideo", "-")
+    return [raw[i * W:(i + 1) * W] for i in range(H)]
+
+
+def zone(rows, box):
+    x0, y0, x1, y1 = box
+    return [c for r in rows[int(y0 * H):int(y1 * H)] for c in r[int(x0 * W):int(x1 * W)]]
+
+
+def veil(ink, over, greys, want):
+    """least veil with which all but the weakest twentieth reach the contrast"""
+    ok = lambda a: sorted(contrast(ink, mix(g, over, a)) for g in greys)[len(greys) // 20] >= want
+    return next((a / 100 for a in range(0, 81) if ok(a / 100)), .8)
+
+
+def judge(spots, least):
+    """dark letters only on a picture that is pale by itself: a white veil over a middling one is fog. Light letters read better
+    on middling tones than the ratio says, so they need three quarters of it"""
+    dark, light = max(veil(DARK, 255, g, w) for g, w in spots), max(veil(LIGHT, 0, g, w * .75) for g, w in spots)
+    return {"dark": True, "veil": dark} if dark <= .12 and dark < light else {"dark": False, "veil": max(light, least)}
+
+
+def scene(path):
+    pic = still(path)
+    views = [cells(pic, a) for a in (16 / 9, 16 / 10)]
+    under = lambda box: [c for v in views for c in zone(v, box)]
+    box = sorted(under((.40, .85, .60, .93)))
+    bright = box[-len(box) // 20]
+    low = next(a / 100 for a in range(55, 96) if contrast(LIGHT, mix(bright, BOX, a / 100)) >= 8.5 or a == 95)
+    parts = {k: judge([(under(b), w) for b, w in spots], l) for k, (spots, l) in PARTS.items()}
+    top = [mix(g, 255 if parts["clock"]["dark"] else 0, parts["clock"]["veil"]) for g in under(STATUS)]
+    dark = judge([(top, 4.5)], 0)["dark"]
+    return {"for": path, "picture": pic, **parts, "status": {"dark": dark}, "box": low}
+
+
+def main(argv):
+    path = argv[0] if argv else open(STATE + "/wallpick/current").read().strip()
+    out = json.dumps(scene(path))
+    if argv: return print(out)
+    f = STATE + "/yotland/lock.json"
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    open(f + ".tmp", "w").write(out + "\n")
+    os.replace(f + ".tmp", f)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

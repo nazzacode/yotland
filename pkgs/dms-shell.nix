@@ -72,6 +72,9 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-menu.patch}
     # the dock shows a picture of each window over its icon (desktop/design/qml/Peek.qml); bar at the bottom → the dock stands on it
     patch -d .. -p1 < ${./patches/dms-peek.patch}
+    # no notification over the lock: its text is hidden there, its glass was not
+    substituteInPlace ../quickshell/Modules/Notifications/Popup/NotificationPopup.qml \
+      --replace-fail 'visible: !_finalized' 'visible: !_finalized && !IdleService.isShellLocked'
     # marks as strip or boxes too; behind the letters: fade | none | glass | islands (bars set ws, bars set shade)
     patch -d .. -p1 < ${./patches/dms-bar-looks.patch}
     # music in the bar: four bars that move while it plays

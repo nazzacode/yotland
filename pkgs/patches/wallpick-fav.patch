@@ -1,0 +1,65 @@
+Favourites: `fav [file]`, `next fav`, and their rows in `list` for the picker in desktop/wallpick. A bundled shader is found again
+after an update moved it.
+
+--- a/bin/wallpick
++++ b/bin/wallpick
+@@ -5,7 +5,7 @@
+ set -euo pipefail
+ here=$(dirname "$(dirname "$(realpath "$0")")")
+ conf=${XDG_CONFIG_HOME:-$HOME/.config}/wallpick/config
+-state=${XDG_STATE_HOME:-$HOME/.local/state}/wallpick # current · settings · speeds · screens
++state=${XDG_STATE_HOME:-$HOME/.local/state}/wallpick # current · settings · speeds · screens · favourites
+ cache=${XDG_CACHE_HOME:-$HOME/.cache}/wallpick
+ run=${XDG_RUNTIME_DIR:?no XDG_RUNTIME_DIR: run this inside your session}/wallpick # pid · flags covered, open · log
+ mkdir -p "$state" "$cache" "$run"
+@@ -46,7 +46,14 @@
+ mapfile -t all < <(scan)
+ cur=$(cat "$state/current" 2>/dev/null || true)
+ if [ -s "$run/playing" ]; then cur=$(cat "$run/playing"); fi # a shader in its first 30 s, see play
++if [ -n "$cur" ] && ! [ -e "$cur" ] && [ -f "$here/shaders/${cur##*/}" ]; then cur=$here/shaders/${cur##*/}; fi # a bundled one, after an update
+ key() { local h; h=$(printf %s "$1" | md5sum); echo "${h:0:16}"; } # cache name: two folders may hold the same file name
++favs=$state/favourites # one file name per line, in the order they were starred
++starred() { grep -qxF -- "${1##*/}" "$favs" 2>/dev/null; }
++fav() { # star it, or take the star away
++  if starred "$1"; then { grep -vxF -- "${1##*/}" "$favs" || true; } > "$favs.new"; mv "$favs.new" "$favs"; echo "wallpick: no longer a favourite: ${1##*/}"
++  else echo "${1##*/}" >> "$favs"; echo "wallpick: a favourite: ${1##*/}"; fi
++}
+ speed() { local v; v=$(grep -F -- "$(key "$1")=" "$state/speeds" 2>/dev/null | tail -1 | cut -d= -f2) || true; echo "${v:-1}"; }
+ 
+ on_battery() { # a mains supply that is offline; none at all = desktop
+@@ -92,9 +99,10 @@
+     fi
+   done
+ }
+-list() { # for the picker: a header row, then kind · file · thumb · strip (tabs between)
++list() { # for the picker: a header row, fav · name for each favourite, then kind · file · thumb · strip (tabs between)
+   local f b t
+   printf 'cur\t%s\t%s\t%s\t%s\t%s\t%s\n' "$cur" "${o[frozen]}" "${o[battery]}" "${o[covered]}" "$(if [ -n "$cur" ]; then speed "$cur"; fi)" "$(reason)"
++  if [ -s "$favs" ]; then sed 's/^/fav\t/' "$favs"; fi
+   for f in "${all[@]}"; do
+     b=$cache/$(key "$f"); t=$b.jpg
+     if ! [ -f "$t" ] && [[ $f == "$here/shaders/"* ]]; then t=${f%.glsl}.jpg; fi # shipped ones, for when moderngl is missing
+@@ -191,7 +199,13 @@
+     if ! [ -f "$cur" ]; then # nothing chosen yet: a still needs no extra program
+       cur=${all[0]}; for f in "${all[@]}"; do if [ "$(kind "$f")" = still ]; then cur=$f; break; fi; done
+     fi; play "$cur" ;;
+-  next) some; i=0; for n in "${!all[@]}"; do if [ "${all[$n]}" = "$cur" ]; then i=$((n + 1)); fi; done; play "${all[$((i % ${#all[@]}))]}" ;;
++  fav) f=${2:-$cur}; [ -f "$f" ] || { echo "wallpick: no file $f" >&2; exit 1; }; fav "$(realpath -s "$f")"; call reread || true ;;
++  next) some
++    if [ "${2:-}" = fav ]; then
++      mine=(); for f in "${all[@]}"; do if starred "$f"; then mine+=("$f"); fi; done
++      if [ ${#mine[@]} -gt 0 ]; then all=("${mine[@]}"); fi
++    fi
++    i=0; for n in "${!all[@]}"; do if [ "${all[$n]}" = "$cur" ]; then i=$((n + 1)); fi; done; play "${all[$((i % ${#all[@]}))]}" ;;
+   random) some; play "${all[$((RANDOM % ${#all[@]}))]}" ;;
+   off) if p=$(player); then retire "$p"; fi; rm -f "${run:?}/pid" "${run:?}/playing" "${state:?}/current"; call reread || true ;;
+   freeze) flip frozen "${2:-}"; apply; call reread || true ;;
+@@ -211,6 +225,8 @@
+ wallpick <file>          show this wallpaper
+ wallpick restore         last wallpaper again; put this in your autostart
+ wallpick next | random   another one
++wallpick next fav        the next favourite
++wallpick fav [file]      star it, or take the star away; no file = the one on screen
+ wallpick off             no wallpaper
+ wallpick freeze  [on|off]    hold the picture still
+ wallpick battery [on|off]    pause on battery

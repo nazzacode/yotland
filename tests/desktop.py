@@ -142,6 +142,15 @@ try:
         machine.wait_until_succeeds(user("hyprctl layers | grep -q \"namespace: wallpick,\""), timeout=20)
         machine.sleep(6) # thumbnails
         machine.screenshot("3-wallpick")
+        picker = "/home/yotland/.local/state/wallpick"
+        machine.send_key("f")
+        machine.send_key("p")
+        machine.sleep(1)
+        machine.succeed(f"grep -qx aurora.glsl {picker}/favourites", f"grep -qx frozen=1 {picker}/settings")
+        machine.send_key("2")
+        machine.sleep(2)
+        machine.screenshot("3-wallpick-favourites")
+        machine.send_key("p")
         machine.send_key("esc")
         machine.sleep(1)
         machine.send_key("meta_l-shift-ret")
@@ -225,6 +234,28 @@ try:
         tiles = here()
         assert len(tiles) == 2 and all(c["visible"] and not c["fullscreen"] for c in tiles), tiles
         machine.screenshot("6-maximised-closed")
+
+    with subtest("the lock: a still of the wallpaper, no for a wrong word, open for the right one"):
+        def locked(): return "true" in machine.succeed(user("hyprctl -j locked")).lower()
+        def until(f, say):
+            for _ in range(40):
+                if f(): return
+                machine.sleep(0.5)
+            raise Exception(say)
+        look = json.loads(machine.succeed(f"cat {state}/lock.json"))
+        assert look["picture"].endswith(".jpg") and {"clock", "corner", "status", "box"} <= look.keys(), look
+        for how in ("measured", "broken"): # a picture that is gone and a file full of rubbish must not keep anyone out, or in
+            if how == "broken": machine.succeed(f"head -c 4000 /dev/urandom > {state}/lock.json")
+            machine.send_key("meta_l-esc")
+            until(locked, "does not lock")
+            machine.sleep(4)
+            machine.screenshot("8-lock-" + how)
+            machine.send_chars("wrong-word\n", delay=0.05)
+            machine.sleep(5)
+            assert locked(), "a wrong word opened it"
+            machine.send_chars("yotland\n", delay=0.05)
+            until(lambda: not locked(), "the right word does not open it")
+            machine.sleep(2)
 
     with subtest("the dock shows a live picture of the window under the pointer, from another workspace"):
         go = lambda ws: machine.succeed(user(f"hyprctl dispatch \"hl.dsp.focus({{ workspace = {ws} }})\""))

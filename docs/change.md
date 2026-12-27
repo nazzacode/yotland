@@ -63,9 +63,9 @@ They run in Chromium with `--app`. Another Chromium-family browser: `yotland.web
 
 ## Wallpapers
 
-Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Three shaders are included; no videos or photographs are. A shader that is too slow for your graphics card is measured first and not started.
+Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Six shaders are included; no videos or photographs are. A shader that is too slow for your graphics card is measured first and not started.
 
-`~/.config/wallpick/config` holds the settings, for example `folders = ~/Pictures:/mnt/photos`. On a laptop with an NVIDIA card next to the integrated one, `prefix = nvidia-offload` draws videos and shaders on the NVIDIA card. The rest is in [Wallpick's README](https://github.com/nazzacode/wallpick).
+`~/.config/wallpick/config` holds the settings, for example `folders = ~/Pictures:/mnt/photos`. On a laptop with an NVIDIA card next to the integrated one, `prefix = nvidia-offload` draws videos and shaders on the NVIDIA card. The rest is in [Wallpick's README](https://github.com/nazzacode/wallpick); the picker here is Yotland's own, so its keys are the ones in [use.md](use.md).
 
 ## Bar
 

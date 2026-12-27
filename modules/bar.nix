@@ -25,6 +25,12 @@ in
 
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
+    # who may open the lock screen. The shell is built from an older nixpkgs (flake.nix) and cannot load this system's modules:
+    # without this file every password is wrong. The user's own file (Settings, Lock) goes before it
+    environment.etc."pam.d/dankshell".text = lib.mkDefault ''
+      auth required ${yotpkgs.linux-pam}/lib/security/pam_unix.so nullok
+      account required ${yotpkgs.linux-pam}/lib/security/pam_unix.so
+    '';
     environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos ]; # yot-logos: every app's logo in one style (desktop/logos)
 
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
@@ -42,7 +48,7 @@ in
       '';
     };
 
-    # another wallpaper: dark or light letters on the bar, the ground of the dock, and the glass solved for this picture
+    # another wallpaper: the lock's picture, dark or light letters on the bar, the ground of the dock, and the glass solved for this picture
     systemd.user.paths.yotland-ink = {
       wantedBy = [ "default.target" ];
       pathConfig.PathChanged = "%h/.local/state/wallpick/current";
@@ -53,6 +59,7 @@ in
       serviceConfig = { Type = "oneshot"; Nice = 10; };
       script = ''
         [ -s "$HOME/.local/state/wallpick/current" ] || exit 0
+        python3 /etc/yotland/root/bin/lock-picture || true # the still behind the lock screen, and its letters
         python3 /etc/yotland/root/bin/bar-ink && python3 /etc/yotland/root/bin/glass-level follow
       '';
     };

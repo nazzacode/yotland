@@ -12,7 +12,7 @@
 
 `desktop/logos/own/` also holds redrawn marks of Luma, Onshape, Power Thesaurus and Readwise. These, and the logos fetched from Simple Icons, are trademarks of their owners. They are here to name the app a tab belongs to and imply no endorsement. If yours is here and you want it gone, open an issue.
 
-`desktop/wallpapers/aurora.jpg` is one frame of Wallpick's own aurora shader.
+`desktop/wallpapers/aurora.jpg` is one frame of `desktop/wallpick/shaders/aurora.glsl`. The four shaders there were written for Yotland and are MIT like the rest.
 
 ## Fetched when you build, not in this repository
 

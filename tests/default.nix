@@ -24,6 +24,13 @@ in
   logos = run "yotland-logos" (with pkgs; [ (python3.withPackages (p: [ p.pillow p.numpy ])) librsvg potrace ]) ''
     python3 -B desktop/logos/tests/logos_test.py
   '';
+  # the picker's program with our patch: its own tests (we bundle four more shaders), and favourites
+  wallpick = run "yotland-wallpick" (with pkgs; [ ffmpeg-headless procps util-linux bash ]) ''
+    cp -r ${self.packages.${pkgs.stdenv.hostPlatform.system}.wallpick}/share/wallpick $TMPDIR/app; cd $TMPDIR; chmod -R u+w app
+    bash ${self}/desktop/wallpick/tests/fav_test.sh $TMPDIR/app
+    mkdir app/tests; sed 's/" 4 shader 2 still/" 7 shader 2 still/' ${self.inputs.wallpick}/tests/engine_test.sh > app/tests/engine_test.sh
+    bash app/tests/engine_test.sh
+  '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A
