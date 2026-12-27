@@ -8,6 +8,9 @@
 | `pkgs/patches/dms-*.patch`, `dms/settings.json` | [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell), named DankMaterialShell in the 1.6.2 used here, copyright 2025 Avenge Media LLC | MIT, same text as [LICENSE](LICENSE) |
 | `pkgs/patches/glass-tabs-yotland.patch` | [hypr-glass-tabs](https://github.com/EwhenJoo/hypr-glass-tabs), copyright 2026 EwhenJoo | MIT, same text |
 | `desktop/logos/own/openai.svg`, `grok.svg` | [Lobe Icons](https://github.com/lobehub/lobe-icons), copyright 2023 LobeHub | MIT, same text |
+| `docs/img/hero.webp`, `layout.webp`: the photograph of the Xerox Star | [vonguard](https://commons.wikimedia.org/wiki/File:Xerox_Star_8010_(2).jpg), part of a filmed Wikipedia page | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
+| `docs/img/glass-mode.webp`: the window of Chartres | [PtrQs](https://commons.wikimedia.org/wiki/File:Chartres_RosetteNord_121_DSC08241.jpg), part of a filmed Wikipedia page | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| the Wikipedia text in those three | its authors: [Xerox Star](https://en.wikipedia.org/wiki/Xerox_Star), [Stained glass](https://en.wikipedia.org/wiki/Stained_glass) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `desktop/logos/own/vscode.svg` | [Codicons](https://github.com/microsoft/vscode-codicons), Microsoft | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 `desktop/logos/own/` also holds redrawn marks of Luma, Onshape, Power Thesaurus and Readwise. These, and the logos fetched from Simple Icons, are trademarks of their owners. They are here to name the app a tab belongs to and imply no endorsement. If yours is here and you want it gone, open an issue.

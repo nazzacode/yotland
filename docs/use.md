@@ -2,7 +2,7 @@
 
 Tap `Super` for the menu. `Super+/` shows every key; type to filter it.
 
-![The key sheet: a table of go, move and rearrange, then the single keys by group](img/keys.webp)
+![The key sheet: every key by group](img/keys.webp)
 
 ## Keys
 
@@ -58,6 +58,8 @@ One slider, one line: solid light at the left end, clear in the middle, solid da
 The glass never gets so clear that text on it stops being readable. How that is worked out: [`design/SPEC.md`](../desktop/design/SPEC.md).
 
 ## Bar and wallpaper
+
+![The bar moves from the top edge to the bottom edge and back](img/bar.webp)
 
 - The bar is plain text on the wallpaper. It is dark or light by what is behind it, measured for each wallpaper. `Super+U` hides it.
 - `Super+[` opens the calendar, `Super+]` the control centre
