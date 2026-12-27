@@ -1,0 +1,10 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "transparent-zen@nazzacode": {
+        "installation_mode": "normal_installed",
+        "install_url": "https://github.com/nazzacode/glass-mode/releases/latest/download/glass-mode.xpi"
+      }
+    }
+  }
+}

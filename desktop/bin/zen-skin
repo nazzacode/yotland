@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# zen-skin [off]: Yotland's look and keys for the Zen browser (the Flatpak, installed with --user), or without them again.
+# In the profile: yotland-chrome.css, one @import line at the top of userChrome.css and userContent.css, a marked block in user.js.
+# Beside the program: config.js and what loads it, and the policy that fetches Glass Mode from its release page. A Zen update
+# brings a fresh program folder, so a user unit runs this again (modules/zen.nix). Zen reads all of it at its next start.
+set -eu
+src=$(dirname "$(realpath "$0")")/../zen
+root=$HOME/.var/app/app.zen_browser.zen/.zen
+app=${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/app/app.zen_browser.zen/current/active/files/zen
+from='// yotland {{{' to='// yotland }}}'
+
+put() { cmp -s "$1" "$2" || install -Dm644 "$1" "$2"; }
+# the text on stdin becomes the file; a file that would be empty goes
+become() { local t; t=$(mktemp "$1.XXXX"); cat > "$t"; chmod 600 "$t"; if [ ! -s "$t" ]; then rm -f "$t" "$1"; elif cmp -s "$t" "$1"; then rm -f "$t"; else mv "$t" "$1"; fi; }
+rest() { [ ! -e "$1" ] || grep -vxF "$2" "$1" || true; }                        # the file without that line
+own() { [ ! -e "$1" ] || sed "\\|^$from\$|,\\|^$to\$|d" "$1"; }                   # user.js without our block
+
+profile() { awk -F= '/^\[Install/{i=1} i&&/^Default=/{print $2; exit}' "$root/profiles.ini" 2>/dev/null; }
+prof=$(profile) || true
+chrome='@import url("yotland-chrome.css");' page='@import url("yotland-page-glass.css");'
+
+if [ "${1:-}" = off ]; then
+  if [ -n "$prof" ] && [ -d "$root/$prof" ]; then cd "$root/$prof"
+    [ ! -d chrome ] || { rest chrome/userChrome.css "$chrome" | become chrome/userChrome.css; rest chrome/userContent.css "$page" | become chrome/userContent.css; rm -f chrome/yotland-*.css; }
+    own user.js | become user.js
+  fi
+  for f in config.js defaults/pref/autoconfig.js distribution/policies.json; do
+    ! grep -qsi 'yotland\|zen-skin\|transparent-zen@nazzacode' "$app/$f" || rm -f "$app/$f"
+  done
+  echo "zen-skin: gone at Zen's next start"; exit
+fi
+
+if [ -d "$app" ]; then
+  for f in config.js autoconfig.js:defaults/pref/autoconfig.js policies.json:distribution/policies.json; do
+    to_=$app/${f#*:}
+    if [ -e "$to_" ] && ! grep -qi 'yotland\|zen-skin\|transparent-zen@nazzacode' "$to_"; then echo "zen-skin: ${f#*:} is your own, left alone"; else put "$src/${f%%:*}" "$to_"; fi
+  done
+elif [ -d /var/lib/flatpak/app/app.zen_browser.zen ]; then
+  echo "zen-skin: Zen is installed for the whole system, where only the look can be changed. For the keys and Glass Mode: flatpak install --user flathub app.zen_browser.zen"
+fi
+[ -n "$prof" ] && [ -d "$root/$prof" ] || { echo "zen-skin: no Zen profile yet (open Zen once)"; exit 0; }
+cd "$root/$prof"; mkdir -p chrome
+put "$src/userChrome.css" chrome/yotland-chrome.css
+{ echo "$chrome"; rest chrome/userChrome.css "$chrome"; } | become chrome/userChrome.css
+{ echo "$page"; rest chrome/userContent.css "$page"; } | become chrome/userContent.css
+{ echo "$from"; cat "$src/user.js"; echo "$to"; own user.js; } | become user.js
+[ -e chrome/yotland-glass.css ] || python3 "$(dirname "$0")/glass-level" sync > /dev/null || true # the tint; from then on the slider writes it

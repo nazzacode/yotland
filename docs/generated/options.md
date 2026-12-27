@@ -408,7 +408,7 @@ string
 
 ## yotland.webapps.browser
 
-Command of a Chromium-family browser; it is started with ` --app=<url> `. The default is installed for you.
+Command of a Chromium-family browser; it is started with ` --app=<url> `. The default is installed for you. ` zen `: windows of the Zen Flatpak, with your logins there; ` yotland.zen.enable ` sets it.
 
 *Type:*
 string
@@ -417,5 +417,20 @@ string
 
 ```nix
 "chromium"
+```
+
+## yotland.zen.enable
+
+Glass, keys and web apps for the Zen browser, and the Glass Mode extension from its release page. Zen itself you install:
+` flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo `, then
+` flatpak install --user flathub app.zen_browser.zen `. Open it once, close it, open it again.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
 ```
 

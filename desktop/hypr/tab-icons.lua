@@ -6,7 +6,7 @@
 -- No rule → slug guessed from the class: web app host (chrome-web.whatsapp.com_… → whatsapp), else dotted
 -- segments (com.mitchellh.ghostty → ghostty). So most apps need no rule; browse slugs at simpleicons.org.
 -- Zen web apps (modules/webapps.nix): class webapp-<slug>, title "<page> — <Name> in Zen Browser".
--- webapps.lua (slug → name) is generated from yotland.webapps.apps.
+-- Two lists, slug → name: /etc/yotland/webapps.lua (yotland.webapps.apps) + ~/.local/state/yotland/webapps.lua (`webapp add`); the first wins.
 -- icon = its entry in logos/names.json (shared with yot-logos), else slug minus dashes.
 local root = os.getenv("YOTLAND_DIR") or "/etc/yotland/root"
 local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
@@ -19,9 +19,13 @@ end
 -- Obsidian writes its version into the title ("Note - Vault - Obsidian 1.13.7") and strip knows whole endings only → all of them
 local obsidian = { " - Obsidian" }
 for minor = 13, 40 do for patch = 0, 20 do obsidian[#obsidian + 1] = (" - Obsidian 1.%d.%d"):format(minor, patch) end end
-local ok, webapps = pcall(dofile, "/etc/yotland/webapps.lua")
+local webapps = {}
+for _, file in ipairs({ (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/yotland/webapps.lua", "/etc/yotland/webapps.lua" }) do
+  local ok, t = pcall(dofile, file)
+  for slug, name in pairs(ok and type(t) == "table" and t or {}) do webapps[slug] = name end
+end
 local webapp_rules = {}
-for slug, name in pairs(ok and type(webapps) == "table" and webapps or {}) do
+for slug, name in pairs(webapps) do
   webapp_rules[#webapp_rules + 1] =
     { class = "webapp-" .. slug, icon = names[slug] or (slug:gsub("-", "")), strip = " — " .. name .. " in Zen Browser", name = name }
 end

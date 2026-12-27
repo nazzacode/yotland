@@ -131,6 +131,7 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `Return` | terminal | `M-RET` |
 | `.` | repeat last |  |
 | `o /` | open: search all apps | `M-d` |
+| `o W` | open: new web app |  |
 | `o b` | open: browser |  |
 | `o t` | open: terminal | `M-RET` |
 | `o f` | open: files | `M-e` |

@@ -112,6 +112,5 @@ Set `yotland.enable = false` and rebuild. Delete `~/.config/DankMaterialShell` a
 - With the NVIDIA driver this mix of two revisions is untested.
 - x86_64 only, one user per machine.
 - Light glass over a very dark wallpaper leaves small text, such as the workspace numbers, with less contrast than it should have. Make the glass more tinted, or use dark mode.
-- Websites and editors are not glass. For the Zen browser there is [Glass Mode](https://github.com/nazzacode/glass-mode).
-- Web apps need a Chromium-family browser.
+- Websites are glass only in the Zen browser, [when you turn that on](change.md#zen). Editors are faded as a whole, not glass.
 - The shell's settings are copied once and then belong to you, so a new default bar layout in a later version does not reach you by itself.

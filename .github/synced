@@ -41,6 +41,7 @@ bin/lock-picture
 bin/ui-size
 bin/yot-settings
 bin/yot-workspaces
+bin/zen-skin
 design/SPEC.md
 design/__pycache__/tokens.cpython-314.pyc
 design/backdrop.json
@@ -148,3 +149,9 @@ wallpick/Shelf.qml
 wallpick/Theme.qml
 wallpick/Words.qml
 wallpick/shell.qml
+webapps/applist.py
+webapps/webapp.py
+webapps/zen-webapp.py
+zen/autoconfig.js
+zen/config.js
+zen/userChrome.css

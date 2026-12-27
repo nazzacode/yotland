@@ -59,7 +59,26 @@ yotland.webapps.apps = {
 
 Setting `apps` replaces the three examples. The menu gives each one a letter under `o`.
 
-They run in Chromium with `--app`. Another Chromium-family browser: `yotland.webapps.browser = "brave";`, and install it yourself. Firefox has no equivalent mode and does not work here.
+Quicker, without a rebuild: copy the page's address and tap `Super`, `o`, `W`, or type `webapp add example.org`. Name and icon come from the page. `webapp list` shows them all, `webapp remove <name>` takes one away.
+
+They run in Chromium with `--app`. Another Chromium-family browser: `yotland.webapps.browser = "brave";`, and install it yourself. Firefox does not work here. Zen does, see below.
+
+## Zen
+
+Websites can be glass too, in the [Zen browser](https://zen-browser.app). Zen is not in NixOS; it comes as a Flatpak:
+
+```nix
+yotland.zen.enable = true;
+```
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub app.zen_browser.zen
+```
+
+Open Zen once, close it, and open it again. It has the glass of the desktop then, follows the same slider, runs the web apps with your logins, and fetches [Glass Mode](https://github.com/nazzacode/glass-mode), the extension that makes 35 sites glass. New keys: `Ctrl+U` hides the top bar, `Ctrl+[` the tabs, `Ctrl+Shift+\` puts the tabs in a row, `Ctrl+Space` finds an open tab, `y` twice copies the address.
+
+This changes the Zen profile you have. Your own `userChrome.css`, `userContent.css` and `user.js` stay and come after Yotland's. To take it all out again, turn the option off, rebuild, and run `bash /etc/yotland/root/bin/zen-skin off`.
 
 ## Wallpapers
 

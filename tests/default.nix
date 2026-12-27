@@ -31,6 +31,14 @@ in
     mkdir app/tests; sed 's/" 4 shader 2 still/" 7 shader 2 still/' ${self.inputs.wallpick}/tests/engine_test.sh > app/tests/engine_test.sh
     bash app/tests/engine_test.sh
   '';
+  # websites as apps: both programs against a web server of their own and stand-ins for Zen, clipboard and notifications
+  webapps = run "yotland-webapps" [ (pkgs.python3.withPackages (p: [ p.pillow p.numpy ])) pkgs.lua5_4 self.packages.${pkgs.stdenv.hostPlatform.system}.yot-logos ] ''
+    cp -r ${self}/desktop $TMPDIR/d; python3 $TMPDIR/d/webapps/tests/webapp_test.py
+  '';
+  # the Zen look: in, twice, after an update, out again; and its script at least parses
+  zen = run "yotland-zen" (with pkgs; [ python3 gawk nodejs diffutils ]) ''
+    bash ${self}/desktop/zen/tests/skin_test.sh; node --check ${self}/desktop/zen/config.js
+  '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A

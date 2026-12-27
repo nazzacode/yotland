@@ -1075,7 +1075,7 @@ local function keymap(K)
       if not fine then notify("tree.lua failed, default menu", short(why), { urgent = true }); mine = nil end
     end
     dofile(arpeggio .. "/apgo.lua")({
-      dir = arpeggio, tree = mine or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
+      dir = arpeggio, tree = mine or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {}, add_webapp = part("webapps"),
       terminal = terminal, tab_move = tab_move, tab_all = tab_all,
       on_col = on_col, overview = overview, expose = expose, tap_again = taps.again,
       reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch,

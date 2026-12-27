@@ -45,7 +45,8 @@ return function(ctx, h)
     { "Return", "terminal", ctx.terminal, chord = "M-RET", alias = "shell", hide = true },
     { ".", "repeat last", h.again, hide = true },
 
-    { "o", "open", autokey(apps, { { "/", "search all apps", dms("spotlight"), chord = "M-d", alias = "find launcher" } }) },
+    { "o", "open", autokey(apps, { { "/", "search all apps", dms("spotlight"), chord = "M-d", alias = "find launcher" },
+      ctx.add_webapp and { "W", "new web app", "webapp add --notify", alias = "webapps make this page site install add copied address" } or nil }) },
 
     { "Tab", "workspace", {
       { "Tab", "last workspace", dsp.focus({ workspace = "previous" }), chord = "M-S-x" },
