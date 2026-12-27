@@ -65,11 +65,11 @@
     "tabstack": {
       "flake": false,
       "locked": {
-        "lastModified": 1798290435,
-        "narHash": "sha256-KgmUMcc93gtsAstG5kXo/6i8mLX1/yKwuhrDchbLDo0=",
+        "lastModified": 1798371923,
+        "narHash": "sha256-Z/MAj5mJNNep1A6XwWUroFkhA1rP4kYQm6rmUWJjztA=",
         "owner": "nazzacode",
         "repo": "tabstack",
-        "rev": "be57d9761870788820c3c1d99555a02257866246",
+        "rev": "42f26fdfeea87b91309ca78c10f379251e42ee68",
         "type": "github"
       },
       "original": {
