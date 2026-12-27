@@ -73,6 +73,6 @@ What is on the bar and everything else of the shell: tap `Super`, `,` twice. It 
 
 `/etc/yotland/root/bin/design` prints the sizes in use and sets them: `design size +`, `design corner 0`, `design font "Hanken Grotesk"`.
 
-App icons are redrawn at one size with one corner. `yot-icons glass` is the default, one quiet colour; `yot-icons colour` keeps their own, `tint` uses the theme's, `off` leaves them alone. After installing a Flatpak, run `yot-icons`.
+App icons are drawn again as one set: only the mark, quiet colours, all of the same visual size. `yot-logos off` gives you the apps' own back. A logo that came out badly: `yot-logos add NAME FILE`. More in [`logos/README.md`](../desktop/logos/README.md).
 
 Tab logos are picked by the rules in `desktop/hypr/tab-icons.lua`.

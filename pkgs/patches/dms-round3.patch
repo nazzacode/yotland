@@ -4955,7 +4955,7 @@ index f46f467..7516dfb 100644
          return `${id}::${tooltipTitle}`;
      }
  
-+    // Yotland: one ink. A program's own mark if yot-icons knows it (Paths.inkIcon); Syncthing draws its state itself
++    // Yotland: one ink. A program's own mark if yot-logos knows it (Paths.inkIcon); Syncthing draws its state itself
      function trayIconSourceFor(trayItem) {
 +        const own = Paths.inkIcon([trayItem?.id, trayItem?.title]);
 +        return own || trayArtFor(trayItem);

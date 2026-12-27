@@ -6,7 +6,7 @@ index cf135ba..063ff3e 100644
                  }
              }
          }
-+        if (/^yotland\.(term|scratch)$/.test(appId)) // our drop-down and scratch terminals (hypr/scratch.lua) are Ghostty under another name
++        if (/^tabstack\.(term|scratch)$/.test(appId)) // our drop-down and scratch terminals (from Tabstack) are Ghostty under another name
 +            return "com.mitchellh.ghostty";
          const steamMatch = appId.match(/^steam_app_(\d+)$/);
          if (steamMatch)

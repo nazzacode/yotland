@@ -368,15 +368,15 @@ attribute set of (submodule)
 
 ## yotland.webapps.apps.<name>.icon
 
-Icon name, or a path to an image.
+Icon name, or a path to an image. None: the logo of that name from Simple Icons, else a letter.
 
 *Type:*
-string
+null or string
 
 *Default:*
 
 ```nix
-"web-browser"
+null
 ```
 
 ## yotland.webapps.apps.<name>.keywords

@@ -163,6 +163,17 @@ push the bottom edge to see it. M-n turns it off.
 Bar at the bottom too (`bars edge bottom`): the dock stands on it and slides away behind its line, never over the letters; no pushing then, the edge is the
 bar's. The letters are measured at that edge, and the gap below windows is the one the top had.
 
+Hover: a card with a small live picture and its title, over the icon: of that window, or with an icon per program of all its windows, the bright title the one the pointer is on. After 150 ms, glides from app to app, gone when the pointer leaves both; the dock stays still. No window = only the name. Click = go there, middle click or × = close it. Three pictures a second, only
+while it is open. `qml/Peek.qml` (knows nothing of the dock: `show([{ top, title, icon, shape }])`, `go`, `shut`), `Modules/Dock/DockPeek.qml` in dms-peek.patch.
+
+## App icons
+One program, one folder: `logos/` (`yot-logos`, README there). Runs on rebuild and when an app arrives.
+- soft (default): no tiles. Each logo cut down to its mark, chroma held to one ceiling (OKLCH ≤ 0.105), black-and-white logos in paper or ink, box
+  92% of the canvas ± weight so all look equally large. Drawn for dark and for light ground.
+- off: the apps' own icons.
+- one colour, always made as well: tab strip, tray, notifications. Shaded where shown, in the ink of the letters beside it.
+Source art stays on the machine; the repo holds the generator and the few one-colour logos Simple Icons lacks.
+
 ## Colour
 - Apple's system colours are too bright. Reference = VS Code's UI colours, a little more pastel.
 - Dark: accent blue #8fb1d9 · green #93c79c · terracotta #d9a07c · red #e09080. Light, the same hues darker: blue #4a76a8 · green #5f9e6e · terracotta #c0784f.

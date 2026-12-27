@@ -1,0 +1,21 @@
+{
+  "app.zen_browser.zen": "zenbrowser",
+  "chatgpt": "openai",
+  "code": "vscode",
+  "emacs": "gnuemacs",
+  "gemini": "googlegemini",
+  "google-calendar": "googlecalendar",
+  "google-chrome": "googlechrome",
+  "google-maps": "googlemaps",
+  "google-translate": "googletranslate",
+  "gvim": "vim",
+  "hacker-news": "ycombinator",
+  "icloud-mail": "icloud",
+  "maps": "openstreetmap",
+  "nixos-search": "nixos",
+  "pocket-casts": "pocketcasts",
+  "power-thesaurus": "power-thesaurus",
+  "reader": "readwise-reader",
+  "substack-dashboard": "substack",
+  "substack-reader": "substack"
+}

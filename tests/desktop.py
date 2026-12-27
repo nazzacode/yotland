@@ -169,9 +169,15 @@ try:
         machine.sleep(2)
 
     with subtest("the settings window sets the size"):
-        machine.succeed(user("/etc/yotland/root/bin/yot-settings size"))
-        machine.sleep(3)
-        machine.succeed(user("hyprctl layers | grep -q yotland:settings"))
+        for k in ("meta_l", "comma", "s"):
+            machine.send_key(k)
+            machine.sleep(1)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:settings"), timeout=15)
+        machine.sleep(2)
+        machine.screenshot("4-settings-first")
+        machine.send_key("down")
+        machine.send_key("down")
+        machine.sleep(1)
         machine.screenshot("4-settings")
         size = "python3 -c 'import json; print(json.load(open(\"/home/yotland/.local/state/yotland/design.json\")))'"
         old = machine.succeed(size)
@@ -213,6 +219,45 @@ try:
         tiles = here()
         assert len(tiles) == 2 and all(c["visible"] and not c["fullscreen"] for c in tiles), tiles
         machine.screenshot("6-maximised-closed")
+
+    with subtest("the dock shows a live picture of the window under the pointer, from another workspace"):
+        go = lambda ws: machine.succeed(user(f"hyprctl dispatch \"hl.dsp.focus({{ workspace = {ws} }})\""))
+        colours = {"Red": (0xd0, 0x20, 0xa0), "Green": (0x20, 0xc0, 0x40)}
+        go(3)
+        for title, c in colours.items():
+            n = len(hypr("clients"))
+            machine.succeed(user(f"hyprctl dispatch \"hl.dsp.exec_cmd([[foot --config=/dev/null --title={title} -o locked-title=yes -o colors-dark.background={'%02x%02x%02x' % c}]])\""))
+            for _ in range(30):
+                machine.sleep(1)
+                if len(hypr("clients")) > n: break
+        go(4)
+        machine.sleep(3)
+        machine.execute(user("mkfifo /tmp/mouse; WAYLAND_DISPLAY=wayland-1 setsid -f sh -c \"exec python3 /etc/mouse.py 1920 1080 <> /tmp/mouse > /tmp/mouse.log 2>&1\""))
+        machine.sleep(1)
+        def seen(colour):
+            """share of the screen in this colour, from QEMU's side"""
+            f = machine.state_dir / "screen.ppm"
+            machine.send_monitor_command(f"screendump {f}")
+            machine.sleep(1)
+            d = f.read_bytes()[-1920 * 1080 * 3:]
+            px = [d[i:i + 3] for i in range(0, len(d), 3 * 37)]
+            return sum(all(abs(a - b) < 24 for a, b in zip(p, colour)) for p in px) / len(px)
+        def to(x, y):
+            for d in (3, 0): machine.succeed(user(f"echo {x - d} {y} > /tmp/mouse"))
+            machine.sleep(3)
+        assert all(seen(c) < .001 for c in colours.values()), "a colour of its own"
+        found = {}
+        for x in range(980, 1400, 20): # the last icons: windows of programs that are not pinned
+            to(x, 1036)
+            for title, c in colours.items():
+                if title not in found and seen(c) > .005:
+                    found[title] = x
+                    machine.screenshot("7-dock-" + title.lower())
+            if len(found) == 2: break
+        assert len(found) == 2 and found["Red"] < found["Green"], found
+        to(960, 400)
+        assert all(seen(c) < .001 for c in colours.values()), "the picture stays"
+        go(1)
 
     with subtest("the shell comes back when it dies, and when Quickshell crashes"):
         machine.succeed(user("dms kill"))

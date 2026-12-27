@@ -44,7 +44,7 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-calm.patch}
     # plain bar (bin/bars style): text + hairlines on a scrim. Pills + dock share one ground, ink and outline. After dms-calm
     patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
-    # app icons from yot-icons' map (home/icons.nix), else stock lookup
+    # app icons from yot-logos' map, else stock lookup
     patch -d .. -p1 < ${./patches/dms-icons.patch}
     # one set of tokens + controls for every surface (design/SPEC.md): monochrome, Lucide icons, sizes from bin/design
     bash ${../desktop/design}/dms/install.sh ..
@@ -70,6 +70,8 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-settings.patch}
     # lock, sleep, log out, restart, power off: one list for the logo's menu, control centre, Super+D, Super+Shift+Esc
     patch -d .. -p1 < ${./patches/dms-menu.patch}
+    # the dock shows a picture of each window over its icon (desktop/design/qml/Peek.qml); bar at the bottom → the dock stands on it
+    patch -d .. -p1 < ${./patches/dms-peek.patch}
     # marks as strip or boxes too; behind the letters: fade | none | glass | islands (bars set ws, bars set shade)
     patch -d .. -p1 < ${./patches/dms-bar-looks.patch}
     # music in the bar: four bars that move while it plays

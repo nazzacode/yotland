@@ -8,7 +8,7 @@ def js(expr): return json.loads(subprocess.run(["node", "-e", f"{JS}\nconsole.lo
 for (name, i), want in {("2 web", 3): ("2", "web"), ("5", 6): ("5", ""), ("", 12): ("b", ""), ("f", 16): ("f", ""), ("b long name", 12): ("b", "long name"), ("notes", 4): ("", "notes"), ("a cup of tea", 1): ("", "a cup of tea")}.items():
     assert tuple(js(f"parts({json.dumps(name)}, {i})").values()) == want, name
 
-# his twelve at text 17, as measured: one width, "a" as wide as "home", on every screen; sixteen fit a 1920 laptop too
+# twelve names at text 17, as measured: one width, "a" as wide as "home", on every screen; sixteen fit a 1920 laptop too
 EM, SIDES = 17, 40 * 17
 words = [60, 41, 47, 49, 54, 10, 10, 10, 10, 10, 9, 10]
 def cells(w, screen, look="words"): return js(f"cells({w}, {EM}, {screen - SIDES}, '{look}')")

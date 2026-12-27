@@ -25,7 +25,7 @@ in
 
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
-    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-icons ]; # yot-icons: one size and corner for every app icon: yot-icons glass|colour|tint|off
+    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos ]; # yot-logos: every app's logo in one style (desktop/logos)
 
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
     # Reload once more when the colour file lands.
@@ -57,6 +57,17 @@ in
       '';
     };
 
+    # an app arrives between rebuilds (Flatpak) → draw what is missing (only that: about a second)
+    systemd.user.paths.yotland-logos = {
+      wantedBy = [ "default.target" ];
+      pathConfig.PathChanged = [ "%h/.local/share/applications" "%h/.local/share/flatpak/exports/share/applications" "/var/lib/flatpak/exports/share/applications" ];
+    };
+    systemd.user.services.yotland-logos = {
+      environment.XDG_DATA_DIRS = "/etc/profiles/per-user/${cfg.user}/share:/run/current-system/sw/share:/var/lib/flatpak/exports/share:%h/.local/share/flatpak/exports/share";
+      serviceConfig = { Type = "oneshot"; Nice = 10; };
+      script = "sleep 3; exec ${lib.getExe yotpkgs.yot-logos}"; # let the installer finish
+    };
+
     home-manager.users.${cfg.user} = { lib, config, ... }: {
       home.activation.yotlandBar = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         dms=${config.xdg.configHome}/DankMaterialShell
@@ -69,9 +80,9 @@ in
         seed /dev/null .firstlaunch # no welcome window, no release notes
         seed /dev/null .changelog-${lib.versions.majorMinor yotpkgs.dms-shell.version}
       '';
-      home.activation.yotlandIcons = lib.hm.dag.entryAfter [ "linkGeneration" "installPackages" ] ''
+      home.activation.yotlandLogos = lib.hm.dag.entryAfter [ "linkGeneration" "installPackages" ] ''
         XDG_DATA_DIRS="$newGenPath/home-path/share:/etc/profiles/per-user/${cfg.user}/share:/run/current-system/sw/share:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share" \
-          run ${lib.getExe yotpkgs.yot-icons} || true
+          run ${lib.getExe yotpkgs.yot-logos} || true
       '';
     };
   };

@@ -14,7 +14,7 @@ index 13da34d..e6c5c61 100644
          return appId;
      }
  
-+    // Yotland: normalised app icons made on this machine by `yot-icons` ({dark: {Icon=: png}, light: …}); empty → stock
++    // Yotland: normalised app icons made on this machine by `yot-logos` ({dark: {Icon=: png}, light: …}); empty → stock
 +    property var yotIcons: ({})
 +    FileView {
 +        path: `${root.strip(StandardPaths.standardLocations(StandardPaths.GenericStateLocation)[0])}/yotland/icons/map.json`

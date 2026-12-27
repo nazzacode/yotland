@@ -99,7 +99,7 @@ in
           options = {
             name = mkOption { type = types.str; description = "Name in the launcher."; };
             url = mkOption { type = types.str; description = "Page to open."; };
-            icon = mkOption { type = types.str; default = "web-browser"; description = "Icon name, or a path to an image."; };
+            icon = mkOption { type = types.nullOr types.str; default = null; description = "Icon name, or a path to an image. None: the logo of that name from Simple Icons, else a letter."; };
             keywords = mkOption { type = types.listOf types.str; default = [ ]; description = "Extra search words for the launcher."; };
           };
         });

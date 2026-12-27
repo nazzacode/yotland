@@ -1,0 +1,361 @@
+--- a/quickshell/Common/SettingsData.qml
++++ b/quickshell/Common/SettingsData.qml
+@@ -5,6 +5,7 @@ import QtCore
+ import QtQuick
+ import Quickshell
+ import Quickshell.Io
++import qs.DankCommon.Common // first: it has a Paths of its own
+ import qs.Common
+ import qs.Common.settings
+ import qs.Services
+@@ -887,6 +888,8 @@ Singleton {
+         dockWish = want === dockAlone ? 0 : want ? 1 : -1;
+         return want ? "DOCK_SHOW_SUCCESS" : "DOCK_HIDE_SUCCESS";
+     }
++    // Yotland: the bar on the dock's edge. The dock's window stands on it: out and away it slides behind the bar's line, never over the bar
++    readonly property real dockOverBar: { const b = getPrimaryBarConfig(); return b && b.position === dockPosition && (b.visible ?? true) ? Tokens.bar + Tokens.edge : 0; }
+     property bool dockAutoHide: false
+     property bool dockSmartAutoHide: false
+     property bool dockUseOverlayLayer: false
+--- a/quickshell/Modules/DankBar/BarShade.qml
++++ b/quickshell/Modules/DankBar/BarShade.qml
+@@ -3,6 +3,7 @@ import Quickshell
+ import Quickshell.Hyprland
+ import Quickshell.Wayland
+ import qs.DankCommon.Common
++import qs.Common
+ import qs.Services
+ 
+ // Yotland: one even strip behind the plain bar's letters, edge to edge, gone long before the middle of the picture. Only on the
+@@ -13,7 +14,7 @@ LazyLoader {
+     property var bar: null // DankBarWindow
+     property var screen: bar?.screen ?? null
+     property bool wanted: bar !== null && bar.plain && !bar.isVertical && bar.barRevealed && Tokens.barShade > 0
+-    property bool low: false // at the bottom edge
++    property bool low: bar?.barPos === SettingsData.Position.Bottom // at the bottom edge
+     property real strength: Tokens.barShade
+     property color tint: Tokens.barTint
+     property real shown: 1 // 0 … 1
+@@ -37,7 +38,7 @@ LazyLoader {
+         screen: root.screen
+         color: "transparent"
+         WlrLayershell.layer: WlrLayer.Bottom
+-        WlrLayershell.namespace: root.low ? "dock-shade" : "bar-shade"
++        WlrLayershell.namespace: root.bar ? "bar-shade" : "dock-shade"
+         exclusionMode: ExclusionMode.Ignore
+         anchors {
+             top: !root.low
+--- a/quickshell/Modules/Dock/Dock.qml
++++ b/quickshell/Modules/Dock/Dock.qml
+@@ -42,6 +42,8 @@ Variants {
+         implicitWidth: body.surfaceImplicitWidth
+         implicitHeight: body.surfaceImplicitHeight
+         exclusiveZone: body.surfaceExclusiveZone
++        readonly property real over: exclusiveZone < 0 ? SettingsData.dockOverBar : 0 // with a zone of its own the compositor puts it there
++        margins { bottom: anchors.bottom && !body.isVertical ? over : 0; top: anchors.top && !body.isVertical ? over : 0; left: anchors.left && !anchors.right ? over : 0; right: anchors.right && !anchors.left ? over : 0 }
+ 
+         Component.onCompleted: SurfaceRecovery.track(dock)
+         Component.onDestruction: SurfaceRecovery.untrack(dock)
+--- a/quickshell/Modules/Dock/DockApps.qml
++++ b/quickshell/Modules/Dock/DockApps.qml
+@@ -50,6 +50,13 @@ Item {
+     implicitHeight: isVertical ? appLayout.width : appLayout.height
+ 
+     property var firstSeen: [] // windows by age
++    property Item hoveredButton: null // each icon says so itself: a search through the row misses icons made after it
++    function hover(b, on) {
++        if (on)
++            hoveredButton = b;
++        else if (hoveredButton === b)
++            hoveredButton = null;
++    }
+ 
+     function dockIndexToPinnedIndex(dockIndex) {
+         const app = repeater.dockItems[dockIndex]?.appId;
+@@ -542,6 +549,10 @@ Item {
+                             return button;
+                         }
+                     }
++                    Connections {
++                        target: delegateItem.dockButton
++                        function onShowTooltipChanged() { root.hover(delegateItem.dockButton, delegateItem.dockButton.showTooltip); }
++                    }
+                     property var itemData: modelData
+                     readonly property bool isOverflowToggle: itemData.type === "overflow-toggle"
+                     readonly property bool isTrash: itemData.type === "trash"
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -54,30 +54,7 @@ Item {
+         return barThickness + spacing + bottomGap;
+     }
+ 
+-    readonly property real barSpacing: {
+-        const defaultBar = SettingsData.getPrimaryBarConfig();
+-        if (!defaultBar)
+-            return 0;
+-
+-        const barPos = defaultBar.position ?? SettingsData.Position.Top;
+-        const barIsHorizontal = (barPos === SettingsData.Position.Top || barPos === SettingsData.Position.Bottom);
+-        const barIsVertical = (barPos === SettingsData.Position.Left || barPos === SettingsData.Position.Right);
+-        const samePosition = (SettingsData.dockPosition === barPos);
+-        const dockIsHorizontal = !isVertical;
+-        const dockIsVertical = isVertical;
+-
+-        if (!(defaultBar.visible ?? true))
+-            return 0;
+-        const spacing = defaultBar.spacing ?? 4;
+-        const bottomGap = defaultBar.bottomGap ?? 0;
+-        if (dockIsHorizontal && barIsHorizontal && samePosition) {
+-            return spacing + effectiveBarHeight + bottomGap;
+-        }
+-        if (dockIsVertical && barIsVertical && samePosition) {
+-            return spacing + effectiveBarHeight + bottomGap;
+-        }
+-        return 0;
+-    }
++    readonly property real barSpacing: 0 // SettingsData.dockOverBar moves the window
+ 
+     readonly property real adjacentTopBarHeight: {
+         if (!isVertical || autoHide)
+@@ -256,7 +233,7 @@ Item {
+         strength: Tokens.dockShade
+         tint: Tokens.dockTint
+         shown: dock.startupRevealDone ? Math.max(0, Math.min(1, 1 - dockSlide.y / (dockGeometry.motionThickness + 10))) : 0
+-        full: dockGeometry.bodyEdgeMargin + dockGeometry.iconSize + dockGeometry.spacing // to the top of the icons
++        full: SettingsData.dockOverBar + dockGeometry.bodyEdgeMargin + dockGeometry.iconSize + dockGeometry.spacing // to the top of the icons
+     }
+ 
+     property bool contextMenuOpen: (dock.contextMenu && dock.contextMenu.visible && dock.contextMenu.screen === modelData)
+@@ -368,7 +345,7 @@ Item {
+     }
+ 
+     readonly property bool overviewReveal: CompositorService.overviewActiveOnScreen(dock._dockScreenName) && SettingsData.dockOpenOnOverview
+-    readonly property bool hoverOrActive: dockMouseArea.containsMouse || dockApps.requestDockShow || contextMenuOpen || revealSticky
++    readonly property bool hoverOrActive: dockMouseArea.containsMouse || dockApps.requestDockShow || contextMenuOpen || revealSticky || peek.open
+ 
+     onOverviewRevealChanged: {
+         if (overviewReveal && usesConnectedFrameChrome) {
+@@ -510,7 +487,7 @@ Item {
+             return expanded ? Math.min(bodyY - innerReach, dock.height - 1) : dock.height - 1;
+         }
+         width: {
+-            if (dock.hiddenForFullscreen && !expanded)
++            if ((dock.hiddenForFullscreen || SettingsData.dockOverBar > 0) && !expanded) // over the bar there is no edge to push
+                 return 0;
+             if (chrome)
+                 return dockMouseArea.width + (isVertical && expanded ? animationHeadroom : 0) + (expanded ? borderThickness * 2 + dock.horizontalConnectorExtent * 2 : 0);
+@@ -521,7 +498,7 @@ Item {
+             return atEndEdge ? dock.width - x : Math.max(bodyX + dockBackground.width + innerReach, 1);
+         }
+         height: {
+-            if (dock.hiddenForFullscreen && !expanded)
++            if ((dock.hiddenForFullscreen || SettingsData.dockOverBar > 0) && !expanded) // over the bar there is no edge to push
+                 return 0;
+             if (chrome)
+                 return dockMouseArea.height + (!isVertical && expanded ? animationHeadroom : 0) + (expanded ? borderThickness * 2 + dock.verticalConnectorExtent * 2 : 0);
+@@ -535,30 +512,14 @@ Item {
+ 
+     readonly property alias inputMaskItem: maskItem
+ 
+-    property var hoveredButton: {
+-        if (!dockApps.children[0]) {
+-            return null;
+-        }
+-        const layoutItem = dockApps.children[0];
+-        const flowLayout = layoutItem.children[0];
+-        let repeater = null;
+-        for (var i = 0; i < flowLayout.children.length; i++) {
+-            const child = flowLayout.children[i];
+-            if (child && typeof child.count !== "undefined" && typeof child.itemAt === "function") {
+-                repeater = child;
+-                break;
+-            }
+-        }
+-        if (!repeater || !repeater.itemAt) {
+-            return null;
+-        }
+-        for (var i = 0; i < repeater.count; i++) {
+-            const item = repeater.itemAt(i);
+-            if (item && item.dockButton && item.dockButton.showTooltip) {
+-                return item.dockButton;
+-            }
+-        }
+-        return null;
++    readonly property var hoveredButton: dockApps.hoveredButton
++
++    DockPeek { // windows: their picture. Only what is not running keeps a name on hover
++        id: peek
++        screen: dock.screen
++        allowed: dock.reveal && !dock.isVertical && !dock.contextMenuOpen && !(dockApps.draggedIndex >= 0)
++        button: allowed && dock.hoveredButton?.running ? dock.hoveredButton : null
++        above: SettingsData.dockOverBar + dockGeometry.bodyEdgeMargin + dockBackground.height + Tokens.gap
+     }
+ 
+     DankTooltip {
+@@ -575,7 +536,7 @@ Item {
+ 
+     function showTooltipForHoveredButton() {
+         dockTooltip.hide();
+-        if (!dock.hoveredButton || !dock.reveal || slideXSpring.running || slideYSpring.running)
++        if (!dock.hoveredButton || !dock.reveal || !dock.isVertical && dock.hoveredButton.running || slideXSpring.running || slideYSpring.running)
+             return;
+ 
+         const buttonLocalPos = dock.hoveredButton.mapToItem(null, 0, 0);
+@@ -586,7 +547,7 @@ Item {
+         const screenHeight = dock.screen ? dock.screen.height : 0;
+ 
+         const gap = Theme.spacingS;
+-        const bgMargin = dockGeometry.bodyEdgeMargin;
++        const bgMargin = SettingsData.dockOverBar + dockGeometry.bodyEdgeMargin;
+         const btnW = dock.hoveredButton.width;
+         const btnH = dock.hoveredButton.height;
+ 
+--- a/quickshell/Modules/Dock/DockContextMenuBase.qml
++++ b/quickshell/Modules/Dock/DockContextMenuBase.qml
+@@ -60,7 +60,7 @@ PanelWindow {
+         const dockBackground = findDockBackground(dockWindow.contentItem);
+         const actualDockHeight = dockBackground ? dockBackground.height : root.dockVisibleHeight;
+         const actualDockWidth = dockBackground ? dockBackground.width : dockWindow.width;
+-        const dockMargin = SettingsData.dockMargin + 16;
++        const dockMargin = SettingsData.dockOverBar + SettingsData.dockMargin + 16;
+ 
+         // Connected mode hosts the dock inside the fullscreen frame surface, inset from the
+         // screen edge. Anchor off the dock body's real position instead of the screen edge.
+--- /dev/null
++++ b/quickshell/Modules/Dock/DockPeek.qml
+@@ -0,0 +1,121 @@
++import QtQuick
++import Quickshell
++import Quickshell.Wayland
++import qs.DankCommon.Common // first: it has a Paths of its own
++import qs.Common
++import qs.Services
++import qs.Widgets
++import qs.DankCommon.Ds as Ds
++
++// Yotland: the picture of a window over its icon in the dock (Ds.Peek). One strip over the dock, the card moves inside it, so it glides from
++// icon to icon; only the card takes the pointer. Opens after 150 ms, stays while the pointer is on the icon or the card
++PanelWindow {
++    id: root
++
++    property Item button: null // the icon under the pointer, null = none
++    property bool allowed: true
++    property real above: 0 // from the screen edge to the top of the icons
++    readonly property bool top: SettingsData.dockPosition === SettingsData.Position.Top
++    readonly property bool open: peek.shown
++    property Item shownFor: null
++    property bool gliding: false // from icon to icon, not when it opens
++
++    function list(b) {
++        const tops = !b?.appData ? [] : b.appData.type === "window" ? [b.getToplevelObject()] : // an icon per window: that window alone
++            b.appData.type === "grouped" ? b.getGroupedToplevels() : [];
++        return tops.filter(t => t).map(t => {
++            const size = b.getHyprToplevelForWayland(t)?.lastIpcObject?.size;
++            return { top: t, title: Desk.named(t.appId, t.title) || b.tooltipText, icon: Paths.getDockIcon(b.appData.appId, b.cachedDesktopEntry, SessionData.isLightMode), shape: size?.[1] > 0 ? size[0] / size[1] : 0 };
++        });
++    }
++    function close() {
++        wait.stop();
++        leave.stop();
++        shownFor = null;
++        peek.show([]);
++    }
++    function look() {
++        const l = allowed ? list(button) : [];
++        if (!l.length)
++            return close();
++        leave.stop();
++        gliding = open;
++        shownFor = button;
++        peek.show(l);
++        peek.at = button.getToplevelObject();
++        card.middle = button.mapToItem(null, button.width / 2, 0).x;
++        Qt.callLater(() => gliding = open);
++    }
++    onButtonChanged: {
++        wait.stop();
++        if (button) {
++            wait.interval = open ? 90 : 150; // on the way up to the card the pointer may brush the next icon
++            wait.restart();
++        } else if (open) {
++            leave.restart();
++        }
++    }
++    onAllowedChanged: if (!allowed) close()
++    Timer { id: wait; onTriggered: root.look() }
++    Timer { id: leave; interval: 400; onTriggered: if (!peek.hovered && !root.button) root.close() }
++    Connections {
++        target: peek
++        function onHoveredChanged() { if (peek.hovered) { leave.stop(); wait.stop(); } else if (!root.button) leave.restart(); }
++    }
++    Connections { // one of them closed, or has another title
++        target: root.open ? ToplevelManager.toplevels : null
++        function onValuesChanged() { Qt.callLater(again); }
++        function again() {
++            if (!root.open)
++                return;
++            const alive = Array.from(ToplevelManager.toplevels.values), left = peek.windows.filter(w => alive.includes(w.top));
++            left.length ? peek.show(left) : root.close();
++        }
++    }
++
++    visible: open || fade.running
++    color: "transparent"
++    exclusiveZone: -1
++    WlrLayershell.namespace: "dms:dock-peek"
++    WlrLayershell.layer: WlrLayer.Overlay
++    anchors { left: true; right: true; top: root.top; bottom: !root.top }
++    margins { top: root.top ? root.above : 0; bottom: root.top ? 0 : root.above }
++    implicitHeight: peek.tall + peek.title + 2 * Tokens.pad + 24 // the highest card, and its shadow
++    mask: Region { item: root.open ? card : null }
++
++    WindowBlur {
++        targetWindow: root
++        blurX: card.x; blurY: card.y
++        blurWidth: root.open ? card.width : 0; blurHeight: root.open ? card.height : 0
++        blurRadius: card.radius
++    }
++    Rectangle {
++        id: card
++        property real middle: 0
++        Behavior on middle { enabled: root.gliding; NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
++        x: Math.round(Math.max(Tokens.edge, Math.min(root.width - width - Tokens.edge, middle - width / 2)))
++        y: root.top ? 0 : root.height - height
++        width: peek.implicitWidth
++        Behavior on width { enabled: root.gliding; NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
++        height: peek.implicitHeight
++        Behavior on height { enabled: root.gliding; NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
++        radius: Tokens.radius
++        color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupGlass)
++        border.width: BlurService.borderWidth
++        border.color: BlurService.borderColor
++        opacity: root.open ? 1 : 0
++        Behavior on opacity { NumberAnimation { id: fade; duration: Tokens.quick } }
++        Ds.Peek {
++            id: peek
++            anchors.fill: parent
++            room: root.width * 0.92
++            onGo: t => {
++                const b = root.shownFor;
++                root.close();
++                if (!b?.restoreSpecialWorkspaceWindow(t))
++                    CompositorService.activateToplevel(t);
++            }
++            onShut: t => t.close()
++        }
++    }
++}
+--- a/quickshell/Services/CompositorService.qml
++++ b/quickshell/Services/CompositorService.qml
+@@ -799,6 +799,11 @@ Singleton {
+         if (!isHyprland || !screenName || !Hyprland.toplevels?.values)
+             return false;
+ 
++        // Hyprland's own list first: the one below waits until a window's two handles have met, which the first after login may not have
++        const open = Hyprland.monitors?.values.find(m => m.name === screenName)?.activeWorkspace?.id;
++        if (open !== undefined && Array.from(Hyprland.toplevels.values).some(t => t.workspace?.id === open))
++            return true;
++
+         const filtered = filterCurrentWorkspace(sortedToplevels, screenName);
+         for (let i = 0; i < filtered.length; i++) {
+             const toplevel = filtered[i];

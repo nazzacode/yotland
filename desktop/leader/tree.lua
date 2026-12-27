@@ -182,6 +182,9 @@ return function(ctx, h)
         { "0", "default", bin("glass-level default"), chord = "M-A-0" },
         { "s", "slider", bin("glass-level show"), chord = "M-A-g" },
       }, sticky = true },
+      { "i", "app icons", {
+        { "s", "soft (default)", "yot-logos soft" }, { "o", "the apps' own colours", "yot-logos off", alias = "originals logos" },
+      } },
       { "f", "font", {
         { "r", "Radio Canada", bin("design font 'Radio Canada'") }, { "s", "Schibsted Grotesk", bin("design font 'Schibsted Grotesk'") },
         { "h", "Hanken Grotesk", bin("design font 'Hanken Grotesk'") }, { "a", "Atkinson Hyperlegible", bin("design font 'Atkinson Hyperlegible Next'") },

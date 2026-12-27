@@ -5,6 +5,7 @@
   {"id": "font", "group": "Look", "name": "Font", "words": "letters type typeface", "view": "window", "live": "font", "set": "design font {}", "options": [["Radio Canada"], ["Schibsted Grotesk"], ["Hanken Grotesk"], ["Atkinson Hyperlegible Next", "Atkinson"], ["Instrument Sans"], ["Golos Text"], ["Onest"], ["Inter"]]},
   {"id": "corner", "group": "Look", "name": "Corners", "words": "radius round square rounding", "view": "window", "live": "corner", "set": "design corner {}", "from": 0, "to": 20, "step": 2, "unit": " px"},
   {"id": "tab", "group": "Look", "name": "Window tabs", "words": "height tall title", "view": "window", "live": "tab", "set": "design tab {}", "from": 20, "to": 60, "step": 2, "unit": " px"},
+  {"id": "icons", "group": "Look", "name": "App icons", "words": "logos soft original colours dock launcher", "view": "icons", "now": "cat $S/icons/choice 2>/dev/null || echo soft", "set": "yot-logos {}", "options": [["soft", "Soft"], ["off", "The apps' own"]]},
   {"id": "wallpaper", "group": "Look", "name": "Wallpaper", "words": "picture background desktop", "view": "paper", "now": "cat $S/../wallpick/current 2>/dev/null || true", "run": "wallpick", "does": "Choose another"},
   {"id": "moves", "group": "Look", "name": "Wallpaper moves", "words": "video animation still freeze", "view": "paper", "now": "wallpick list | head -n 1 | cut -f 3", "set": "wallpick freeze {}", "options": [["on", "Off", "1"], ["off", "On", "0"]]},
 

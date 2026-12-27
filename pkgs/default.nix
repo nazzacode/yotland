@@ -28,7 +28,7 @@ patched // {
   wallpick = (pkgs.callPackage "${wallpick}/package.nix" { inherit (held) quickshell; inherit neowall; }).overrideAttrs {
     postPatch = "substituteInPlace bin/wallpick --replace-fail '[layer]=background' '[layer]=bottom'";
   };
-  yot-icons = pkgs.callPackage ./yot-icons.nix { };
+  yot-logos = pkgs.callPackage ./yot-logos.nix { };
 
   # hyprctl comes from the session's PATH, so these work with either Hyprland
   hypr-rescue = script "hypr-rescue" (with pkgs; [ procps coreutils ]) (builtins.readFile ../scripts/hypr-rescue.sh);

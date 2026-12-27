@@ -233,6 +233,8 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `, g k` | settings: glass: more tinted | `M-A-↑` |
 | `, g 0` | settings: glass: default | `M-A-0` |
 | `, g s` | settings: glass: slider | `M-A-g` |
+| `, i s` | settings: app icons: soft (default) |  |
+| `, i o` | settings: app icons: the apps' own colours |  |
 | `, f r` | settings: font: Radio Canada |  |
 | `, f s` | settings: font: Schibsted Grotesk |  |
 | `, f h` | settings: font: Hanken Grotesk |  |

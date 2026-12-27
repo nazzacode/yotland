@@ -6,6 +6,8 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { lib, ... }: {
     imports = [ self.nixosModules.default ./guest.nix ];
     users.users.yotland = { isNormalUser = true; uid = 1000; extraGroups = [ "wheel" "networkmanager" ]; password = "yotland"; };
+    environment.etc."mouse.py".source = ./mouse.py; # a pointer that moves: a warped one tells no program where it is
+    environment.systemPackages = [ pkgs.foot ];
     virtualisation = {
       memorySize = 4096;
       cores = 4;

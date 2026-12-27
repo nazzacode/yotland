@@ -72,8 +72,8 @@ for (const r of rows) {
     }
     if (r.live && ["size", "corner", "tab", "bar"].includes(r.id)) { sh(S.command(r, r.from)); same(Number(sh("design " + r.id)), r.from, r.id); }
     if (["ws", "back"].includes(r.id)) same(JSON.parse(read(state + "/bar.json"))[r.id === "back" ? "shade" : r.id], all.at(-1), r.id);
+    if (r.id === "version") continue; // the file is made by the build
     if (!r.set && r.now) sh(r.now);
-    if (r.id === "version") continue;
     if (r.run) sh(r.run);
 }
 ok(/apgo settings|sheet/.test(read(tmp + "/asked")), "the key sheet");

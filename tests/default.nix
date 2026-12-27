@@ -17,8 +17,12 @@ in
     export HOME=$TMPDIR; for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
   '';
   # the settings window: every row's command, run with every value; the layout of Exposé
-  settings = run "yotland-settings" (with pkgs; [ python3 nodejs-slim ffmpeg-headless procps ]) ''
-    export HOME=$TMPDIR; for t in desktop/arpeggio/tests/*_test.js; do node "$t"; done
+  settings = run "yotland-settings" (with pkgs; [ python3 nodejs-slim ffmpeg-headless procps bash ]) ''
+    export HOME=$TMPDIR; cp -r desktop $TMPDIR/desktop; cd $TMPDIR; chmod -R u+w desktop; patchShebangs desktop/bin
+    for t in desktop/arpeggio/tests/*_test.js; do node "$t"; done
+  '';
+  logos = run "yotland-logos" (with pkgs; [ (python3.withPackages (p: [ p.pillow p.numpy ])) librsvg potrace ]) ''
+    python3 -B desktop/logos/tests/logos_test.py
   '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''

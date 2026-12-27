@@ -17,7 +17,7 @@ for (let len = 0; len <= 24; len++) {
     s.slice(1).forEach((b, i) => assert(b.row >= s[i].row, "reading order"));
     if (len) for (const d of ["left", "right", "up", "down"]) s.forEach((_, i) => { const t = E.step(s, i, d); assert(t >= 0 && t < len); n++; });
 }
-// the drawing: Zen and Librarian in one stack, terminal and code in another, notes below → three above, two below
+// the drawing: two browsers in one stack, terminal and code in another, notes below → three above, two below
 const draw = [[58.4, 57], [58.4, 57], [39.2, 29.8], [39.2, 29.8], [39.2, 26.5]].map(([w, h]) => ({ w: w * 30, h: h * 30 }));
 const d = E.rows(draw, area, 78, 40);
 assert.deepEqual(d.map(x => x.row), [0, 0, 0, 1, 1]);
