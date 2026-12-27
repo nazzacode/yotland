@@ -98,6 +98,8 @@ It asks five things, writes `/mnt/etc/nixos`, shows you the result and asks agai
 nix flake update yotland && sudo nixos-rebuild switch --flake .
 ```
 
+Then log out and in once. Until you do, the old bar and menu keep running beside the new ones. Your own files stay: `user.lua`, `tree.lua`, the bar if you changed it, wallpaper and glass.
+
 Something wrong: `sudo nixos-rebuild switch --rollback`, or pick the previous entry in the boot menu.
 
 ## Remove
