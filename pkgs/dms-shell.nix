@@ -59,7 +59,7 @@ dms-shell.overrideAttrs (o: {
       --replace-fail 'Theme.withAlpha(Theme.surfaceContainerHigh, Theme.popupTransparency)' 'Theme.withAlpha(Theme.surfaceContainer, SettingsData.dockTransparency)' \
       --replace-fail 'Math.max(120, textContent.implicitWidth + Theme.spacingM * 2)' 'textContent.implicitWidth + Theme.spacingM * 2'
     # letters alone behind the bar, dock on a line; control centre, calendar, search, notifications as short lists; lock screen
-    patch -d .. -p1 < ${./patches/dms-round3.patch}
+    patch -d .. -p1 < ${./patches/dms-panels-and-lock.patch}
     # workspaces as words, all the same width; line under the open one, dot under those with windows
     patch -d .. -p1 < ${./patches/dms-bar-words.patch}
     # one Size for bar, menus and dock (bin/ui-size): slider, OSD; dock: icons alone, more air, one per window

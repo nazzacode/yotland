@@ -123,9 +123,9 @@ pkgs/patches/dms-glass-osd.patch
 pkgs/patches/dms-glass.patch
 pkgs/patches/dms-icons.patch
 pkgs/patches/dms-menu.patch
+pkgs/patches/dms-panels-and-lock.patch
 pkgs/patches/dms-peek.patch
 pkgs/patches/dms-pill-groups.patch
-pkgs/patches/dms-round3.patch
 pkgs/patches/dms-settings.patch
 pkgs/patches/dms-size-dock.patch
 pkgs/patches/dms-stats-pill.patch

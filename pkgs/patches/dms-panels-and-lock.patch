@@ -1,3 +1,7 @@
+Control centre, calendar, notifications, clipboard and search as short lists on one glass; the lock screen, one part per file in
+Modules/Lock/Parts; the bar as letters alone on a soft shade (BarShade.qml). Mostly new files and whole panels drawn again, hence
+the size. After dms-bar-even, before every patch that changes one of these panels (order: pkgs/dms-shell.nix).
+
 diff --git a/dank-qml-common/DankCommon/Widgets/DankIcon.qml b/dank-qml-common/DankCommon/Widgets/DankIcon.qml
 index 71aa471..a5095ef 100644
 --- a/dank-qml-common/DankCommon/Widgets/DankIcon.qml
