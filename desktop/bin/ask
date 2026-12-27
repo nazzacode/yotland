@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""ask QUESTION: a short answer on stdout. Super+D runs it for anything of three words or more, once yotland.ask.model is set.
+The question goes to Anthropic with your own key, ~/.config/yotland/ask.key, and is billed to you."""
+import json, os, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+KEY = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "yotland/ask.key"
+MODEL = Path(os.environ.get("YOTLAND_ASK_MODEL_FILE", "/etc/yotland/ask-model"))
+URL = os.environ.get("YOTLAND_ASK_URL", "https://api.anthropic.com") + "/v1/messages"
+SYSTEM = f"""You answer inside a small search bar on a Linux desktop. Today is {time.strftime('%A %d %B %Y, %H:%M')}.
+Answer in one to three plain sentences, no greeting, no headings. A command goes on its own line in backticks."""
+
+
+class Sorry(Exception):
+    """a plain sentence, shown where the answer would be"""
+
+
+def read(path, why):
+    text = path.read_text().strip() if path.exists() else ""
+    if not text:
+        raise Sorry(why)
+    return text
+
+
+def send(key, body):
+    req = urllib.request.Request(URL, json.dumps(body).encode(), {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return "".join(b.get("text", "") for b in json.load(r)["content"]).strip()
+
+
+def ask(q):
+    model = read(MODEL, "Answers are off. Set yotland.ask.model in your NixOS config.")
+    key = read(KEY, f"No key yet. Put your Anthropic API key into {str(KEY).replace(str(Path.home()), '~')}")
+    body = {"model": model, "max_tokens": 2000, "system": SYSTEM, "messages": [{"role": "user", "content": q}]}
+    try:
+        try:
+            return send(key, {**body, "output_config": {"effort": "low"}}) or "No answer came back."
+        except urllib.error.HTTPError as e:
+            if e.code != 400:
+                raise
+            return send(key, body) or "No answer came back."  # a model without that setting
+    except urllib.error.HTTPError as e:
+        try:
+            said = json.load(e)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            said = e.reason
+        raise Sorry({401: "The key was not accepted. Check ~/.config/yotland/ask.key", 404: f"There is no model called {model}. Check yotland.ask.model",
+                     429: "Too many questions, or your limit is reached. Try again in a minute."}.get(e.code, f"No answer: {said}"))
+    except (OSError, ValueError, KeyError) as e:
+        raise Sorry(f"No connection to Anthropic.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    try:
+        print(ask(sys.argv[1]))
+    except Sorry as e:
+        print(e)

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""yot-todo: what is next, on the empty desktop (arpeggio/shell/Todo.qml draws it)
+  yot-todo                     your tasks in Linear → ~/.local/state/yotland/todo.json. Read only. Your key: ~/.config/yotland/linear.key
+  yot-todo place               where the list stands best on this wallpaper → todo-place.json. Its size: todo-box, "W H w h", written by Todo.qml
+  yot-todo place W H w h FILE  the same for one picture, printed
+  yot-todo on | off
+  yot-todo look two | now | one | all    now and next · only now · the first one, large · with what can wait
+Now  = started or urgent. Next = high, due within three days, or in a state called "Next". At most ROWS each; the rest is a number.
+Place: the top right corner, always, so the eye knows where to look. Elsewhere (lower, or on the left) only where the corner is much worse to read."""
+import datetime, hashlib, json, os, subprocess, sys, urllib.error, urllib.request
+
+HOME = os.path.expanduser("~")
+STATE = os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state"
+CACHE = (os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache") + "/wallpick/"
+KEY = (os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config") + "/yotland/linear.key"
+URL = os.environ.get("YOTLAND_LINEAR_URL", "https://api.linear.app/graphql")
+OUT, OFF, BOX, SPOT = (STATE + "/yotland/todo" + e for e in (".json", "-off", "-box", "-place.json"))
+LOOKS = ("two", "now", "one", "all")
+ROWS = 3
+QUERY = """{ viewer { assignedIssues(first: 100, filter: {state: {type: {in: ["unstarted", "started"]}}}) {
+  nodes { title url priority sortOrder dueDate state { name type } project { name } } } } }"""
+
+
+# ---- what ------------------------------------------------------------------------------------------------------
+def sort_out(issues, today):
+    soon = str(today + datetime.timedelta(days=3))
+    now = lambda i: i["state"]["type"] == "started" or i["priority"] == 1 or (i["dueDate"] or "9") <= str(today)
+    nxt = lambda i: i["priority"] == 2 or i["state"]["name"].lower() == "next" or (i["dueDate"] or "9") <= soon
+    order = lambda i: (i["state"]["type"] != "started", i["dueDate"] or "9", i["priority"] or 9, i["sortOrder"])
+    row = lambda i: {"t": i["title"], "url": i["url"], "on": i["state"]["type"] == "started", "p": (i["project"] or {}).get("name", "")}
+    a = sorted(filter(now, issues), key=order)
+    b = sorted((i for i in issues if nxt(i) and not now(i)), key=order)
+    c = sorted((i for i in issues if not now(i) and not nxt(i)), key=order)
+    return {"now": [*map(row, a[:ROWS])], "next": [*map(row, b[:ROWS])], "later": [*map(row, c[:ROWS])]}
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(data, f)
+    os.replace(path + ".tmp", path)
+
+
+def say(text):
+    """a line in the place of the tasks; a click opens the page where Linear makes keys"""
+    write(OUT, {"now": [{"t": text, "url": "https://linear.app/settings/account/security", "on": False, "p": ""}]})
+
+
+def fetch():
+    if os.path.exists(OFF):
+        return
+    key = open(KEY).read().strip() if os.path.exists(KEY) else ""
+    if not key:
+        return say("Put your Linear key into ~/.config/yotland/linear.key")
+    req = urllib.request.Request(URL, json.dumps({"query": QUERY}).encode(), {"Authorization": key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            issues = json.load(r)["data"]["viewer"]["assignedIssues"]["nodes"]
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 401, 403):
+            sys.exit(f"yot-todo: Linear said {e.code}")
+        return say("Linear did not take the key in ~/.config/yotland/linear.key")
+    except (OSError, ValueError, KeyError, TypeError):  # no network: the old list stays
+        sys.exit("yot-todo: Linear did not answer")
+    write(OUT, sort_out(issues, datetime.date.today()))
+
+
+# ---- where -----------------------------------------------------------------------------------------------------
+AWAY = .6  # how much better another place must be before the list leaves its corner
+COLS, LINES = 96, 54  # the wallpaper as so many samples
+lin = lambda c: (c / 255) ** 2.2
+contrast = lambda a, b: (max(a, b) + .05) / (min(a, b) + .05)
+INK = {False: 242, True: 28}   # light letters, dark letters
+VEIL = {False: 18, True: 246}
+WANT, MOST, TOP, FOOT, SIDE = 4.5, .6, .09, .12, .035  # contrast; the most shade; free for bar, dock and edge, of the screen
+
+
+def picture(name, aspect):
+    """brightness of the wallpaper as the screen shows it: one frame of a still, five of a moving one"""
+    still = name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) and os.path.exists(name)
+    base = CACHE + hashlib.md5(name.encode()).hexdigest()[:16]
+    grid = base + ".strip.jpg"
+    src = name if still else next((p for p in (grid, base + ".jpg", name.removesuffix(".glsl") + ".jpg") if os.path.exists(p)), None)
+    if not src:
+        sys.exit("yot-todo: no picture yet for " + name)
+    w, h = COLS * 4, round(COLS * 4 / aspect)
+    fit = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=area,crop={w}:{h},scale={COLS}:{LINES}:flags=area,format=gray"
+    pre = "untile=8x5,select=not(mod(n\\,8))," if src == grid else ""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", pre + fit, "-fps_mode", "passthrough", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    n = COLS * LINES
+    return [raw[i:i + n] for i in range(0, len(raw) - n + 1, n)]
+
+
+def judge(frames, x, y, w, h):
+    """(cost, dark letters?, shade) of a box given in samples"""
+    box = [[f[r * COLS + x:r * COLS + x + w] for r in range(y, y + h)] for f in frames]
+    flat = [v for f in box for row in f for v in row]
+    rough = sum(abs(a - b) for f in box for row in f for a, b in zip(row, row[1:])) + sum(abs(a - b) for f in box for p, q in zip(f, f[1:]) for a, b in zip(p, q))
+    rough /= 2 * len(flat)
+    moves = sum(abs(a - b) for f, g in zip(box, box[1:]) for p, q in zip(f, g) for a, b in zip(p, q)) / len(flat)
+    spots = [sum(v for q in f[r:r + 2] for v in q[c:c + 3]) / sum(len(q[c:c + 3]) for q in f[r:r + 2]) for f in box for r in range(0, h, 2) for c in range(0, w, 3)]
+    def need(dark):  # the worst spot a word may stand on, not the average: one dark tree under one line spoils the line
+        worst = min(spots) if dark else max(spots)
+        ok = lambda a: contrast(lin(INK[dark]), lin(worst * (1 - a) + VEIL[dark] * a)) >= WANT
+        return next((a / 50 for a in range(50) if ok(a / 50)), 1.)
+    light, dark = need(False), need(True)
+    use = dark + .08 < light  # light letters unless dark ones read clearly better
+    shade = dark if use else light
+    return rough / 9 + moves / 40 + shade, use, min(shade, MOST)
+
+
+def place(name, W, H, w, h):
+    frames = picture(name, W / H)
+    bw, bh = max(2, min(COLS, -(-w * COLS // W))), max(2, min(LINES, -(-h * LINES // H)))
+    m = round(SIDE * COLS)
+    first, last = round(TOP * LINES), LINES - round(FOOT * LINES) - bh
+    spots = []
+    for side, x in (("right", COLS - m - bw), ("left", m)):
+        for y in range(first, max(first, last) + 1):
+            cost, dark, shade = judge(frames, max(0, x), y, bw, bh)
+            home = side == "right" and y == first
+            spots.append((cost + (0 if home else AWAY + (y - first) / LINES * .25 + (.12 if side == "left" else 0)), side, y, dark, shade))
+    _, side, y, dark, shade = min(spots)
+    return {"side": side, "x": round(SIDE * W), "y": round(y / LINES * H), "dark": dark, "shade": round(shade, 2)}
+
+
+def main(argv):
+    if not argv:
+        fetch()
+    elif argv == ["place"]:
+        if os.path.exists(BOX):
+            write(SPOT, place(open(STATE + "/wallpick/current").read().strip(), *map(int, open(BOX).read().split())))
+    elif argv[0] == "place" and len(argv) == 6:
+        print(json.dumps(place(argv[5], *map(int, argv[1:5]))))
+    elif argv[0] == "look" and argv[1:] and argv[1] in LOOKS:
+        write(STATE + "/yotland/todo-look.json", {"look": argv[1]})
+    elif argv == ["off"]:
+        write(OUT, {}); open(OFF, "w").close()
+    elif argv == ["on"]:
+        os.path.exists(OFF) and os.remove(OFF); fetch()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

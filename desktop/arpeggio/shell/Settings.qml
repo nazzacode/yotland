@@ -12,6 +12,7 @@ import "ds" as Ds
 PanelWindow {
     id: w
     property bool open: false
+    property var extras: [] // the optional parts that are on: their rows show
     property var rows: []
     property string query: ""
     property bool typing: false // letters go into the search
@@ -101,7 +102,7 @@ PanelWindow {
         path: Qt.resolvedUrl("settings.json").toString().replace("file://", "")
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: { try { w.rows = JSON.parse(text()); } catch (e) { console.warn("settings.json:", e); } }
+        onLoaded: { try { w.rows = JSON.parse(text()).filter(r => !r.part || w.extras.includes(r.part)); } catch (e) { console.warn("settings.json:", e); } }
     }
 
     // ---- window

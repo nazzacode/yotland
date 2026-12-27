@@ -116,6 +116,41 @@ in
       '';
     };
 
+    todo.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        What is next, from [Linear](https://linear.app), on the wallpaper of an empty workspace. It asks Linear every five minutes
+        for the tasks assigned to you and changes nothing there. It needs your own key in `~/.config/yotland/linear.key`.
+      '';
+    };
+
+    ask.model = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = ''
+        Answers in `Super+D`: which model of the [Anthropic API](https://platform.claude.com/docs/en/models/overview) gives them.
+        None: off. What you type is sent there once it has three words, and billed to your own key in `~/.config/yotland/ask.key`.
+      '';
+    };
+
+    dictation = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          `Super+S`, speak, `Super+S`: the words are typed where the cursor is. [voxtype](https://github.com/peteonrails/voxtype) does it
+          on this computer, no account needed. The speech model you fetch once: `voxtype setup --download --model base.en`.
+        '';
+      };
+      model = mkOption {
+        type = types.str;
+        default = "base.en";
+        example = "small";
+        description = "Whisper model. Names that end in `.en` know English only, the others guess the language. `small` hears better than `base` and is slower.";
+      };
+    };
+
     login = {
       enable = part "A small text login screen (greetd). Turned off by itself when another display manager is on.";
       autoLogin = mkOption { type = types.bool; default = false; description = "Start the desktop at boot without asking for a password."; };

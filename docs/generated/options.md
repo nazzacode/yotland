@@ -21,6 +21,20 @@ false
 true
 ```
 
+## yotland.ask.model
+
+Answers in ` Super+D `: which model of the [Anthropic API](https://platform.claude.com/docs/en/models/overview) gives them.
+None: off. What you type is sent there once it has three words, and billed to your own key in ` ~/.config/yotland/ask.key `.
+
+*Type:*
+null or string
+
+*Default:*
+
+```nix
+null
+```
+
 ## yotland.bar.enable
 
 The bar, launcher, notifications, lock screen and settings: Dux (DankMaterialShell until 2.0), patched.
@@ -45,6 +59,39 @@ string
 
 ```nix
 "firefox"
+```
+
+## yotland.dictation.enable
+
+` Super+S `, speak, ` Super+S `: the words are typed where the cursor is. [voxtype](https://github.com/peteonrails/voxtype) does it
+on this computer, no account needed. The speech model you fetch once: ` voxtype setup --download --model base.en `.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
+```
+
+## yotland.dictation.model
+
+Whisper model. Names that end in ` .en ` know English only, the others guess the language. ` small ` hears better than ` base ` and is slower.
+
+*Type:*
+string
+
+*Default:*
+
+```nix
+"base.en"
+```
+
+*Example:*
+
+```nix
+"small"
 ```
 
 ## yotland.files
@@ -299,6 +346,20 @@ string
 
 ```nix
 "ghostty"
+```
+
+## yotland.todo.enable
+
+What is next, from [Linear](https://linear.app), on the wallpaper of an empty workspace. It asks Linear every five minutes
+for the tasks assigned to you and changes nothing there. It needs your own key in ` ~/.config/yotland/linear.key `.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
 ```
 
 ## yotland.user

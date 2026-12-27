@@ -15,7 +15,7 @@ patterns=(
   't[s]\.net' '\b10[0]\.[0-9]+\.[0-9]+\.[0-9]+\b' '192\.16[8]\.' '\b10\.[0-9]+\.[0-9]+\.[0-9]+\b'
   '[a-z0-9._%+-]+@[a-z0-9.-]+\.(com|net|org|ai|io|co|uk|dev|me|eu|de)\b'
   'h[o]meserver' 't[h]inkpad' '\.config/n[i]xos'
-  'dot[f]iles/' 'live[w]all' 'colon[n]ade' 'vox[t]ype' 'claude[C]hats' '\bfile[S]ync' '\bnix[S]ync' 'leadg[e]n' # names from the private configuration this comes from
+  'dot[f]iles/' 'live[w]all' 'colon[n]ade' 'vox[c]lean' 'vox[c]aret' 'vox[a]sk' 'claude[C]hats' '\bfile[S]ync' '\bnix[S]ync' 'leadg[e]n' # names from the private configuration this comes from
   'gh[pousr]_[A-Za-z0-9]{20}' 's[k]-[A-Za-z0-9_-]{20}' 'lin_ap[i]_' 'tske[y]-' 'BEGIN [A-Z ]*PRIVATE KE[Y]' 'ps[k]='
 )
 allowed='/h[o]me/(you|yotland|nixos)\b|noreply@anthropic\.com|git@github\.com'

@@ -105,7 +105,12 @@ ShellRoot {
 
     Overview { id: overview; onHypr: src => root.hypr(src); onOpening: { root.sheetOpen = false; if (root.open) root.enterNormal(); } } // M-o, three fingers up
 
-    Settings { id: settings; onDismiss: open = false; onBad: (name, why) => root.flash("✕ " + name + ":  " + why, true) }
+    Settings { id: settings; extras: root.extras; onDismiss: open = false; onBad: (name, why) => root.flash("✕ " + name + ":  " + why, true) }
+
+    // parts that are off unless asked for (modules/extras.nix): "todo", "ask"
+    readonly property var extras: extrasFile.text().trim().split(" ")
+    FileView { id: extrasFile; path: "/etc/yotland/extras"; blockLoading: true; printErrors: false }
+    LazyLoader { active: root.extras.includes("todo"); Todo { empty: root.bare(screen) } } // what is next, on an empty workspace
 
     Sheet { id: sheetWin; open: root.sheetOpen; onDismiss: root.sheetOpen = false }
 

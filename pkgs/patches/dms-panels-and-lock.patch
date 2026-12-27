@@ -9078,7 +9078,7 @@ index 0000000..a070cab
 +    property string answer: ""
 +    readonly property bool busy: run.running
 +    property bool away: false // the bar closed on Enter: tell it when done
-+    readonly property bool able: key.text() !== ""
++    readonly property bool able: extras.text().trim().split(" ").includes("ask") // yotland.ask.model is set
 +
 +    function wants(q) { return able && q.trim().split(/\s+/).length >= 3; }
 +    function hear(q) {
@@ -9103,7 +9103,7 @@ index 0000000..a070cab
 +            pause.triggered();
 +        }
 +    }
-+    FileView { id: key; path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/yotland/ask.key"; blockLoading: true; printErrors: false }
++    FileView { id: extras; path: "/etc/yotland/extras"; blockLoading: true; watchChanges: true; onFileChanged: reload(); printErrors: false }
 +    Timer {
 +        id: pause
 +        property string q: ""

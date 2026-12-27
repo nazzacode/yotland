@@ -20,6 +20,7 @@ arpeggio/shell/SheetBoard.qml
 arpeggio/shell/SheetFind.qml
 arpeggio/shell/SheetOverview.qml
 arpeggio/shell/Theme.qml
+arpeggio/shell/Todo.qml
 arpeggio/shell/Tree.qml
 arpeggio/shell/ds
 arpeggio/shell/expose.js
@@ -31,6 +32,7 @@ arpeggio/tests/expose_test.js
 arpeggio/tests/settings_test.js
 arpeggio/tests/tree_test.lua
 bin/apgo-app
+bin/ask
 bin/bar-ink
 bin/bar-screen
 bin/bars
@@ -40,6 +42,7 @@ bin/glass-level
 bin/lock-picture
 bin/ui-size
 bin/yot-settings
+bin/yot-todo
 bin/yot-workspaces
 bin/zen-skin
 design/SPEC.md

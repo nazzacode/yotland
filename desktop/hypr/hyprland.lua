@@ -278,6 +278,7 @@ hl.layer_rule({ name = "dms-glass", match = { namespace = "^dms:.*" }, no_anim =
 hl.layer_rule({ name = "dock-plain", match = { namespace = "^dms:dock$" }, blur = false }) -- icons with a soft shade of their own (DockGround): blur under it would end in a ragged line
 hl.layer_rule({ name = "plain-bar", match = { namespace = "^bar-plain$" }, no_anim = true }) -- bars style plain: no blur, the scrim is a gradient
 hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^yotland:.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- menu + M-/ sheet
+hl.layer_rule({ name = "todo-plain", match = { namespace = "^yotland:todo$" }, blur = false }) -- its shade fades out sideways: blurred, the wallpaper had a hard line where the shade ends
 hl.layer_rule({ name = "overview-plain", match = { namespace = "^yotland:overview$" }, blur = false }) -- it covers everything; blurring a large screen behind it costs 50-100 ms a frame on a laptop
 hl.layer_rule({ name = "wallpaper-noanim", match = { namespace = "^(neowall.*|mpvpaper|wallpaper.*)$" }, no_anim = true }) -- neowall abort → layer unmap fade snapshot → Hyprland 0.56.2 assert in beginSimple → crash → safe mode
 local _, glass
@@ -1058,6 +1059,10 @@ local function keymap(K)
       { "XF86AudioPrev", exec("playerctl previous"), locked },
     }),
   })
+
+  if set.dictation then -- yotland.dictation.enable
+    keys[#keys + 1] = core("run", "dictate", one("Apps", "M-s", "dictate: speak, Super+S again types it where the cursor is", exec(base .. "/bin/dictate")))
+  end
 
   K.free(keys)
   K.apply(keys)

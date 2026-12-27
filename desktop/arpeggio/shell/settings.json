@@ -20,6 +20,8 @@
 
   {"id": "spaces", "group": "Desktop", "name": "Workspaces", "words": "number how many desktops", "view": "middle", "now": "yot-workspaces", "set": "yot-workspaces {}", "from": 1, "to": 16, "step": 1},
   {"id": "rename", "group": "Desktop", "name": "Name of this workspace", "words": "rename", "view": "middle", "run": "dms ipc call workspace-rename open", "does": "Write a name"},
+  {"id": "todo", "part": "todo", "group": "Desktop", "name": "To-dos", "words": "tasks linear list empty next", "view": "todo", "now": "[ -e $S/todo-off ] && echo off || echo on", "set": "yot-todo {}", "options": [["off", "Off"], ["on", "On"]]},
+  {"id": "todolook", "part": "todo", "group": "Desktop", "name": "To-dos shown", "words": "tasks linear now next later", "view": "todo", "now": "grep -o 'two\\|now\\|one\\|all' $S/todo-look.json 2>/dev/null || echo two", "set": "yot-todo look {}", "options": [["one", "The first one"], ["now", "Now"], ["two", "Now and next"], ["all", "And later"]]},
 
   {"id": "lock", "group": "Lock", "name": "Locks after", "words": "screen idle minutes password", "view": "lock", "now": "dms ipc call settings get acLockTimeout", "set": "dms ipc call settings set acLockTimeout {}", "options": [["300", "5 minutes"], ["600", "10 minutes"], ["900", "15 minutes"], ["1800", "30 minutes"], ["3600", "1 hour"], ["0", "Never"]]},
   {"id": "lockbat", "group": "Lock", "name": "Locks after, on battery", "words": "screen idle minutes laptop", "view": "lock", "now": "dms ipc call settings get batteryLockTimeout", "set": "dms ipc call settings set batteryLockTimeout {}", "options": [["300", "5 minutes"], ["600", "10 minutes"], ["900", "15 minutes"], ["1800", "30 minutes"], ["3600", "1 hour"], ["0", "Never"]]},

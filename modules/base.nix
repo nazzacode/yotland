@@ -11,6 +11,7 @@ let
     gaps = { iv = h.gaps / 2; v = h.gaps; ih = h.gaps / 2; h = h.gaps; };
     terminal = cfg.terminal.command;
     inherit (cfg) browser files;
+    dictation = cfg.dictation.enable;
     tap_super = cfg.leader.tapSuper;
     webapps = lib.optionals cfg.webapps.enable (lib.mapAttrsToList (slug: a: { inherit slug; inherit (a) name; }) cfg.webapps.apps);
   };

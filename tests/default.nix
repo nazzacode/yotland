@@ -39,6 +39,8 @@ in
   zen = run "yotland-zen" (with pkgs; [ python3 gawk nodejs diffutils ]) ''
     bash ${self}/desktop/zen/tests/skin_test.sh; node --check ${self}/desktop/zen/config.js
   '';
+  # to-dos and answers against a stand-in: no real service, no real key
+  extras = run "yotland-extras" [ pkgs.python3 ] "python3 -B ${self}/desktop/bin/tests/extras_test.py";
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A

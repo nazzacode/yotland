@@ -80,6 +80,22 @@ Open Zen once, close it, and open it again. It has the glass of the desktop then
 
 This changes the Zen profile you have. Your own `userChrome.css`, `userContent.css` and `user.js` stay and come after Yotland's. To take it all out again, turn the option off, rebuild, and run `bash /etc/yotland/root/bin/zen-skin off`.
 
+## Tasks, answers, dictation
+
+All three are off until you set them. The first two ask a service, with your own key; Yotland brings none.
+
+```nix
+yotland.todo.enable = true;            # your next tasks from Linear, on the wallpaper of an empty workspace
+yotland.ask.model = "<model>";         # a question in Super+D gets an answer, from this model of the Anthropic API
+yotland.dictation.enable = true;       # Super+S, speak, Super+S: the words are typed where the cursor is
+```
+
+- **Tasks**: make a key in Linear under Settings, Security & access, and put it into `~/.config/yotland/linear.key`. Yotland only reads. A click opens the task. Which tasks show: `Super`, `,` twice.
+- **Answers**: put your Anthropic key into `~/.config/yotland/ask.key`. Once you type three words or more and pause, what you typed is sent to Anthropic, and you pay for it there.
+- **Dictation** runs on this computer. Fetch the speech model once: `voxtype setup --download --model base.en`. For other languages set `yotland.dictation.model = "small"` and fetch that one. `/etc/yotland/root/bin/dictate cancel` throws a recording away. Settings of your own go into `~/.config/voxtype/config.toml`.
+
+Keep other people out of the key files: `chmod 600 ~/.config/yotland/*.key`.
+
 ## Wallpapers
 
 Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Six shaders are included; no videos or photographs are. A shader that is too slow for your graphics card is measured first and not started.
