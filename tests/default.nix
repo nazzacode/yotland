@@ -9,7 +9,12 @@ in
   # config syntax + unit test of the last-good loader (Tabstack tests its layout and drawers itself)
   lua = run "yotland-lua" [ pkgs.lua5_5 ] ''
     cd desktop; for f in hypr/*.lua leader/*.lua; do luac -p -o /dev/null "$f"; done
+    export YOTLAND_TABSTACK=${self.inputs.tabstack} YOTLAND_ARPEGGIO=${self.inputs.arpeggio}
     cd hypr; for t in tests/*_test.lua; do lua "$t" .; done
+  '';
+  # the design numbers: every size, every glass level, the letters on made-up skies, workspaces and windows drawn small
+  design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ]) ''
+    export HOME=$TMPDIR; for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
   '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''

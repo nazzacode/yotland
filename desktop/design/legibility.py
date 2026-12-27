@@ -7,14 +7,15 @@
   envelope        B ∈ [lo, hi] from your wallpapers through Hyprland's blur → backdrop.json (calibrate: `legibility.py walls`)
 
 Renderers differ in c: sRGB blend (Hyprland, Firefox/Zen) c = a·T. ghostty `alpha-blending = linear-corrected`
-premultiplies in linear light → c = enc(a·lin(T)) ≈ 1.8× brighter for light tints (measured 2026-10-09: #e4e4e8@.34 added
+premultiplies in linear light → c = enc(a·lin(T)) ≈ 1.8× brighter for light tints (measured: #e4e4e8@.34 added
 141, not 78) → paint() gives the colour to request so the seen tint is T."""
 import json, sys
+from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROLE = {"body": 75, "label": 60}  # APCA Lc at L = 0.5
-TINT = {"light": "#f8f8fa", "dark": "#1c1c1e"}  # frost ≈ apple.com nav rgba(250,250,252) / WinUI acrylic #fcfcfc (grey #ececee read as a slab, 2026-10-14) / smoke = DMS sc, so bar, popups, terminal, sidebar and pages share one grey (was #1e1e1e | #16161a | #26262c)
+TINT = {"light": "#f8f8fa", "dark": "#1c1c1e"}  # frost ≈ apple.com nav rgba(250,250,252) / WinUI acrylic #fcfcfc (grey #ececee read as a slab) / smoke = DMS sc, so bar, popups, terminal, sidebar and pages share one grey (was #1e1e1e | #16161a | #26262c)
 TEXT = {"light": "#111113", "dark": "#e4e4e4"}  # default text the targets are solved for
 
 hexrgb = lambda h: tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
@@ -31,9 +32,12 @@ def lc(text, bg):  # |APCA-W3 0.0.98G Lc|
     s = 1.14 * (yb ** 0.56 - yt ** 0.57) if yb > yt else 1.14 * (yt ** 0.62 - yb ** 0.65)
     return max(0.0, s - 0.027) * 100 if s >= 0.1 else 0.0
 
-def target(role, L):
-    return ROLE[role] + 30 * (L - 0.5)
+HOLD = 60  # APCA Lc no text goes under, however clear the glass is asked to be: the surface stops there
 
+def target(role, L):
+    return max(HOLD, ROLE[role] + 30 * (L - 0.5))
+
+@lru_cache(None)
 def threshold(text, Lc, mode):
     """grey level E* where text just reaches Lc: dark text needs E ≥ E*, light text E ≤ E*."""
     lo, hi = 0.0, 255.0
@@ -43,18 +47,25 @@ def threshold(text, Lc, mode):
         lo, hi = (lo, m) if ok == (mode == "light") else (m, hi)
     return (lo + hi) / 2
 
-def envelope():
-    return json.loads((HERE / "backdrop.json").read_text())["bounds"]
+TAILS = 12  # greys: a wallpaper's range is its middle 90 %, a little of it is darker or brighter
 
-def solve(mode, role, L, text=None):
+@lru_cache(None)
+def envelope(picture=None):
+    """{lo, hi}: grey behind the glass. picture = wallpaper name: its own range if measured, else the range over all of them"""
+    d = json.loads((HERE / "backdrop.json").read_text())
+    w = d["walls"].get(Path(picture).stem) if picture else None
+    return {"lo": max(0, w[0] - TAILS), "hi": min(255, w[2] + TAILS)} if w else d["bounds"]
+
+def solve(mode, role, L, text=None, env=None):
     """→ {alpha, tint, seen: [E at backdrop lo, hi], lc_worst}. mode light = dark text on frost, dark = light text on smoke."""
     text = hexrgb(text or TEXT[mode])
     T = hexrgb(TINT[mode])[1]
-    B = envelope()["lo" if mode == "light" else "hi"]
+    env = env or envelope()
+    B = env["lo" if mode == "light" else "hi"]
     E = threshold(text, target(role, L), mode)
     a = min(1.0, max(0.0, (E - B) / (T - B)))
     seen = lambda b: a * T + (1 - a) * b
-    lo, hi = envelope()["lo"], envelope()["hi"]
+    lo, hi = env["lo"], env["hi"]
     return {"alpha": round(a, 3), "tint": TINT[mode], "seen": [round(seen(lo)), round(seen(hi))],
             "lc_worst": round(lc(text, (seen(B),) * 3), 1), "target": round(target(role, L), 1)}
 
@@ -69,13 +80,77 @@ CONSUMERS = {"sidebar": [("label", {"light": "#1c1c1e", "dark": "#f2f2f5"})],   
                          ("label", {"light": "#333338", "dark": "#dfdfe3"})]}                            # --g-fg-2
 POPOVER_MIN = 0.8  # below this the surface underneath reads through a menu's labels (glasslab LAYER_ALPHA)
 
-def tiers(mode, L):
-    """→ {window, sidebar, content, popover}: total alpha of TINT[mode] over the blurred wallpaper. Ordered thin → thick."""
-    need = {t: max(solve(mode, role, L, text[mode])["alpha"] for role, text in c) for t, c in CONSUMERS.items()}
-    side = need["sidebar"]
-    content = max(side, need["content"])
+SOLID = 0.96  # alpha at L = 1
+seg = lambda a, m, b, L: a + (m - a) * 2 * L if L < 0.5 else m + (b - m) * (2 * L - 1)  # a | m @ 0.5 | b
+
+def strength(need, L):
+    """the line: 0 at clear, what the worst wallpaper needs at .5, SOLID at 1. need(L) = least alpha that reads: never under it"""
+    return max(need(L), seg(0, need(0.5, None), SOLID, L))
+
+def tiers(mode, L, env=None):
+    """→ {window, sidebar, content, popover}: total alpha of TINT[mode] over the blurred wallpaper. Ordered thin → thick.
+    env = envelope(picture): on a picture that lets the text read, the glass may clear all the way"""
+    need = lambda c: lambda l, e=env: max(solve(mode, role, l, text[mode], e)["alpha"] for role, text in c)
+    side = strength(need(CONSUMERS["sidebar"]), L)
+    content = max(side, strength(need(CONSUMERS["content"]), L))
     out = {"window": 0.6 * side, "sidebar": side, "content": content, "popover": max(POPOVER_MIN, content + 0.4 * (1 - content))}
     return {k: round(v, 3) for k, v in out.items()}
+
+# ---- bar pills + dock: see-through first ---------------------------------------------------------------------------
+# A tint alone needs ~.5 to keep white numbers over a bright sky, and then it is a slab. hyprglass can instead dim only the bright
+# parts of the backdrop (dark mode) or lift only the dark ones (light mode): same contrast with half the tint, and the picture stays.
+# hypr/glass.lua › pill holds the same numbers for dim / boost / tint; tests/legibility_test.py compares them.
+PILL = {"dark": {"fill": (0.25, 0.25, 0.45), "tint": (0.0, 0.05, 0.2), "dim": (0.35, 0.35, 0.3), "boost": (0, 0, 0)},
+        "light": {"fill": (0.25, 0.3, 0.45), "tint": (0.1, 0.18, 0.36), "dim": (0, 0, 0), "boost": (0.8, 0.8, 0.6)}}
+PILL_INK = {"dark": ("#f2f2f5", 0.8), "light": ("#1d1d1f", 0.75)}  # ink, strength of a workspace number that is not the open one
+
+def pill(mode, L):
+    return {k: seg(*v, L) for k, v in PILL[mode].items()}
+
+def pill_seen(mode, L, B):
+    """grey seen in a pill over a blurred wallpaper of grey B: hyprglass 0.8.1's fragment shader, then DMS's fill"""
+    p, l, T = pill(mode, L), B / 255, hexrgb(TINT[mode])[1]
+    x = max(0.0, min(1.0, (l - 0.25) / 0.3))
+    c = x * x * (3 - 2 * x)
+    v = min(255, 255 * (l * (1 - p["dim"] * c) + p["boost"] * (1 - c) * 0.5))
+    return (v * (1 - p["tint"]) + T * p["tint"]) * (1 - p["fill"]) + T * p["fill"]
+
+def pill_lc(mode, L):
+    """→ (label, idle number): worst APCA over every wallpaper in the envelope"""
+    ink, idle = hexrgb(PILL_INK[mode][0]), PILL_INK[mode][1]
+    e = envelope()
+    E = [pill_seen(mode, L, b) for b in range(int(e["lo"]), int(e["hi"]) + 1)]
+    return tuple(round(min(lc([a * i + (1 - a) * x for i in ink], (x,) * 3) for x in E), 1) for a in (1, idle))
+
+# ---- desktop popups: clear in the middle ---------------------------------------------------------------------------
+# A popup lies over anything, a white page or a black one, so it is solved for every grey 0..255, not for the wallpaper. hyprglass
+# darkens what is bright (dark mode) or lifts what is dark (light mode) under it. hypr/glass.lua › popup holds the same numbers.
+POPUP = {"dark": {"tint": (0.0, 0.25, 0.35), "dim": (0.6, 0.5, 0.4), "boost": (0, 0, 0), "brightness": 0.8},
+         "light": {"tint": (0.0, 0.375, 0.55), "dim": (0, 0, 0), "boost": (0.8, 0, 0), "brightness": 1.05}}
+POPUP_INK = {"dark": ("#d4d6db", "#a1a1a6", "#1c1c1e"), "light": ("#1d1d1f", "#6e6e73", "#f2f2f7")}  # text, second text, fill: dms/yotland-theme.json
+POPUP_LEAST, SOFT = 0.12, 45  # glass.lua drops the glass under .1 (soft shadows) · Lc of the second text
+
+def popup_seen(mode, L, fill, B, glass=True):
+    """grey seen in a popup over a blurred grey B: hyprglass's shader (if it is there), then DMS's fill"""
+    T, v = hexrgb(POPUP_INK[mode][2])[1], B
+    if glass:
+        p, l = {k: seg(*x, L) if isinstance(x, tuple) else x for k, x in POPUP[mode].items()}, B / 255
+        x = max(0.0, min(1.0, (l - 0.25) / 0.3))
+        c = x * x * (3 - 2 * x)
+        v = 255 * min(1.0, l * p["brightness"] * (1 - p["dim"] * c) + p["boost"] * (1 - c) * 0.5)
+        v = v * (1 - p["tint"]) + T * p["tint"]
+    return v * (1 - fill) + T * fill
+
+def popup(mode, L, glass=True):
+    """→ {fill: alpha DMS paints, soft: how far the second text moves towards the first, lc: (text, second text) at worst}"""
+    ink, soft, T = (hexrgb(c) for c in POPUP_INK[mode])
+    v = (max if mode == "dark" else min)(popup_seen(mode, L, 0, b, glass) for b in range(0, 256, 3))  # the grey that is hardest on the text
+    line = over(seg(0, tiers(mode, 0.5)["popover"], SOLID, L), seg(*POPUP[mode]["tint"], L) if glass else 0)
+    fill = min(1.0, max(POPUP_LEAST, line, (threshold(ink, HOLD, mode) - v) / (T[1] - v)) + 0.0005)
+    E = (v * (1 - fill) + T[1] * fill,) * 3
+    mix = lambda s: [a + (b - a) * s for a, b in zip(soft, ink)]
+    s = next((i / 20 for i in range(20) if lc(mix(i / 20), E) >= SOFT), 1.0)
+    return {"fill": round(fill, 3), "soft": s, "lc": (round(lc(ink, E), 1), round(lc(mix(s), E), 1))}
 
 def over(total, under):
     """alpha to request on top of a layer that already has alpha `under`, so that both together = total"""

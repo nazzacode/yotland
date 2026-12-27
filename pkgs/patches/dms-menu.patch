@@ -1,0 +1,443 @@
+diff --git a/quickshell/Modals/DankLauncherV2/Controller.qml b/quickshell/Modals/DankLauncherV2/Controller.qml
+index b49153c..bc8e311 100644
+--- a/quickshell/Modals/DankLauncherV2/Controller.qml
++++ b/quickshell/Modals/DankLauncherV2/Controller.qml
+@@ -443,6 +443,7 @@ Item {
+     }
+ 
+     function setSearchQuery(query) {
++        Leaving.forget();
+         _searchVersion++;
+         _queryDrivenSearch = true;
+         _pluginPhasePending = false;
+@@ -522,6 +523,7 @@ Item {
+     }
+ 
+     function reset() {
++        Leaving.forget();
+         searchQuery = "";
+         searchMode = "all";
+         previousSearchMode = "all";
+@@ -654,12 +656,17 @@ Item {
+         };
+     }
+ 
++    Connections { // Power off asks in its own row
++        target: Leaving
++        function onAskedChanged() { if (root.searchQuery) root.performSearch(); }
++    }
++
+     function performSearch() {
+         queryChanged(searchQuery);
+ 
+         var currentVersion = _searchVersion;
+         isSearching = true;
+-        var shouldResetSelection = _queryDrivenSearch;
++        var shouldResetSelection = _queryDrivenSearch || (_pluginPhasePending && _pluginPhaseForceFirst); // started again halfway (clipboard): still the first row
+         _queryDrivenSearch = false;
+         var restoreSelection = preserveSelectionAfterUpdate(shouldResetSelection);
+ 
+@@ -922,12 +929,14 @@ Item {
+         }
+ 
+         var apps = searchApps(searchQuery);
++        if (searchMode === "all" && searchQuery)
++            apps = apps.map(a => Desk.seat(a));
+         for (var i = 0; i < apps.length; i++) {
+             allItems.push(apps[i]);
+         }
+ 
+         if (searchMode === "all" && searchQuery) {
+-            var here = Desk.find(searchQuery);
++            var here = Desk.find(searchQuery, apps);
+             for (var i = 0; i < here.length; i++)
+                 allItems.push(here[i]);
+         }
+@@ -1295,7 +1304,7 @@ Item {
+         if (!query || query.length < 2)
+             return;
+ 
+-        if (builtInLauncherVisibleInAll("dms_settings_search")) {
++        if (builtInLauncherVisibleInAll("dms_settings_search") && !Leaving.named(query)) { // "log out" is not a question about settings
+             var settingsItems = AppSearchService.getBuiltInLauncherItems("dms_settings_search", query);
+             var settingsLimit = Math.min(settingsItems.length, 2);
+             for (var i = 0; i < settingsLimit; i++) {
+@@ -2023,7 +2032,9 @@ Item {
+ 
+         switch (item.type) {
+         case "app":
+-            if (item.isCore) {
++            if (item.open) {
++                item.open();
++            } else if (item.isCore) {
+                 AppSearchService.executeCoreApp(item.data);
+             } else if (item.data?.isAction) {
+                 launchAppAction(item.data);
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+index 6e96673..64303e6 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+@@ -171,7 +171,7 @@ Rectangle {
+         anchors.rightMargin: Tokens.pad
+         anchors.verticalCenter: parent.verticalCenter
+         StyledText {
+-            text: root.item?.type === "desk" ? root.item.subtitle : root.typeLabel.toLowerCase()
++            text: root.item?.type === "desk" ? root.item.subtitle : root.item?.open ? root.item.note : root.typeLabel.toLowerCase()
+             font.pixelSize: Tokens.small
+             color: Theme.surfaceVariantText
+         }
+diff --git a/quickshell/Modals/PowerMenuModal.qml b/quickshell/Modals/PowerMenuModal.qml
+index 8614be2..b316941 100644
+--- a/quickshell/Modals/PowerMenuModal.qml
++++ b/quickshell/Modals/PowerMenuModal.qml
+@@ -1,8 +1,9 @@
+ import QtQuick
++import qs.DankCommon.Common
+ import qs.Common
+ import qs.Modals.Common
+ import qs.Services
+-import qs.Modules.PowerMenu
++import qs.Widgets
+ 
+ DankModal {
+     id: root
+@@ -84,13 +85,21 @@ DankModal {
+     }
+ 
+     content: Component {
+-        PowerMenuContent {
++        FocusScope { // Yotland: the same five rows as everywhere (Services/Leaving.qml)
++            readonly property real desiredWidth: Tokens.panel
++            implicitHeight: ways.implicitHeight + 2 * Tokens.pad
+             anchors.fill: parent
+             focus: true
+-            onPowerActionRequested: action => root.powerActionRequested(action, "", "")
+-            onLockRequested: root.lockRequested()
+-            onSwitchUserRequested: root.switchUserRequested()
+-            onCloseRequested: root.close()
++            function resetState() { ways.at = 0; Leaving.forget(); }
++            function cancelHold() {}
++            Keys.onPressed: e => ways.key(e)
++            LeaveRows {
++                id: ways
++                x: Tokens.pad
++                y: Tokens.pad
++                width: parent.width - 2 * x
++                onDone: root.close()
++            }
+         }
+     }
+ }
+diff --git a/quickshell/Modules/ControlCenter/ControlCenterContent.qml b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+index 877320a..426e496 100644
+--- a/quickshell/Modules/ControlCenter/ControlCenterContent.qml
++++ b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+@@ -25,14 +25,17 @@ Rectangle {
+     readonly property var device: (BluetoothService.adapter?.devices?.values ?? []).find(d => d?.connected) ?? null
+     readonly property bool wired: NetworkService.networkStatus === "ethernet" || (NetworkService.ethernetConnected && !NetworkService.wifiConnected)
+ 
+-    function powerMenu() {
+-        const loader = root.host.powerMenuModalLoader;
+-        if (!loader)
+-            return;
+-        loader.active = true;
+-        if (loader.item)
+-            loader.item.openFromControlCenter(Qt.rect(root.host.alignedX, root.host.alignedY, root.host.popupWidth, root.host.popupHeight), root.host.screen);
++    // the keyboard: Esc closes, the rest goes to the open page
++    focus: true
++    Keys.onPressed: e => {
++        if (e.key === Qt.Key_Escape) {
++            root.host.close();
++            e.accepted = true;
++        } else {
++            page.item?.key?.(e);
++        }
+     }
++    onOpenChanged: if (open) forceActiveFocus()
+     // icon · word · line. Pressing the word = where the sound goes
+     component Level: Item {
+         id: lv
+@@ -264,7 +267,7 @@ Rectangle {
+             Leave {
+                 word: "Power"
+                 icon: "power_settings_new"
+-                onClicked: root.powerMenu()
++                onClicked: root.host.toggleSection("leave")
+             }
+         }
+     }
+@@ -279,11 +282,19 @@ Rectangle {
+         Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
+         Behavior on x { NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
+         active: root.open !== ""
+-        sourceComponent: ({ network: wifi, bluetooth: blue, audioOutput: sound, audioInput: sound, battery: power })[root.open] ?? wifi
++        sourceComponent: ({ network: wifi, bluetooth: blue, audioOutput: sound, audioInput: sound, battery: power, leave: leave })[root.open] ?? wifi
+     }
+     Component { id: wifi; WifiList { back: root.host.collapseAll } }
+     Component { id: blue; BluetoothList { back: root.host.collapseAll; codec: bluetoothCodecSelector } }
+     Component { id: sound; SoundList { back: root.host.collapseAll } }
++    Component {
++        id: leave
++        Column {
++            function key(e) { ways.key(e); }
++            ListRow { icon: "arrow_back"; text: "Power"; onClicked: root.host.collapseAll() }
++            LeaveRows { id: ways; width: parent.width; onDone: root.host.close() }
++        }
++    }
+     Component { id: power; BatteryList { back: root.host.collapseAll } }
+ 
+     BluetoothCodecSelector {
+diff --git a/quickshell/Modules/Plugins/PluginPopout.qml b/quickshell/Modules/Plugins/PluginPopout.qml
+index acd24b9..8d49b20 100644
+--- a/quickshell/Modules/Plugins/PluginPopout.qml
++++ b/quickshell/Modules/Plugins/PluginPopout.qml
+@@ -33,6 +33,7 @@ DankPopout {
+                 }
+             }
+ 
++            Keys.forwardTo: popoutContentLoader.item ? [popoutContentLoader.item] : [] // arrows and Enter, for content that takes them
+             Keys.onPressed: event => {
+                 if (event.key === Qt.Key_Escape) {
+                     root.close();
+diff --git a/quickshell/Services/Desk.qml b/quickshell/Services/Desk.qml
+index 3daad35..97e86e4 100644
+--- a/quickshell/Services/Desk.qml
++++ b/quickshell/Services/Desk.qml
+@@ -7,7 +7,7 @@ import Quickshell.Wayland
+ import qs.Common
+ import qs.Services
+ 
+-// Yotland: what Super+D finds besides programs: open windows, workspaces, power, and how the computer is doing
++// Yotland: what Super+D finds besides programs: open windows, workspaces, the ways to leave, and how the computer is doing
+ Singleton {
+     id: root
+     function row(id, name, note, icon, run, score, words) {
+@@ -18,20 +18,50 @@ Singleton {
+         const words = texts.join(" ").toLowerCase().split(/[\s\-_.,:;()\/|—–·•"']+/);
+         return q.toLowerCase().trim().split(/\s+/).every(p => words.some(w => w.startsWith(p)));
+     }
+-    function find(q) {
+-        const out = [];
+-        const tops = Hyprland.toplevels?.values?.length ? Hyprland.toplevels.values.map(t => ({ title: t.title, app: t.wayland?.appId ?? "", ws: t.workspace?.name ?? "", go: () => HyprlandService.focusWindow(t.address), id: t.address }))
+-            : ToplevelManager.toplevels.values.map((t, i) => ({ title: t.title, app: t.appId, ws: "", go: () => t.activate(), id: i }));
+-        for (const t of tops)
+-            if (q.length > 1 && hit(q, t.title, t.app))
+-                out.push(row("w" + t.id, t.title, t.ws ? "window on " + t.ws.replace(/^special:/, "") : "window", Paths.inkIcon([t.app]) || "window", t.go, 6500, []));
++    // every open window with the program it belongs to; age 0 = in front
++    function windows() {
++        const all = Hyprland.toplevels?.values?.length ? Hyprland.toplevels.values.map(t => ({ title: t.title, app: t.wayland?.appId ?? "", ws: t.workspace?.name ?? "", go: () => HyprlandService.focusWindow(t.address), id: t.address, age: t.lastIpcObject?.focusHistoryID ?? 99 }))
++            : ToplevelManager.toplevels.values.map((t, i) => ({ title: t.title, app: t.appId, ws: "", go: () => t.activate(), id: i, age: t.activated ? 0 : 1 }));
++        for (const t of all)
++            t.entry = DesktopEntries.heuristicLookup(t.app);
++        return all.sort((a, b) => a.age - b.age);
++    }
++    function named(app, title) { return app.startsWith("webapp-") ? DesktopEntries.heuristicLookup(app)?.name || title : title; } // a web app has one name everywhere, not its page's
++    function place(t) { return t.ws ? "open on " + t.ws.replace(/^special:/, "") : "open"; }
++    // a program that is open already: its row goes to its window (the right button still starts another)
++    function seat(item) {
++        const mine = item.isCore ? [] : windows().filter(t => t.entry?.id === item.id);
++        return mine.length ? Object.assign({}, item, { open: mine[0].go, note: mine.length > 1 ? mine.length + " windows" : place(mine[0]) }) : item;
++    }
++    function address(q) { // "linear.app", "https://linear.app/x" → the whole address; anything else → ""
++        const m = q.trim().match(/^(https?:\/\/)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(:\d{1,5})?([\/?#][^\s"'`<>\\]*)?$/i);
++        return m ? (m[1] ?? "https://").toLowerCase() + m[2].toLowerCase() + (m[3] ?? "") + (m[4] ?? "") : "";
++    }
++    function webapp(...more) { Quickshell.execDetached(["webapp", "add", "--notify", ...more]); }
++    function find(q, programs) {
++        const out = [], tops = windows();
++        for (const t of tops) {
++            const name = named(t.app, t.title), web = t.app.startsWith("webapp-"), own = t.title.replace(/\s[—–-]\s[^—–-]*$/, ""); // own: without the program's name at the end
++            if (q.length < 2 || !hit(q, web ? own : t.title, t.app.replace(/^(webapp-|(app|com|org|net|io|md|dev)\.)/, ""), name))
++                continue;
++            if (programs.some(p => p.open && p.id === t.entry?.id)) { // it has a row already; one of several windows only by its own title
++                if (web || tops.filter(o => o.entry?.id === t.entry.id).length < 2 || !hit(q, own))
++                    continue;
++            }
++            out.push(row("w" + t.id, name, place(t), Paths.inkIcon([t.app]) || "window", t.go, 6500, []));
++        }
+         for (const w of Hyprland.workspaces?.values ?? [])
+             if (w.id > 0 && (String(w.id) === q.trim() || hit(q, "workspace", w.name)))
+                 out.push(row("s" + w.id, /^\d+$/.test(w.name) ? "Workspace " + w.name : w.name, "workspace", "workspaces", () => HyprlandService.focusWorkspace(w.id), 5200));
+-        if (hit(q, "lock screen")) out.push(row("lock", "Lock", "", "lock", () => Quickshell.execDetached(["dms", "ipc", "call", "lock", "lock"]), 7000));
+-        if (hit(q, "sleep suspend")) out.push(row("sleep", "Sleep", "", "nightlight", () => SessionService.suspend(), 7000));
+-        if (hit(q, "power restart reboot shut down shutdown log out logout off")) // asks once more there: too easy to hit by accident here
+-            out.push(row("power", "Restart, shut down, log out", "", "power_settings_new", () => Quickshell.execDetached(["dms", "ipc", "call", "powermenu", "open"]), 7000));
++        Leaving.rows.forEach((r, i) => {
++            if (hit(q, r.words))
++                out.push(row(r.id, Leaving.name(r), Leaving.note(r), r.icon, () => Leaving.press(r), (Leaving.named(q) === r ? 14000 : 7000) - i));
++        });
++        const site = address(q);
++        if (site)
++            out.push(row("webapp", "Make " + site.replace(/^https?:\/\//, "").replace(/\/$/, "") + " a web app", "", "add", () => webapp(site), 6800));
++        else if (q.trim().length > 2 && hit(q, "make page web app webapp site"))
++            out.push(row("webapp", "Make this page a web app", "the address you copied", "add", () => webapp(), 6600));
+         if (hit(q, "temperature heat hot cpu processor graphics gpu memory ram load computer state system")) {
+             const t = Math.round(DgopService.cpuTemperature), show = () => Quickshell.execDetached(["dms", "ipc", "call", "processlist", "open"]);
+             out.push(row("cpu", `Processor ${t > 0 ? t + "°, " : ""}${Math.round(DgopService.cpuUsage)}%`, "", "memory", show, 6900));
+diff --git a/quickshell/Services/Leaving.qml b/quickshell/Services/Leaving.qml
+new file mode 100644
+index 0000000..076a900
+--- /dev/null
++++ b/quickshell/Services/Leaving.qml
+@@ -0,0 +1,63 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++
++// Yotland: the ways to leave the computer. One list for the logo's menu, the control centre, Super+D and Super+Shift+Esc:
++// same words, same order, each at once. Only Power off asks, in its own row, and forgets after 4 seconds
++Singleton {
++    id: root
++    // words: what finds it in Super+D. The first ones are its names: typed in full, it comes first
++    readonly property var rows: [
++        { id: "lock", name: "Lock", icon: "lock", names: ["lock"], words: "lock screen", cmd: ["dms", "ipc", "call", "lock", "lock"] },
++        { id: "sleep", name: "Sleep", icon: "nightlight", names: ["sleep", "suspend"], words: "sleep suspend", cmd: ["systemctl", "suspend"] },
++        { id: "logout", name: "Log out", icon: "logout", names: ["log out", "logout", "sign out", "exit"], words: "log out logout sign exit", cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
++        { id: "restart", name: "Restart", icon: "restart_alt", names: ["restart", "reboot"], words: "restart reboot power", cmd: ["systemctl", "reboot"] },
++        { id: "off", name: "Power off", icon: "power_settings_new", names: ["power off", "poweroff", "shut down", "shutdown", "turn off"], words: "power off poweroff shut down shutdown turn", cmd: ["systemctl", "poweroff"], asks: true }
++    ]
++    property string asked: "" // pressed once
++    property bool ready: false // the question has stood there for a moment: a double click or a held Enter is one press
++    function name(r) { return r.name + (asked === r.id ? "?" : ""); }
++    function named(q) { // typed in full
++        const typed = q.toLowerCase().trim().replace(/\s+/g, " ");
++        return rows.find(r => r.names.includes(typed)) ?? null;
++    }
++    function note(r) { return asked === r.id ? "press again" : ""; }
++    function forget() {
++        asked = "";
++        ready = false;
++        calm.stop();
++        again.stop();
++    }
++    function press(r) { // false = it asks first
++        if (r.asks && (asked !== r.id || !ready)) {
++            asked = r.id;
++            ready = false;
++            calm.ticks = 0;
++            calm.last = Date.now();
++            calm.restart();
++            again.restart();
++            return false;
++        }
++        forget();
++        Quickshell.execDetached(r.cmd);
++        return true;
++    }
++    Timer { // four beats on time: a busy shell has presses waiting in line, those do not count as an answer
++        id: calm
++        property int ticks: 0
++        property real last: 0
++        interval: 100
++        repeat: true
++        onTriggered: {
++            const now = Date.now();
++            ticks = now - last < 180 ? ticks + 1 : 0;
++            last = now;
++            if (ticks >= 4) {
++                stop();
++                root.ready = true;
++            }
++        }
++    }
++    Timer { id: again; interval: 4000; onTriggered: root.forget() }
++}
+diff --git a/quickshell/Services/SettingsSearchService.qml b/quickshell/Services/SettingsSearchService.qml
+index 9e0881d..8d3774a 100644
+--- a/quickshell/Services/SettingsSearchService.qml
++++ b/quickshell/Services/SettingsSearchService.qml
+@@ -398,8 +398,10 @@ Singleton {
+     }
+ 
+     function searchForLauncher(text) {
+-        return _searchEntries(text, 15);
++        return _searchEntries(text, 15).filter(e => !onLock.includes(e.section));
+     }
++    // Yotland: only the lock screen's power window still listens to these; the five ways to leave do not. Found inside Settings, not in Super+D
++    readonly property var onLock: ["customPowerActions", "powerMenuDefaultAction", "powerActionHoldDuration", "powerActionConfirm", "powerConfirmation", "powerMenu", "powerMenuGridLayout"]
+ 
+     function search(text) {
+         query = text;
+diff --git a/quickshell/Widgets/LeaveRows.qml b/quickshell/Widgets/LeaveRows.qml
+new file mode 100644
+index 0000000..cfff7b8
+--- /dev/null
++++ b/quickshell/Widgets/LeaveRows.qml
+@@ -0,0 +1,36 @@
++import QtQuick
++import qs.Services
++
++// Yotland: lock, sleep, log out, restart, power off as rows (Services/Leaving.qml)
++Column {
++    id: root
++    property int at: -1 // under the pointer or the arrows
++    signal done
++    function press(i) {
++        if (Leaving.press(Leaving.rows[i]))
++            done();
++    }
++    function key(e) {
++        const n = Leaving.rows.length;
++        if (e.key === Qt.Key_Down || e.key === Qt.Key_Tab) at = (at + 1) % n;
++        else if (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab) at = at < 1 ? n - 1 : at - 1;
++        else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && at >= 0) press(at);
++        else return;
++        e.accepted = true;
++    }
++    Component.onCompleted: Leaving.forget()
++    Repeater {
++        model: Leaving.rows
++        ListRow {
++            required property var modelData
++            required property int index
++            icon: modelData.icon
++            text: Leaving.name(modelData)
++            note: Leaving.note(modelData)
++            single: true
++            focused: root.at === index
++            onHoveredChanged: if (hovered) root.at = index; else if (focused) root.at = -1
++            onClicked: root.press(index)
++        }
++    }
++}
+diff --git a/quickshell/Widgets/ListRow.qml b/quickshell/Widgets/ListRow.qml
+index 64052ba..99d587e 100644
+--- a/quickshell/Widgets/ListRow.qml
++++ b/quickshell/Widgets/ListRow.qml
+@@ -15,6 +15,8 @@ Rectangle {
+     property bool more: false
+     property bool chosen: false // in use: a tick at the end
+     property bool focused: false // under the keyboard
++    property bool single: false // a menu: one lit row, the focused one, wherever the pointer rests
++    property bool bare: false // a menu of words: no icons, the text starts where they would stand
+     property bool busy: false
+     property real turn: 0 // the icon, in degrees
+     property color ink: Theme.surfaceText
+@@ -25,7 +27,7 @@ Rectangle {
+     width: parent?.width ?? 200
+     height: Tokens.row
+     radius: Tokens.inner
+-    color: Theme.withAlpha(Theme.surfaceText, area.pressed ? Tokens.fill : area.containsMouse || focused ? Tokens.hover : 0)
++    color: Theme.withAlpha(Theme.surfaceText, area.pressed ? Tokens.fill : focused && single ? Tokens.fill : focused || area.containsMouse && !single ? Tokens.hover : 0)
+     Behavior on color {
+         ColorAnimation {
+             duration: Tokens.quick
+@@ -54,7 +56,7 @@ Rectangle {
+         id: glyph
+         opacity: r.live === "" ? 1 : 0
+         x: Tokens.pad
+-        width: Tokens.icon
++        width: r.bare ? 0 : Tokens.icon
+         anchors.verticalCenter: parent.verticalCenter
+         name: r.busy ? "progress_activity" : r.icon
+         size: Tokens.icon
+@@ -82,7 +84,7 @@ Rectangle {
+     StyledText {
+         id: main
+         anchors.left: glyph.right
+-        anchors.leftMargin: Tokens.pad
++        anchors.leftMargin: r.bare ? 0 : Tokens.pad
+         anchors.verticalCenter: parent.verticalCenter
+         width: tail.x - x - Tokens.pad
+         elide: Text.ElideRight

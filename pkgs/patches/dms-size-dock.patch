@@ -1,0 +1,623 @@
+diff --git a/quickshell/Common/Paths.qml b/quickshell/Common/Paths.qml
+index cf135ba..063ff3e 100644
+--- a/quickshell/Common/Paths.qml
++++ b/quickshell/Common/Paths.qml
+@@ -84,6 +84,8 @@ Singleton {
+                 }
+             }
+         }
++        if (/^yotland\.(term|scratch)$/.test(appId)) // our drop-down and scratch terminals (hypr/scratch.lua) are Ghostty under another name
++            return "com.mitchellh.ghostty";
+         const steamMatch = appId.match(/^steam_app_(\d+)$/);
+         if (steamMatch)
+             return `steam_icon_${steamMatch[1]}`;
+diff --git a/quickshell/Common/SizeState.qml b/quickshell/Common/SizeState.qml
+new file mode 100644
+index 0000000..596dbbf
+--- /dev/null
++++ b/quickshell/Common/SizeState.qml
+@@ -0,0 +1,33 @@
++pragma Singleton
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import qs.DankCommon.Common
++
++// Yotland: one size for the bar, the dock, menus and tabs, in nine notches (bin/ui-size). Kept there, read back from Tokens
++Singleton {
++    id: s
++    readonly property int count: 9
++    readonly property int notch: Math.max(1, Math.min(count, Math.round(Tokens.k * 15) - 12))
++    property bool held: false // a hand is on the slider: its panel stays as wide as it is until it lets go
++    property int wanted: 0 // the hand is faster than the script
++
++    readonly property bool byHand: run.running || after.running // on a slider: no need to show one
++    Timer { id: after; interval: 1500 }
++
++    function set(n) {
++        after.restart();
++        wanted = Math.max(1, Math.min(count, Math.round(n)));
++        apply();
++    }
++    function apply() {
++        if (!wanted || run.running)
++            return;
++        run.command = [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/ui-size", String(wanted)];
++        wanted = 0;
++        run.running = true;
++    }
++    Process { id: run; onExited: { after.restart(); s.apply(); } }
++}
+diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
+index bec503f..7fae3d9 100644
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -1457,7 +1457,7 @@ Singleton {
+ 
+     function barTextSize(barThickness, fontScale, maximizeText) {
+         const maxScale = (maximizeText ?? false) ? 1.5 : 1.0;
+-        return Math.round(DankCommon.Tokens.text * maxScale);
++        return Math.round(DankCommon.Tokens.label * maxScale);
+     }
+ 
+     function getBatteryIcon(level, isCharging, batteryAvailable) {
+diff --git a/quickshell/DMSShell.qml b/quickshell/DMSShell.qml
+index 7817336..4fd8a0e 100644
+--- a/quickshell/DMSShell.qml
++++ b/quickshell/DMSShell.qml
+@@ -1223,6 +1223,12 @@ Item {
+                     delegate: GlassOSD {} // Yotland
+                 }
+ 
++                Variants {
++                    model: SettingsData.getFilteredScreens("osd")
++
++                    delegate: SizeOSD {} // Yotland
++                }
++
+                 Variants {
+                     model: SettingsData.getFilteredScreens("osd")
+ 
+diff --git a/quickshell/Modules/ControlCenter/ControlCenterContent.qml b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+index c4306ab..877320a 100644
+--- a/quickshell/Modules/ControlCenter/ControlCenterContent.qml
++++ b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+@@ -212,6 +212,28 @@ Rectangle {
+                 anchors.verticalCenter: parent.verticalCenter
+             }
+         }
++        Item {
++            width: parent.width
++            height: Tokens.row
++            ListRow {
++                id: sizeName
++                width: light.nameWidth
++                icon: "text_fields"
++                text: "Size"
++                onClicked: SizeState.set(5)
++            }
++            Slider {
++                anchors.left: sizeName.right
++                anchors.right: parent.right
++                anchors.rightMargin: Tokens.pad
++                anchors.verticalCenter: parent.verticalCenter
++                notches: SizeState.count
++                onDraggingChanged: SizeState.held = dragging
++                Component.onDestruction: SizeState.held = false
++                value: (SizeState.notch - 1) / (SizeState.count - 1)
++                onMoved: v => SizeState.set(1 + v * (SizeState.count - 1))
++            }
++        }
+         ListRule {}
+         ListRow {
+             visible: BatteryService.batteryAvailable
+diff --git a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
+index b72fe8d..bc9b184 100644
+--- a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
++++ b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
+@@ -98,7 +98,12 @@ DankPopout {
+         StateUtils.toggleSection(root, section);
+     }
+ 
+-    popupWidth: Tokens.panel
++    popupWidth: heldWidth || Tokens.panel
++    property int heldWidth: 0 // under a hand on Size it must not move
++    Connections {
++        target: SizeState
++        function onHeldChanged() { root.heldWidth = SizeState.held ? Tokens.panel : 0; }
++    }
+     popupHeight: targetPopupHeight
+     triggerWidth: 80
+     positioning: ""
+diff --git a/quickshell/Modules/DankBar/DankBarBody.qml b/quickshell/Modules/DankBar/DankBarBody.qml
+index d0537fb..dfaf4da 100644
+--- a/quickshell/Modules/DankBar/DankBarBody.qml
++++ b/quickshell/Modules/DankBar/DankBarBody.qml
+@@ -719,6 +719,7 @@ Item {
+     readonly property real surfaceImplicitWidth: isVertical ? Theme.px(effectiveBarThickness + effectiveSpacing + ((renderBarConfig?.gothCornersEnabled ?? false) && !hasMaximizedToplevel ? _wingR : 0), _dpr) + _shadowBuffer : 0
+ 
+     Component.onCompleted: {
++        surfaceExclusiveZone = zoneNow; // no longer bound: zoneRest
+         updateGpuTempConfig();
+         _updateBackgroundAlpha();
+         _updateHasMaximizedToplevel();
+@@ -804,7 +805,11 @@ Item {
+ 
+     readonly property bool reserveExclusiveWhenAutoHidden: FrameTransitionState.effectiveFrameEnabled && usesFrameBarChrome && !!barWindow.screen && SettingsData.isScreenInPreferences(barWindow.screen, SettingsData.frameScreenPreferences)
+ 
+-    readonly property real surfaceExclusiveZone: (!(barConfig?.visible ?? true) || (topBarCore.autoHide && !barWindow.reserveExclusiveWhenAutoHidden)) ? -1 : (barWindow.effectiveBarThickness + effectiveSpacing + (usesFrameBarChrome ? 0 : (barConfig?.bottomGap ?? 0)))
++    // Yotland: another size → the bar draws it at once, the windows make room once, together with Hyprland's own gap (yotland_size)
++    property real surfaceExclusiveZone: zoneNow
++    onZoneNowChanged: Math.abs(zoneNow - surfaceExclusiveZone) > 0.1 && zoneNow > 0 && surfaceExclusiveZone > 0 ? zoneRest.restart() : (surfaceExclusiveZone = zoneNow)
++    Timer { id: zoneRest; interval: 350; onTriggered: barWindow.surfaceExclusiveZone = barWindow.zoneNow }
++    readonly property real zoneNow: (!(barConfig?.visible ?? true) || (topBarCore.autoHide && !barWindow.reserveExclusiveWhenAutoHidden)) ? -1 : (barWindow.effectiveBarThickness + effectiveSpacing + (usesFrameBarChrome ? 0 : (barConfig?.bottomGap ?? 0)))
+ 
+     readonly property alias inputMaskItem: inputMask
+ 
+diff --git a/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml b/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml
+index 2d61349..ce9c928 100644
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml
+@@ -33,9 +33,9 @@ Row {
+         return best;
+     }
+ 
+-    readonly property real tall: px(Tokens.text * 1.3)
+-    readonly property real inset: px(Tokens.text * 0.13)
+-    spacing: px(Tokens.text * 0.42)
++    readonly property real tall: px(Tokens.label * 1.3)
++    readonly property real inset: px(Tokens.label * 0.13)
++    spacing: px(Tokens.label * 0.42)
+ 
+     Repeater {
+         id: all
+@@ -55,7 +55,7 @@ Row {
+                 id: box
+                 width: root.px((root.tall - 2 * root.inset) * Math.max(0.5, Math.min(2.4, space.drawn?.shape ?? 1.6))) + 2 * root.inset
+                 height: root.tall
+-                radius: Tokens.text * 0.28
++                radius: Tokens.label * 0.28
+                 color: "transparent"
+                 border.width: root.px(space.here ? 1.5 : 1)
+                 border.color: space.live?.urgent ? Theme.error : Theme.withAlpha(root.ink, space.here ? 1 : root.elsewhere.includes(space.ws) || root.pointed === space.ws ? 0.75 : space.empty ? 0.3 : 0.5)
+@@ -108,7 +108,7 @@ Row {
+                 id: name
+                 anchors.left: box.right
+                 height: parent.height
+-                width: space.here ? root.px(Math.min(word.implicitWidth, Tokens.text * 9) + Tokens.text * 0.85) : 0
++                width: space.here ? root.px(Math.min(word.implicitWidth, Tokens.label * 9) + Tokens.label * 0.85) : 0
+                 opacity: space.here ? 1 : 0
+                 visible: width > 0
+                 clip: width < word.x + word.width
+@@ -125,13 +125,13 @@ Row {
+                 }
+                 StyledText {
+                     id: word
+-                    x: Tokens.text * 0.5
+-                    width: Math.min(implicitWidth, Tokens.text * 9)
++                    x: Tokens.label * 0.5
++                    width: Math.min(implicitWidth, Tokens.label * 9)
+                     anchors.verticalCenter: parent.verticalCenter
+                     text: Outlines.label(space.live?.name, space.ws)
+                     elide: Text.ElideRight
+                     wrapMode: Text.NoWrap
+-                    font.pixelSize: Tokens.text
++                    font.pixelSize: Tokens.label
+                     color: root.ink
+                 }
+             }
+diff --git a/quickshell/Modules/Dock/DockAppButton.qml b/quickshell/Modules/Dock/DockAppButton.qml
+index 2ffeeb9..8abcb9d 100644
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -30,7 +30,7 @@ Item {
+     property bool showTooltip: mouseArea.containsMouse && !dragging
+     property var cachedDesktopEntry: null
+     property real actualIconSize: 40
+-    property bool shouldShowIndicator: {
++    readonly property bool running: {
+         if (!appData)
+             return false;
+         if (appData.type === "window")
+@@ -414,7 +414,7 @@ Item {
+             const axisOffset = isVertical ? (mouse.y - dragStartPos.y) : (mouse.x - dragStartPos.x);
+             dragAxisOffset = axisOffset;
+ 
+-            const spacing = Math.min(8, Math.max(4, actualIconSize * 0.08));
++            const spacing = Math.round(actualIconSize * 0.35);
+             const itemSize = actualIconSize * 1.2 + spacing;
+             const slotOffset = Math.round(axisOffset / itemSize);
+             const newTargetIndex = Math.max(0, Math.min(dockApps.pinnedAppCount - 1, originalIndex + slotOffset));
+@@ -531,13 +531,15 @@ Item {
+             smooth: true
+             asynchronous: true
+             visible: status === Image.Ready && !coreIcon.visible
+-            opacity: root.isMinimized ? 0.4 : 1
+-            layer.enabled: appData && (appData.appId === "org.quickshell" || appData.appId === "com.danklinux.dms")
++            opacity: root.isMinimized ? 0.4 : root.running ? 1 : 0.6
++            // Yotland: no dots. What is not running is paler
++            readonly property bool own: appData && (appData.appId === "org.quickshell" || appData.appId === "com.danklinux.dms")
++            layer.enabled: own || !root.running
+             layer.smooth: true
+             layer.mipmap: true
+             layer.effect: MultiEffect {
+-                saturation: 0
+-                colorization: 1
++                saturation: iconImg.own ? 0 : -0.75
++                colorization: iconImg.own ? 1 : 0
+                 colorizationColor: Theme.primary
+             }
+         }
+@@ -582,138 +584,5 @@ Item {
+             visible: !coreIcon.visible && iconImg.status !== Image.Ready && appData && appData.appId && Paths.isSteamApp(appData.appId)
+             opacity: root.isMinimized ? 0.4 : 1
+         }
+-
+-        Loader {
+-            readonly property real indicatorOffset: SettingsData.dockSpacing / 2 + 1.4
+-
+-            width: item ? item.implicitWidth : 0
+-            height: item ? item.implicitHeight : 0
+-
+-            x: !root.isVertical ? Math.round((parent.width - width) / 2) : (SettingsData.dockPosition === SettingsData.Position.Right ? parent.width - width + indicatorOffset : -indicatorOffset)
+-            y: root.isVertical ? Math.round((parent.height - height) / 2) : (SettingsData.dockPosition === SettingsData.Position.Bottom ? parent.height - height + indicatorOffset : -indicatorOffset)
+-
+-            sourceComponent: root.isVertical ? columnIndicator : rowIndicator
+-            visible: root.shouldShowIndicator
+-        }
+-    }
+-
+-    Component {
+-        id: rowIndicator
+-
+-        Row {
+-            spacing: Theme.spacingXXS
+-            width: implicitWidth
+-            height: implicitHeight
+-
+-            Repeater {
+-                model: {
+-                    if (!appData)
+-                        return 0;
+-                    if (appData.type === "grouped") {
+-                        return Math.min(appData.windowCount, 4);
+-                    } else if (appData.type === "window" || appData.isRunning) {
+-                        return 1;
+-                    }
+-                    return 0;
+-                }
+-
+-                Rectangle {
+-                    width: {
+-                        if (SettingsData.dockIndicatorStyle === "circle") {
+-                            return Math.max(4, actualIconSize * 0.1);
+-                        }
+-                        return appData && appData.type === "grouped" && appData.windowCount > 1 ? Math.max(3, actualIconSize * 0.1) : Math.max(6, actualIconSize * 0.2);
+-                    }
+-                    height: {
+-                        if (SettingsData.dockIndicatorStyle === "circle") {
+-                            return Math.max(4, actualIconSize * 0.1);
+-                        }
+-                        return Math.max(2, actualIconSize * 0.05);
+-                    }
+-                    radius: SettingsData.dockIndicatorStyle === "circle" ? width / 2 : Theme.cornerRadius
+-                    color: {
+-                        if (!appData) {
+-                            return "transparent";
+-                        }
+-
+-                        if (appData.type !== "grouped" || appData.windowCount === 1) {
+-                            if (isWindowFocused) {
+-                                return Theme.surfaceText;
+-                            }
+-                            return Theme.surfaceTextSecondary;
+-                        }
+-
+-                        if (appData.type === "grouped" && appData.windowCount > 1) {
+-                            const groupToplevels = getGroupedToplevels();
+-                            if (index < groupToplevels.length && groupToplevels[index].activated) {
+-                                return Theme.surfaceText;
+-                            }
+-                        }
+-
+-                        return Theme.surfaceTextSecondary;
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+-    Component {
+-        id: columnIndicator
+-
+-        Column {
+-            spacing: Theme.spacingXXS
+-            width: implicitWidth
+-            height: implicitHeight
+-
+-            Repeater {
+-                model: {
+-                    if (!appData)
+-                        return 0;
+-                    if (appData.type === "grouped") {
+-                        return Math.min(appData.windowCount, 4);
+-                    } else if (appData.type === "window" || appData.isRunning) {
+-                        return 1;
+-                    }
+-                    return 0;
+-                }
+-
+-                Rectangle {
+-                    width: {
+-                        if (SettingsData.dockIndicatorStyle === "circle") {
+-                            return Math.max(4, actualIconSize * 0.1);
+-                        }
+-                        return Math.max(2, actualIconSize * 0.05);
+-                    }
+-                    height: {
+-                        if (SettingsData.dockIndicatorStyle === "circle") {
+-                            return Math.max(4, actualIconSize * 0.1);
+-                        }
+-                        return appData && appData.type === "grouped" && appData.windowCount > 1 ? Math.max(3, actualIconSize * 0.1) : Math.max(6, actualIconSize * 0.2);
+-                    }
+-                    radius: SettingsData.dockIndicatorStyle === "circle" ? width / 2 : Theme.cornerRadius
+-                    color: {
+-                        if (!appData) {
+-                            return "transparent";
+-                        }
+-
+-                        if (appData.type !== "grouped" || appData.windowCount === 1) {
+-                            if (isWindowFocused) {
+-                                return Theme.surfaceText;
+-                            }
+-                            return Theme.surfaceTextSecondary;
+-                        }
+-
+-                        if (appData.type === "grouped" && appData.windowCount > 1) {
+-                            const groupToplevels = getGroupedToplevels();
+-                            if (index < groupToplevels.length && groupToplevels[index].activated) {
+-                                return Theme.surfaceText;
+-                            }
+-                        }
+-
+-                        return Theme.surfaceTextSecondary;
+-                    }
+-                }
+-            }
+-        }
+     }
+ }
+diff --git a/quickshell/Modules/Dock/DockApps.qml b/quickshell/Modules/Dock/DockApps.qml
+index ac8f842..a7c3727 100644
+--- a/quickshell/Modules/Dock/DockApps.qml
++++ b/quickshell/Modules/Dock/DockApps.qml
+@@ -24,6 +24,7 @@ Item {
+     property bool overflowExpanded: false
+     property int overflowItemCount: 0
+ 
++    readonly property int shown: repeater.dockItems.filter(i => !i.isInOverflow || overflowExpanded).length
+     readonly property real baseImplicitWidth: isVertical ? baseAppHeight : baseAppWidth
+     readonly property real baseImplicitHeight: isVertical ? baseAppWidth : baseAppHeight
+     readonly property real baseAppWidth: {
+@@ -48,7 +49,13 @@ Item {
+     implicitWidth: isVertical ? appLayout.height : appLayout.width
+     implicitHeight: isVertical ? appLayout.width : appLayout.height
+ 
++    property var firstSeen: [] // windows by age
++
+     function dockIndexToPinnedIndex(dockIndex) {
++        const app = repeater.dockItems[dockIndex]?.appId;
++        const at = (SessionData.pinnedApps || []).findIndex(a => Paths.moddedAppId(a) === app);
++        if (at >= 0) // a pinned app may have several icons, one per window
++            return at;
+         if (!SettingsData.dockLauncherEnabled)
+             return dockIndex;
+ 
+@@ -97,7 +104,7 @@ Item {
+         Flow {
+             id: layoutFlow
+             flow: root.isVertical ? Flow.TopToBottom : Flow.LeftToRight
+-            spacing: Math.min(8, Math.max(4, root.iconSize * 0.08))
++            spacing: Math.round(root.iconSize * 0.35) // Yotland: 1.55 icons from one centre to the next
+ 
+             Repeater {
+                 id: repeater
+@@ -299,7 +306,13 @@ Item {
+                         runningAppIds.add(finalAppId);
+                     });
+ 
+-                    const remainingWindowItems = windowItems.slice();
++                    // Yotland: first come, first placed, so icons stay put when windows move; one app's windows stand together
++                    const now = windowItems.map(i => i.uniqueKey);
++                    root.firstSeen = [...root.firstSeen.filter(k => now.includes(k)), ...now.filter(k => !root.firstSeen.includes(k))];
++                    const age = i => root.firstSeen.indexOf(i.uniqueKey);
++                    const appAge = {};
++                    windowItems.sort((a, b) => age(a) - age(b)).forEach(i => appAge[i.appId] = appAge[i.appId] ?? age(i));
++                    let remainingWindowItems = windowItems.slice().sort((a, b) => appAge[a.appId] - appAge[b.appId] || age(a) - age(b));
+ 
+                     pinnedApps.forEach(rawAppId => {
+                         const appId = Paths.moddedAppId(rawAppId);
+@@ -319,17 +332,18 @@ Item {
+                             return;
+                         }
+ 
+-                        const matchIndex = remainingWindowItems.findIndex(item => item.appId === appId);
++                        const mine = remainingWindowItems.filter(item => item.appId === appId);
++                        remainingWindowItems = remainingWindowItems.filter(item => item.appId !== appId);
+ 
+-                        if (matchIndex !== -1) {
+-                            const windowItem = remainingWindowItems.splice(matchIndex, 1)[0];
+-                            windowItem.isPinned = true;
+-                            windowItem.uniqueKey = "pinned_" + appId;
+-                            if (!windowItem.isCoreApp && coreAppData) {
+-                                windowItem.isCoreApp = true;
+-                                windowItem.coreAppData = coreAppData;
+-                            }
+-                            items.push(windowItem);
++                        if (mine.length) {
++                            mine.forEach(windowItem => {
++                                windowItem.isPinned = true;
++                                if (!windowItem.isCoreApp && coreAppData) {
++                                    windowItem.isCoreApp = true;
++                                    windowItem.coreAppData = coreAppData;
++                                }
++                                items.push(windowItem);
++                            });
+                         } else {
+                             items.push({
+                                 uniqueKey: "pinned_" + appId,
+@@ -345,7 +359,7 @@ Item {
+                         }
+                     });
+ 
+-                    root.pinnedAppCount = pinnedApps.length + (SettingsData.dockLauncherEnabled ? 1 : 0);
++                    root.pinnedAppCount = items.length + (SettingsData.dockLauncherEnabled ? 1 : 0);
+                     insertLauncher(items);
+ 
+                     if (pinnedApps.length > 0 && remainingWindowItems.length > 0) {
+diff --git a/quickshell/Modules/Dock/DockBody.qml b/quickshell/Modules/Dock/DockBody.qml
+index acfb06a..a4d7629 100644
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -40,7 +40,8 @@ Item {
+ 
+     readonly property int hasApps: dockApps.implicitWidth > 0 || dockApps.implicitHeight > 0
+ 
+-    readonly property real widgetHeight: SettingsData.dockIconSize
++    // many windows: the icons shrink so the row stays on the screen
++    readonly property real widgetHeight: Math.min(SettingsData.dockIconSize, Math.floor((isVertical ? dock.screen?.height ?? 1080 : dock.screen?.width ?? 1920) * 0.92 / (1.55 * Math.max(1, dockApps.shown))))
+     readonly property real effectiveBarHeight: dockGeometry.visualThickness
+     function getBarHeight(barConfig) {
+         if (!barConfig)
+@@ -740,48 +741,10 @@ Item {
+                     height: implicitHeight
+ 
+                     // Avoid an offscreen texture seam where the connected dock meets the frame.
+-                    layer.enabled: false // the shade reaches past the icons
++                    layer.enabled: false
+                     clip: false
+ 
+-                    // Yotland: a shelf, no plate. A soft shade without an edge, one line under the icons
+-                    Repeater {
+-                        model: 2
+-                        Rectangle {
+-                            required property int index
+-                            anchors.horizontalCenter: parent.horizontalCenter
+-                            y: -parent.height * 0.35
+-                            width: parent.width * (index ? 1.5 : 1.12)
+-                            height: parent.height * 1.6
+-                            rotation: 0
+-                            gradient: Gradient {
+-                                orientation: Gradient.Horizontal
+-                                GradientStop { position: 0; color: "transparent" }
+-                                GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0.13) }
+-                                GradientStop { position: 0.7; color: Qt.rgba(0, 0, 0, 0.13) }
+-                                GradientStop { position: 1; color: "transparent" }
+-                            }
+-                            layer.enabled: true
+-                            layer.effect: MultiEffect {
+-                                autoPaddingEnabled: true
+-                                blurEnabled: true
+-                                blurMax: 64
+-                                blur: 1
+-                            }
+-                        }
+-                    }
+-                    Rectangle {
+-                        anchors.bottom: parent.bottom
+-                        anchors.horizontalCenter: parent.horizontalCenter
+-                        width: parent.width + Theme.spacingL * 2
+-                        height: 1
+-                        gradient: Gradient {
+-                            orientation: Gradient.Horizontal
+-                            GradientStop { position: 0; color: "transparent" }
+-                            GradientStop { position: 0.12; color: Qt.rgba(1, 1, 1, 0.5) }
+-                            GradientStop { position: 0.88; color: Qt.rgba(1, 1, 1, 0.5) }
+-                            GradientStop { position: 1; color: "transparent" }
+-                        }
+-                    }
++                    // Yotland: the icons alone. No plate, no shade, no line
+ 
+                     // Sync dockBackground geometry to ConnectedModeState
+                     onXChanged: dockChromeSync.schedule()
+diff --git a/quickshell/Modules/Dock/DockLauncherButton.qml b/quickshell/Modules/Dock/DockLauncherButton.qml
+index 48b792c..2af86dd 100644
+--- a/quickshell/Modules/Dock/DockLauncherButton.qml
++++ b/quickshell/Modules/Dock/DockLauncherButton.qml
+@@ -166,7 +166,7 @@ Item {
+             const axisOffset = isVertical ? (mouse.y - dragStartPos.y) : (mouse.x - dragStartPos.x);
+             dragAxisOffset = axisOffset;
+ 
+-            const spacing = Math.min(8, Math.max(4, actualIconSize * 0.08));
++            const spacing = Math.round(actualIconSize * 0.35);
+             const itemSize = actualIconSize * 1.2 + spacing;
+             const slotOffset = Math.round(axisOffset / itemSize);
+             const newTargetIndex = Math.max(0, Math.min(dockApps.pinnedAppCount, originalIndex + slotOffset));
+diff --git a/quickshell/Modules/OSD/SizeOSD.qml b/quickshell/Modules/OSD/SizeOSD.qml
+new file mode 100644
+index 0000000..3dedaff
+--- /dev/null
++++ b/quickshell/Modules/OSD/SizeOSD.qml
+@@ -0,0 +1,60 @@
++// Yotland: the size as an OSD (same place as brightness/volume). Shows when ~/.local/state/yotland/size.json is written
++// (`ui-size + - show`); what it sets: Common/SizeState.qml
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import qs.Common
++import qs.Widgets
++import qs.DankCommon.Common
++import qs.DankCommon.Ds as Ds
++
++DankOSD {
++    id: root
++
++    property bool _loaded: false
++
++    osdWidth: Math.min(216, screenWidth - Theme.spacingM * 2)
++    osdHeight: 40 + Theme.spacingS * 2
++    autoHideInterval: 3000
++    enableMouseInteraction: true
++
++    FileView {
++        path: Quickshell.env("HOME") + "/.local/state/yotland/size.json"
++        watchChanges: true
++        onFileChanged: reload()
++        onLoadFailed: root._loaded = true // new machine: no file yet, the first press must show
++        onLoaded: {
++            if (root._loaded && !SizeState.byHand) // every write shows it, the same level too: `ui-size show`
++                root.show();
++            root._loaded = true;
++        }
++    }
++
++    content: Item {
++        anchors.fill: parent
++
++        MouseArea {
++            anchors.fill: parent
++            onClicked: root.hide()
++        }
++
++        DankIcon {
++            id: disc
++            name: "text_fields"
++            color: Theme.surfaceText
++            size: Tokens.icon
++            x: Theme.spacingM
++            anchors.verticalCenter: parent.verticalCenter
++        }
++        Ds.Slider {
++            anchors.left: disc.right
++            anchors.leftMargin: Theme.spacingM
++            anchors.right: parent.right
++            anchors.rightMargin: Theme.spacingM
++            anchors.verticalCenter: parent.verticalCenter
++            notches: SizeState.count
++            value: (SizeState.notch - 1) / (SizeState.count - 1)
++            onMoved: v => { SizeState.set(1 + v * (SizeState.count - 1)); resetHideTimer(); }
++        }
++    }
++}

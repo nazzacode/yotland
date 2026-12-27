@@ -52,7 +52,7 @@ PluginComponent {
     }
 
     ccWidgetIcon: "blur_on"
-    ccWidgetPrimaryText: "Glass"
+    ccWidgetPrimaryText: "Desktop glass"
     ccWidgetSecondaryText: level < 0.15 ? "Clear" : level > 0.85 ? "Tinted" : Math.abs(level - 0.5) < 0.01 ? "Default" : Math.round(level * 100) + "%"
     ccWidgetIsActive: Math.abs(level - 0.5) >= 0.01
 

@@ -26,7 +26,7 @@ The modifier says what kind of thing happens:
 | `Super` | go | `hjkl` focus | `0`–`b` | `,` `.` |
 | `Super+Shift` | move, send | `hjkl` move | `0`–`b` send | `,` `.` send |
 | `Super+Ctrl` | rearrange | `hjkl` swap | | `,` `.` move workspace |
-| `Super+Alt` | system | glass level | | bar to next screen |
+| `Super+Alt` | a little more or less | `jk` volume, `hl` brightness, `↑↓` glass | | |
 
 [All of them](generated/keys.md).
 
@@ -47,20 +47,23 @@ Everything always fits the screen; nothing scrolls. Each workspace remembers its
 
 ## The menu
 
-Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `d g l` makes the glass more tinted. After a quarter of a second the choices appear. If something has a direct key, the menu shows it next to the entry. `/` searches the whole menu.
+Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `d g l` makes the glass stronger. After a quarter of a second the choices appear. If something has a direct key, the menu shows it next to the entry. `/` searches the whole menu.
 
 ![The menu after a tap on Super](img/menu.webp)
 
 ## Glass
 
-`Super+Alt+-` clearer, `Super+Alt+=` more tinted, `Super+Alt+0` back. One level for the bar, its popups, the tabs and the terminal. There is a slider in the control centre too. `Super+Shift+T` switches between dark and light.
+One slider, one line: solid light at the left end, clear in the middle, solid dark at the right end. It is in the control centre, and `Super+Alt+G` brings it up. `Super+Alt+↑` more, `Super+Alt+↓` less, `Super+Alt+0` back. It sets the bar, its popups, the tabs and the terminal. `Super+Shift+T` switches between dark and light.
+
+The glass never gets so clear that text on it stops being readable. How that is worked out: [`design/SPEC.md`](../desktop/design/SPEC.md).
 
 ## Bar and wallpaper
 
-- `Super+P` hides the bar. `Super+Shift+P` switches between pills (above) and plain text (below):
-
-  ![The same bar twice, as pills and as plain text](img/bar.webp)
-- `Super+Alt+M` moves the full bar to the next screen; the others keep the workspaces
-- `Super+N` shows a dock, for the mouse
+- The bar is plain text on the wallpaper. It is dark or light by what is behind it, measured for each wallpaper. `Super+U` hides it.
+- `Super+[` opens the calendar, `Super+]` the control centre
+- Tap `Super`, `d`, `l` for its look: pills instead of plain text, at the bottom instead of the top, workspaces as words or drawn small
+- Twelve workspaces, all of them always in the bar. `/etc/yotland/root/bin/yot-workspaces 8` makes it eight; 1 to 16
+- The dock shows on an empty workspace and leaves when a window opens. Push the bottom edge to see it, `Super+N` turns it off
+- Everything larger or smaller: the Size slider in the control centre
 - `Super+O` overview, `Super+Shift+V` clipboard
 - `Super+W` picks a wallpaper

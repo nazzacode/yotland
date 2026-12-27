@@ -1,6 +1,6 @@
 {
     "id": "glassLevel",
-    "name": "Glass",
+    "name": "Desktop glass",
     "description": "Liquid Glass level slider (clear ↔ tinted), drives bin/glass-level",
     "version": "1.0.0",
     "author": "Yotland",

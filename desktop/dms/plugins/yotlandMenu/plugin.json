@@ -1,0 +1,12 @@
+{
+    "id": "yotlandMenu",
+    "name": "Yotland",
+    "description": "Yotland's mark = the system menu: version, settings, lock, sleep, log out, restart, power off",
+    "version": "1.0.0",
+    "author": "Yotland",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./YotlandMenu.qml",
+    "icon": "deployed_code",
+    "permissions": ["settings_read", "process"]
+}

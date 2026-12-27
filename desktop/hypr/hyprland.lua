@@ -83,6 +83,20 @@ end
 local hl_on, hl_timer = hl.on, hl.timer
 hl.on = function(ev, f, ...) return hl_on(ev, guard(ev, f), ...) end
 hl.timer = function(f, ...) return hl_timer(guard("timer", f), ...) end
+-- The bar can draw every workspace with its windows (DMS WorkspaceOutlines). Hyprland has no event for "a tile changed size" →
+-- one "custom>>shape" shortly after a layout has placed windows, at most four a second during a drag
+local shape_due = false
+local function shape()
+  if shape_due then return end
+  shape_due = true
+  hl.timer(function() shape_due = false; hl.dispatch(hl.dsp.event("shape")) end, { timeout = 250, type = "oneshot" })
+end
+local add_layout = hl.layout.register
+hl.layout.register = function(name, l)
+  local place = l.recalculate
+  l.recalculate = function(ctx) shape(); return place(ctx) end
+  return add_layout(name, l)
+end
 -- M-/ key sheet: right-edge column in the apgo shell (Arpeggio's shell/Sheet.qml); not running → start, retry
 local arp_shell    = arpeggio .. "/shell"
 local cheat_toggle = "qs ipc -p " .. arp_shell .. " call apgo sheet || { qs -p " .. arp_shell .. " -n -d && sleep 1 && qs ipc -p " .. arp_shell .. " call apgo sheet; }"
@@ -100,10 +114,12 @@ local host = {
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = host.scale })
 for _, m in ipairs(set.monitors or {}) do hl.monitor(m) end -- yotland.host.monitors; DMS Displays (dms/outputs.lua) loads later and wins
 -- workspaces: hex labels 0..b on Hyprland ids 1..12 (ids must be ≥1), label = hex(id-1); M-0..b.
--- All 12 always exist, so the DMS bar switcher lists them, empty ones too. Bar shows the name = label.
+-- 12 unless you say otherwise: WS = 1 to 16 (workspaces.lua, bin/yot-workspaces).
+-- All of them always exist, so the DMS bar switcher lists them, empty ones too. Bar shows the name = label.
 -- names (M-S-n) persist in ~/.local/state/yotland/shared/workspace-names.json { "1": "0 code" } (id → name).
--- shared/ is a Syncthing folder → same names on every host; ws-names-watch reapplies on change
-local label = function(id) return (id >= 1 and id <= 12) and ("%x"):format(id - 1) or nil end
+-- shared/ can be a synced folder → same names on every computer; ws-names-watch reapplies on change
+local WS = dofile(root .. "/hypr/workspaces.lua")
+local label = function(id) return (id >= 1 and id <= WS) and ("%x"):format(id - 1) or nil end
 local state_dir = (function()
   local x = os.getenv("XDG_STATE_HOME")
   return ((x and x ~= "") and x or (os.getenv("HOME") .. "/.local/state")) .. "/yotland"
@@ -142,20 +158,19 @@ local names = (function()
   local set = function(id, name)
     local t, k = load(), tostring(id)
     local v = (name ~= "" and name ~= k and name ~= label(id)) and name or nil
-    if t[k] == v and exists(path) then return end -- no-op write would ping-pong through Syncthing
+    if t[k] == v and exists(path) then return end -- no-op write would ping-pong through a synced folder
     t[k] = v
     save(t)
   end
   return { load = load, set = set }
 end)()
 local saved = names.load()
-local ws_layout = {} -- per-ws layout overrides (id → layout); the rest follow general.layout (lua:tabstack) / M-\
-for i = 1, 12 do hl.workspace_rule({ workspace = tostring(i), persistent = true, default_name = saved[tostring(i)] or label(i), layout = ws_layout[i] }) end
--- no stray ws: all of 1..12 exist, so a new/returning output gets a fresh id (13, 14…) and shows that.
+for i = 1, WS do hl.workspace_rule({ workspace = tostring(i), persistent = true, default_name = saved[tostring(i)] or label(i) }) end
+-- no stray ws: all of 1..WS exist, so a new/returning output gets a fresh id (13, 14…) and shows that.
 -- → a screen showing a stray adopts a hex ws: where you were if that lives there (sleep/replug), else the highest
 -- empty hidden one (2nd screen). Stray's windows follow; the empty stray dies. Keyboard focus stays put.
-local hex_ws = function(ws) return ws and ws.id >= 1 and ws.id <= 12 end
-local last_ws = (function() local ws = hl.get_active_workspace(); return hex_ws(ws) and ws.id or 1 end)()
+local hex_ws = function(ws) return ws and ws.id >= 1 and ws.id <= WS end
+local last_ws = (function() local ws = hl.get_active_workspace(); return hex_ws(ws) and ws.id or ws and ws.id > WS and WS or 1 end)()
 hl.on("workspace.active", function(ws) if hex_ws(ws) and ws.monitor and ws.monitor.name ~= "FALLBACK" then last_ws = ws.id end end)
 local function adopt(name)
   local mon = name and name ~= "FALLBACK" and hl.get_monitor(name)
@@ -167,7 +182,7 @@ local function adopt(name)
   else
     local shown = {}
     for _, m in ipairs(hl.get_monitors() or {}) do if m.active_workspace then shown[m.active_workspace.id] = true end end
-    for id = 12, 1, -1 do
+    for id = WS, 1, -1 do
       if not shown[id] and hl.get_workspace(id) and #(hl.get_workspace_windows(id) or {}) == 0 then target = id; break end
     end
   end
@@ -179,7 +194,16 @@ local function adopt(name)
   if focused and focused ~= name then hl.dispatch(hl.dsp.focus({ monitor = focused })) end
 end
 local function adopt_all() for _, m in ipairs(hl.get_monitors() or {}) do pcall(adopt, m.name) end end
-local bar_screen = part("bar") and (base .. "/bin/bar-screen") or "true" -- full DMS bar on one screen, ws pill alone on the rest (M-A-m moves it)
+-- fewer than before the reload: what sat on the ones now gone goes to the last one left (and joins its tabs).
+-- Before adopt: that would scatter it
+local function gather()
+  local left = {}
+  for _, ws in ipairs(hl.get_workspaces() or {}) do
+    if ws.id > WS then for _, w in ipairs(hl.get_workspace_windows(ws.id) or {}) do left[#left + 1] = w.address end end
+  end
+  for _, a in ipairs(left) do yotland_send(a, WS) end
+end
+local bar_screen = part("bar") and (base .. "/bin/bar-screen") or "true" -- full DMS bar on one screen, the workspaces alone on the rest
 hl.on("monitor.added", function() hl.timer(function() adopt_all(); hl.exec_cmd(bar_screen) end, { timeout = 300, type = "oneshot" }) end)
 -- reload re-homes every persistent ws onto one screen → snapshot ws → screen
 -- + what each screen showed, put it back after
@@ -207,7 +231,7 @@ local function rehome(snap)
   adopt_all()
 end
 local snap0 = snapshot()
-hl.on("config.reloaded", function() hl.timer(function() pcall(rehome, snap0) end, { timeout = 300, type = "oneshot" }) end) -- re-homing lands after the event
+hl.on("config.reloaded", function() hl.timer(function() local ok, err = pcall(gather); pcall(rehome, snap0); if not ok then error(err) end end, { timeout = 300, type = "oneshot" }) end) -- re-homing lands after the event
 
 ---------------- env ----------------
 hl.env("XCURSOR_SIZE", "24")
@@ -251,11 +275,12 @@ hl.on("config.reloaded", function() hl.exec_cmd("sleep 0.5; " .. base .. "/bin/g
 for _, m in ipairs({ "dms.colors", "dms.layout", "dms.outputs" }) do pcall(require, m) end
 
 hl.layer_rule({ name = "dms-glass", match = { namespace = "^dms:.*" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- rules full-match: "^dms" alone never matched
+hl.layer_rule({ name = "dock-plain", match = { namespace = "^dms:dock$" }, blur = false }) -- icons with a soft shade of their own (DockGround): blur under it would end in a ragged line
 hl.layer_rule({ name = "plain-bar", match = { namespace = "^bar-plain$" }, no_anim = true }) -- bars style plain: no blur, the scrim is a gradient
 hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^(yotland|arpeggio):.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- apgo popup + M-/ sheet
-hl.layer_rule({ name = "which-key-glass", match = { namespace = "^wlr_which_key$" }, blur = true, ignore_alpha = 0.2 })
-hl.layer_rule({ name = "wallpaper-noanim", match = { namespace = "^(neowall.*|mpvpaper|wallpaper.*)$" }, no_anim = true }) -- 11-06: neowall abort → layer unmap fade snapshot → Hyprland 0.56.2 assert in beginSimple → crash → safe mode
-if part("glass") then pcall(require, "glass") end -- liquid glass plugin (glass.lua); above rules stay as fallback if it's absent
+hl.layer_rule({ name = "wallpaper-noanim", match = { namespace = "^(neowall.*|mpvpaper|wallpaper.*)$" }, no_anim = true }) -- neowall abort → layer unmap fade snapshot → Hyprland 0.56.2 assert in beginSimple → crash → safe mode
+local _, glass
+if part("glass") then _, glass = pcall(require, "glass") end -- liquid glass plugin (glass.lua); above rules stay as fallback if it's absent
 
 ---------------- look: calm glass ----------------
 hl.config({
@@ -268,8 +293,9 @@ hl.config({
       inactive_border = rgba(c.fg, "14"),
     },
     resize_on_border = true,
-    layout = part("layout") and "lua:tabstack" or "dwindle", -- ours, below; every ws (M-\ cycles)
+    layout = part("layout") and "lua:tabstack" or "dwindle", -- ours, below; the only one, on every ws
   },
+  dwindle = { preserve_split = true },
   decoration = {
     rounding = ui.radius, -- = DMS cornerRadius (bar pills, popouts)
     rounding_power = 2,
@@ -294,13 +320,11 @@ hl.config({
     disable_splash_rendering = true,
     background_color = "rgb(1c2330)", -- seen only without a wallpaper
     focus_on_activate = true, -- app "activate" requests (e.g. VSCode reopening an already-open folder) switch focus
-    allow_session_lock_restore = true, -- 11-10: DMS (locker) died while locked → stuck dead lock; lets a restarted DMS re-take the lock
+    allow_session_lock_restore = true, -- DMS (locker) died while locked → stuck dead lock; lets a restarted DMS re-take the lock
   },
   ecosystem = { no_update_news = true }, -- "Hyprland updated … rebuild your plugins": the flake pins all of it
-  xwayland = { force_zero_scaling = true }, -- X apps (Bambu Studio) render at native res, not blurry-upscaled at 1.25; DPI via Xft.dpi below
-  dwindle = { preserve_split = true },
+  xwayland = { force_zero_scaling = true }, -- X apps render at native res, not blurry-upscaled at 1.25; DPI via Xft.dpi below
   binds = { movefocus_cycles_groupfirst = true }, -- h/l walk tabs, then on to the neighbour window
-  master = { new_status = "slave" },
   input = {
     kb_layout = host.kb,
     kb_options = host.kb_options,
@@ -310,11 +334,14 @@ hl.config({
 })
 
 ---------------- tabs (native groups) ----------------
+-- tabs in one frame with the window (glass.lua › CASE): glass-tabs draws the hairline around both, in general.col's colours. The
+-- window's own then has α 0, and two different greys, because Hyprland times the focus fade by this colour changing.
+local cased = type(glass) == "table" and glass.cased
 hl.config({
   group = {
     col = {
-      border_active   = rgba(c.fg, "59"),
-      border_inactive = rgba(c.fg, "14"),
+      border_active   = cased and "rgba(ffffff00)" or rgba(c.fg, "59"),
+      border_inactive = cased and "rgba(00000000)" or rgba(c.fg, "14"),
     },
     auto_group = part("layout"), -- new windows join the focused group (tabs by default, see hook below)
     drag_into_group = 2, -- tab in by dropping on the tab bar only: body drops re-slot (tabstack col_drop)
@@ -326,7 +353,7 @@ hl.config({
       font_size = ui.text, -- = DMS bar pill text (dms-design)
       font_weight_active = "medium",
       font_weight_inactive = "normal",
-      height = ui.pill, -- = DMS bar pill
+      height = ui.tab,
       gradients = true,
       -- sit flush on the border, top corners rounded like the window: bar + window read as one tab stack
       gaps_out = 0,
@@ -350,7 +377,7 @@ hl.config({
 
 -- Tabs by default: a new window never reflows the layout, it opens as a tab on the focused window.
 -- Every tiled window is a group (1 tab = no bar, disable_when_only) → auto_group always has a target.
--- Sweep on open/reload re-groups windows split out (M-S-o, M-t) so the next open tabs onto them too.
+-- Sweep on open/reload re-groups windows split out (leader w o, M-t) so the next open tabs onto them too.
 -- Limit: windows opened silently on an unfocused workspace don't join (auto_group follows focus).
 local no_tab = { ["gcr-prompter"] = true, ["Gcr-prompter"] = true }
 local function tabify(w)
@@ -382,7 +409,7 @@ if host.software then
 elseif host.light then
   hl.config({ decoration = { inactive_opacity = 1.0, shadow = { enabled = false }, blur = { passes = 2, vibrancy = 0 } } })
 end
--- light-mode frost = Apple/WinUI recipe (refs 2026-10-14: apple.com saturate(180%) blur(20px) over rgba(250,250,252,.8);
+-- light-mode frost = Apple/WinUI recipe (apple.com saturate(180%) blur(20px) over rgba(250,250,252,.8);
 -- acrylic blur 30, sat 1.25, noise 2%): heavy blur (no shapes survive) + saturated backdrop so wallpaper hue tints the white.
 -- Overrides the light profile's 2 passes: wallpaper blur is cached (new_optimizations), wallpick stands still when covered.
 if c.light and not host.software then
@@ -422,14 +449,27 @@ local gaps = (function() -- selector ("3", "special:scratch") → g; [""] = base
   t[""] = t[""] or { iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih, h = GAPS0.h }
   return t
 end)()
+-- the bar counts towards the gap on its side: v is measured from the screen edge, so top and bottom look alike and the bar costs no height
+local bar_space = function() return part("bar") and ui.edge + ui.bar or 0 end
+local BAR = bar_space()
+local function bar_low() -- `bars edge bottom`; the shell keeps it: 0 top, 1 bottom
+  local f = io.open((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/DankMaterialShell/settings.json", "r")
+  local s = f and f:read("*a") or ""; if f then f:close() end
+  return s:match('"barConfigs".-"position"%s*:%s*(%d)') == "1"
+end
+local LOW = bar_low()
 local function css(v, h) return { top = v, right = h, bottom = v, left = h } end
+local function outer(v, h)
+  local at_bar = math.max(math.min(v, ui.edge), v - BAR)
+  return { top = LOW and v or at_bar, right = h, bottom = LOW and at_bar or v, left = h }
+end
 local function ws_sel(ws) return ws and (ws.id > 0 and tostring(ws.id) or ws.name) end
 local function apply_gaps(sel)
   local g = gaps[sel]
   if sel == "" then
-    hl.config({ general = { gaps_in = css(g.iv, g.ih), gaps_out = css(g.v, g.h) } })
+    hl.config({ general = { gaps_in = css(g.iv, g.ih), gaps_out = outer(g.v, g.h) } })
   else
-    hl.workspace_rule({ workspace = sel, gaps_in = css(g.iv, g.ih), gaps_out = css(g.v, g.h) })
+    hl.workspace_rule({ workspace = sel, gaps_in = css(g.iv, g.ih), gaps_out = outer(g.v, g.h) })
   end
 end
 -- any ws rule makes Hyprland re-home (after this call returns) every persistent ws whose rule has no monitor →
@@ -442,10 +482,20 @@ local function pin_ws()
   end
 end
 for sel in pairs(gaps) do apply_gaps(sel) end
+-- another size (bin/design, bin/ui-size): tabs, corners and the bar's share of the top gap, in place. A reload would shut open menus
+function yotland_size()
+  for k, v in pairs(dofile(root .. "/hypr/design.lua")) do ui[k] = v end
+  BAR, LOW = bar_space(), bar_low()
+  local case = type(glass) == "table" and glass.cased
+  hl.config({ decoration = { rounding = ui.radius }, group = { groupbar = { height = ui.tab + (case and 2 * ui.edge or 0),
+    font_size = ui.text, rounding = ui.radius, gradient_rounding = ui.radius } } })
+  if hl.plugin.glass_tabs and hl.plugin.glass_tabs.font then hl.plugin.glass_tabs.font(ui.font, ui.text) end
+  for sel in pairs(gaps) do apply_gaps(sel) end
+end
 -- ws id → { out = css, gin = css } for lua layouts (tabstack budgets gaps itself)
 local function ws_gaps(id)
   local g = gaps[tostring(id)] or gaps[""]
-  return { out = css(g.v, g.h), gin = css(g.iv, g.ih) }
+  return { out = outer(g.v, g.h), gin = css(g.iv, g.ih) }
 end
 local function save_gaps()
   pcall(os.execute, "mkdir -p '" .. state_dir .. "'")
@@ -507,7 +557,7 @@ local function reset_gaps() set_gaps({ iv = GAPS0.iv, v = GAPS0.v, ih = GAPS0.ih
 local tabstack = dofile(tabstack_dir .. "/layout.lua")(state_dir, ws_gaps, gap_drag)
 
 ---------------- keys ----------------
--- One table → binds + Super+/ cheatsheet (keys.lua writes DMS JSON on reload, so they can't drift).
+-- One table → binds + Super+/ cheatsheet (keys.lua writes its data on reload, so they can't drift).
 -- Emacs notation: M Super · S Shift · C Ctrl · A Alt. Roles: M go · M-S move/send · M-C tabs / workspace → monitor.
 -- DMS rename modal (M-S-n) sends "<id> <name>" → "<label> <name>" (id 1 "code" → "0 code"); empty → just the label.
 -- …and persists the result; applied at start/reload since rules' default_name only hits new workspaces
@@ -532,14 +582,15 @@ hl.dsp.workspace.rename = function(o)
 end
 local function apply_names()
   local t = names.load()
-  for i = 1, 12 do if hl.get_workspace(i) then pcall(hl.dispatch, rename({ workspace = i, name = t[tostring(i)] or label(i) })) end end -- skip not-yet-created (start-up warns)
+  for i = 1, WS do if hl.get_workspace(i) then pcall(hl.dispatch, rename({ workspace = i, name = t[tostring(i)] or label(i) })) end end -- skip not-yet-created (start-up warns)
 end
 yotland_apply_names = apply_names -- global: ws-names-watch runs `hyprctl eval 'yotland_apply_names()'` when a peer syncs names
 hl.on("hyprland.start", apply_names)
 hl.on("config.reloaded", apply_names)
 
--- dwindle M-S-j/k with nothing above/below: side-by-side → stacked (togglesplit; swapsplit if we'd land on the wrong side).
 local function overlaps(a0, a1, b0, b1) return a0 < b1 and b0 < a1 end
+
+-- dwindle (layout part off) M-S-j/k with nothing above/below: side-by-side → stacked (togglesplit; swapsplit if we'd land on the wrong side).
 local function neighbour(w, dir) -- tiled window on w's workspace in direction dir
   for _, o in ipairs(hl.get_workspace_windows(w.workspace.id)) do
     if o.address ~= w.address and not o.floating then
@@ -552,7 +603,7 @@ end
 local function stack_move(dir, plain)
   return function()
     local w = hl.get_active_window()
-    if not w or w.floating or hl.get_config("general.layout") ~= "dwindle" or neighbour(w, dir) then return hl.dispatch(plain) end
+    if not w or w.floating or part("layout") or neighbour(w, dir) then return hl.dispatch(plain) end
     local right, left = neighbour(w, "right"), neighbour(w, "left")
     if not right and not left then return end
     hl.dispatch(hl.dsp.layout("togglesplit")) -- left child → top, right child → bottom
@@ -562,7 +613,7 @@ local function stack_move(dir, plain)
 end
 
 -- M-t: loose window → own new stack (several stacks per ws); lone tab → tab every tiled window on the ws into it; stack → ungroup.
--- into_group only joins the *adjacent* window's group, so retry passes as dwindle reflows around the growing group.
+-- into_group only joins the *adjacent* window's group, so retry passes as the tiles reflow around the growing group.
 local function dir_to(o, g)
   local oy = overlaps(o.at.y, o.at.y + o.size.y, g.at.y, g.at.y + g.size.y)
   local ox = overlaps(o.at.x, o.at.x + o.size.x, g.at.x, g.at.x + g.size.x)
@@ -590,22 +641,17 @@ local function tab_all()
   hl.dispatch(hl.dsp.focus({ window = "address:" .. w.address }))
 end
 
--- M-S-h/l inside a tab group: reorder the tab first, leave the group only from the edge tab.
--- M-S-j/k: plain group-aware move; in dwindle with nothing there, restack (stack_move).
--- lua:tabstack workspaces: col_move.
+-- M-S-hjkl: tiled → tabstack.move. Floating: h/l inside a tab group reorder the tab first, leave the group only from the edge tab.
+-- Without the layout part: dwindle, and j/k with nothing there restacks (stack_move)
 local function tab_move(dir)
   local plain = hl.dsp.window.move({ direction = dir, group_aware = true })
   local vert = dir ~= "left" and dir ~= "right" and stack_move(dir, plain)
   return function()
     local w = hl.get_active_window()
     local g = w and w.group
-    local ws = w and w.workspace
-    local solo = not g or (g.size or 0) < 2
-    -- ws.tiled_layout misreports Lua layouts (0.56: ws 3 said lua:centred) → resolve from our own table
-    local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    if lay == "lua:tabstack" and not w.floating then return tabstack.move(w, dir) end
+    if part("layout") and w and w.workspace and not w.floating then return tabstack.move(w, dir) end
     if vert then return vert() end
-    if solo then return hl.dispatch(plain) end
+    if not g or (g.size or 0) < 2 then return hl.dispatch(plain) end
     local i
     for k, m in ipairs(g.members or {}) do if m.address == w.address then i = k end end
     local edge = (dir == "left" and i == 1) or (dir == "right" and i == g.size)
@@ -676,7 +722,7 @@ local function send(to)
   return function()
     local mon = to.monitor
     if type(mon) == "function" then mon = mon(); if not mon then return end end
-    local w = hl.get_active_window()
+    local w = to.window and hl.get_window("address:" .. to.window) or not to.window and hl.get_active_window()
     if not w then return end
     local a = "address:" .. w.address
     local pop = w.group and (w.group.size or 0) > 1
@@ -688,6 +734,7 @@ local function send(to)
     if not join(hl.get_window(a)) and pop then tabify(hl.get_window(a)) end
   end
 end
+yotland_send = function(address, id) send({ workspace = id, window = address })() end -- global: overview drags a window to another workspace
 
 -- M-Tab / M-S-Tab: next / previous window on this workspace, every tab counted. Order: left → right, top → bottom,
 -- tabs in bar order, floating last; wraps. Previous workspace = leader Tab Tab.
@@ -736,89 +783,35 @@ local function zoom(dv, dh)
     local w = hl.get_active_window()
     if w and w.floating and (w.fullscreen or 0) == 0 then return scratch.grow(w, -dh * 10, -dv * 10) end
     local ws = hl.get_active_workspace()
-    local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    local n = lay == "lua:tabstack" and tabstack.ncols(ws.id) or 0
+    local n = part("layout") and ws and tabstack.ncols(ws.id) or 0
     nudge_gaps(dv, n > 1 and math.floor(dh * (n + 1) / 2 + 0.5) or dh)()
   end
 end
 
--- M-S-f: tile fullscreen (i3 "fullscreen, then un-fullscreen" trick). sync_fullscreen off → the app's own
--- fullscreen request (YouTube button) only tells the client; the window keeps its tile.
---   focused window really fullscreen → drops into its tile, app stays fullscreen
---   a window here in tile fullscreen → back to normal
---   else                             → Zen here: focuses it + tells it to fullscreen the tab's video, which
---                                      lands in the tile = the one-key path. Also arms every window on this
---                                      workspace: the next app fullscreen fills its tile (30 s, then cancels). Workspace-wide because focus is usually
---                                      elsewhere (editor) when the key is hit, not on the video. Pressing
---                                      again re-arms, never cancels: no feedback → people double-press.
--- Leaving fullscreen in the app (Esc) ends the mode too: nothing stays armed. window.fullscreen does not fire
--- for client-only changes → tile_watch polls while a window is tracked. Setting client state alone is not
--- enough: Zen ignores it for the video.
-local tile_fs_state, tile_arm_until, tile_arm_at = {}, 0, 0 -- address → "armed" | "in"
-local ZEN_CLASS, tile_key_timer = "app.zen_browser.zen", nil
+-- A video in its tile: sync_fullscreen off → the app's own fullscreen only tells the client, the window keeps its tile.
+-- Leaving fullscreen in the app (Esc) ends it. window.fullscreen does not fire for client-only changes → poll while one is tracked.
+local tile_fs_state = {} -- address → true
 local tile_watch_gen, tile_timer = 0, nil  -- tile_timer: keeps the pending timer referenced (unreferenced → collected, never fires)
 local function tile_sync(addr, v)
   hl.dispatch(hl.dsp.window.set_prop({ prop = "sync_fullscreen", value = v and "1" or "0", window = "address:" .. addr }))
 end
-local function tile_disarm()
-  for addr, st in pairs(tile_fs_state) do
-    if st == "armed" then tile_sync(addr, true); tile_fs_state[addr] = nil end
-  end
-end
-local function tile_watch_start() -- (re)starts the poll; a newer start retires the older chain
+local function tile_track(addr) -- (re)starts the poll; a newer start retires the older chain
+  tile_fs_state[addr] = true
   tile_watch_gen = tile_watch_gen + 1
   local gen = tile_watch_gen
   local function tick()
     if gen ~= tile_watch_gen then return end
-    local keep, used = {}, false
-    for addr, st in pairs(tile_fs_state) do
-      local w = hl.get_window("address:" .. addr)
+    local keep = {}
+    for a in pairs(tile_fs_state) do
+      local w = hl.get_window("address:" .. a)
       if w then
-        local cl, real = (w.fullscreen_client or 0) == 2, (w.fullscreen or 0) ~= 0
-        if st == "armed" and cl then st, used = "in", true end
-        if st == "in" and (not cl or real) then tile_sync(addr, true) else keep[addr] = st end
+        if (w.fullscreen_client or 0) ~= 2 or (w.fullscreen or 0) ~= 0 then tile_sync(a, true) else keep[a] = true end
       end
     end
     tile_fs_state = keep
-    if used or os.time() >= tile_arm_until then tile_disarm() end -- arm taken by one window, or timed out
-    if next(tile_fs_state) then tile_timer = hl.timer(tick, { timeout = 300, type = "oneshot" }) end
+    if next(keep) then tile_timer = hl.timer(tick, { timeout = 300, type = "oneshot" }) end
   end
   tile_timer = hl.timer(tick, { timeout = 300, type = "oneshot" })
-end
-local function tile_track(addr, st)
-  tile_fs_state[addr] = st
-  if st then tile_watch_start() end
-end
-local function tile_fs(test_ws) -- test_ws: debug only, act on that workspace id without focus
-  local w = not test_ws and hl.get_active_window()
-  local ws = w and w.workspace or hl.get_active_workspace() -- the focused window's own workspace first
-  local wins = hl.get_workspace_windows(test_ws or ws and ws.id) or {}
-  if w and (w.fullscreen or 0) ~= 0 then
-    tile_sync(w.address, false)
-    hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 2, action = "set", window = "address:" .. w.address }))
-    return tile_track(w.address, "in")
-  end
-  if os.time() - tile_arm_at < 2 then return end -- double press right after arming: not an exit
-  local left = false
-  for _, x in ipairs(wins) do
-    if (x.fullscreen or 0) == 0 and (x.fullscreen_client or 0) == 2 then
-      left = true
-      tile_fs_state[x.address] = nil; tile_sync(x.address, true)
-      hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = "set", window = "address:" .. x.address }))
-    end
-  end
-  if left then return end
-  tile_arm_until, tile_arm_at = os.time() + 30, os.time()
-  for _, x in ipairs(wins) do tile_sync(x.address, false); tile_track(x.address, "armed") end
-  -- one key, no click: Zen fullscreens the tab's video itself on F18/XF86Launch9 (zen/config.js).
-  -- Firefox refuses fullscreen in an unfocused window → focus it first. Other apps: arm only.
-  local z = w and w.class == ZEN_CLASS and w
-  for _, x in ipairs(wins) do z = z or x.class == ZEN_CLASS and x end
-  if z then
-    local za = "address:" .. z.address
-    hl.dispatch(hl.dsp.focus({ window = za }))
-    tile_key_timer = hl.timer(function() hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "XF86Launch9", window = za })) end, { timeout = 80, type = "oneshot" })
-  end
 end
 -- M-f, i3 semantics: toggles only the WM side. App put itself fullscreen (YouTube) → M-f drops it into its
 -- tile with the video still filling it; M-f again → full monitor; Esc in the app leaves. A window that M-f
@@ -833,7 +826,7 @@ local function wm_fs(test_addr) -- test_addr: debug only
   if real and cl and not wm_fs_owned[w.address] then -- app-initiated → into the tile
     tile_sync(w.address, false)
     hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 2, action = "set", window = a }))
-    return tile_track(w.address, "in")
+    return tile_track(w.address)
   elseif not real and cl then -- in tile fullscreen → full monitor
     tile_fs_state[w.address] = nil; tile_sync(w.address, true)
     return hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 2, client = 2, action = "set", window = a }))
@@ -841,18 +834,17 @@ local function wm_fs(test_addr) -- test_addr: debug only
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle", window = a }))
   wm_fs_owned[w.address] = not real or nil
 end
-yotland_tile_fs = { track = tile_track, sync = tile_sync, press = tile_fs, wm = wm_fs } -- debug: drive via hyprctl eval
+yotland_tile_fs = { track = tile_track, sync = tile_sync, wm = wm_fs } -- debug: drive via hyprctl eval
 -- reload wipes tile_fs_state but not the window prop → re-adopt windows in tile fullscreen, un-arm the rest
 hl.timer(function()
   for _, w in ipairs(hl.get_windows() or {}) do
-    if (w.fullscreen or 0) == 0 and (w.fullscreen_client or 0) == 2 then tile_track(w.address, "in")
+    if (w.fullscreen or 0) == 0 and (w.fullscreen_client or 0) == 2 then tile_track(w.address)
     else tile_sync(w.address, true) end
   end
 end, { timeout = 300, type = "oneshot" })
 
 -- M-←↓↑→: move the border that way: the one on the arrow side, or the far one at the screen edge
--- (→ with a neighbour right = wider, in the last column = narrower). Tabstack = layoutmsg nudge; other layouts:
--- native relative resize (grows right/down). Floating → grows about its slot anchor (← narrower ↓ shorter ↑ taller → wider).
+-- (→ with a neighbour right = wider, in the last column = narrower). Floating → grows about its slot anchor (← narrower ↓ shorter ↑ taller → wider).
 local function size(dir, px)
   local dx = (dir == "r" and px) or (dir == "l" and -px) or 0
   local dy = (dir == "u" and px) or (dir == "d" and -px) or 0
@@ -860,9 +852,7 @@ local function size(dir, px)
     local w = hl.get_active_window()
     if not w or (w.fullscreen or 0) ~= 0 then return end
     if w.floating then return scratch.grow(w, dx, dy) end
-    local ws = w.workspace
-    local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
-    if lay == "lua:tabstack" then return hl.dispatch(hl.dsp.layout("nudge " .. dir .. " " .. px)) end
+    if part("layout") then return hl.dispatch(hl.dsp.layout("nudge " .. dir .. " " .. px)) end
     hl.dispatch(hl.dsp.window.resize({ x = dx, y = -dy, relative = true }))
   end
 end
@@ -871,18 +861,16 @@ end
 local function reset_size()
   local w = hl.get_active_window()
   if w and w.floating and scratch.is_scratch(w) then return scratch.reset(w) end
-  hl.dispatch(hl.dsp.layout("equalize"))
-  reset_gaps()
+  if part("layout") then hl.dispatch(hl.dsp.layout("equalize")) end
 end
+local function reset_all() reset_size(); reset_gaps() end
 
--- tabstack-only layoutmsg (other layouts: nothing, or `alt` dispatcher)
+-- layoutmsg to tabstack; a floating window, or another layout, gets `alt` instead, or nothing
 local function on_col(m, alt)
   return function()
     local w = hl.get_active_window()
-    local ws = w and w.workspace or hl.get_active_workspace()
-    local lay = ws and (ws_layout[ws.id] or hl.get_config("general.layout"))
     if w and w.floating then return alt and hl.dispatch(alt) end
-    if lay == "lua:tabstack" then return hl.dispatch(hl.dsp.layout(m)) end
+    if part("layout") then return hl.dispatch(hl.dsp.layout(m)) end
     if alt then hl.dispatch(alt) end
   end
 end
@@ -912,33 +900,35 @@ local function keymap(K)
     core("win", "close", one("Windows", "M-q", "close", hl.dsp.window.close())),
     one("Windows", "M-S-q", "force kill (SIGKILL the app: frozen)", force_kill),
     core("win", "fullscreen", one("Windows", "M-f", "fullscreen · app already fullscreen (video) → into its tile", wm_fs)),
-    core("win", "maximise", one("Windows", "M-m", "maximise", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))),
-    one("Windows", "M-S-f", "tile fullscreen: app's fullscreen (video) fills its tile, not the screen", tile_fs),
+    core("win", "mirror", one("Windows", "M-m", "mirror: left ↔ right", on_col("mirror"))),
     one("Windows", "M-v", "float",hl.dsp.window.float({ action = "toggle" })),
     one("Windows", "M-c", "centre: floating → screen middle · tiled → side columns share the room evenly", on_col("centre", hl.dsp.window.center())),
     core("go", "next / prev window", row("Windows", "M-Tab / M-S-Tab", "next / previous window on this ws · walks every tab", {
       { "M-Tab", cycle(1) }, { "M-S-Tab", cycle(-1) },
     }), { "next window", "prev window" }),
     one("Windows", "M-x", "urgent / last window", hl.dsp.focus({ urgent_or_last = true })), -- i3
+    one("Workspaces", "M-S-x", "last workspace: the one you were on before", hl.dsp.focus({ workspace = "previous" })),
 
     -- tabs (native groups)
     core("tab", "tabs on / off", one("Tabs", "M-t", "new stack / tab whole ws / untab", tab_all), { "tabs" }),
     core("win", "swap", many("Windows", "M-C-hjkl", "swap with neighbour (no tabbing; sizes stay with the slots)", "M-C-", K.hjkl,
       function(d) return on_col("swap " .. d:sub(1, 1), hl.dsp.window.swap({ direction = d })) end)),
-    row("Windows", "M-C-m / M-C-t", "mirror columns / transpose columns ↔ rows (xmonad)", {
-      { "M-C-m", on_col("mirror") }, { "M-C-t", on_col("transpose") },
-    }),
+    one("Windows", "M-C-t", "transpose: columns ↔ rows (xmonad)", on_col("transpose")),
+    core("tab", "tab into left", one("Tabs", "M-i", "this window becomes a tab of the one on its left", hl.dsp.window.move({ into_or_create_group = "left" })), { "tab in" }), -- pop out: leader w o
+    -- brackets bring something in from that side. The tabs are walked by M-h M-l and M-Tab
+    core("sys", "calendar / control centre", row("Shell", "M-[ / M-]", "calendar from the left / control centre from the right", {
+      { "M-bracketleft", exec(dms("dash", "toggle ''")) }, { "M-bracketright", exec(dms("control-center")) } }), { "calendar", "control centre" }),
+    core("tab", "reorder tab", row("Tabs", "M-S-[ / M-S-]", "reorder tab", {
+      { "M-S-bracketleft", hl.dsp.group.move_window({ forward = false }) },
+      { "M-S-bracketright", hl.dsp.group.move_window({ forward = true }) },
+    }), { "reorder ←", "reorder →" }),
 
     -- workspaces
     -- hex: key k → id k+1 (label k); send = movetoworkspacesilent, one tab only (send())
-    core("ws", "workspace", many("Workspaces", "M-0..b", "workspace 0–b", "M-", K.hex, function(n) return hl.dsp.focus({ workspace = n }) end)),
-    core("ws", "send", many("Workspaces", "M-S-0..b", "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
-    row("Workspaces", "M-PgUp / PgDn", "workspace up / down", { { "M-Prior", hl.dsp.focus({ workspace = "r-1" }) }, { "M-Next", hl.dsp.focus({ workspace = "r+1" }) } }),
-    row("Workspaces", "M-S-PgUp / PgDn", "send up / down (stay)", {
-      { "M-S-Prior", send({ workspace = "r-1" }) }, { "M-S-Next", send({ workspace = "r+1" }) },
-    }),
+    core("ws", "workspace", many("Workspaces", "M-" .. K.span(".."), "workspace " .. K.span("–"), "M-", K.hex, function(n) return hl.dsp.focus({ workspace = n }) end)),
+    core("ws", "send", many("Workspaces", "M-S-" .. K.span(".."), "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
     core("ws", "name workspace", one("Workspaces", "M-S-n", "name workspace (empty = clear)", exec("dms ipc call workspace-rename open")), { "name ws" }),
-    core("ws", "overview", one("Workspaces", "M-o", "overview (DMS: live thumbnails, drag windows)", exec("dms ipc call hypr toggleOverview"))),
+    core("ws", "overview", one("Workspaces", "M-o", "overview", exec("dms ipc call hypr toggleOverview"))),
 
     -- scratch layer: floating, 5 slots c l r t b that fit together. M-' (home row, next to M-;):
     -- M-` was awkward to reach, M-, went back to monitors
@@ -948,7 +938,8 @@ local function keymap(K)
     core("win", "move border", many("Layout", "M-←↓↑→", "move the border that way (floating: narrower / shorter / taller / wider)", "M-",
       { { "Left", "l" }, { "Down", "d" }, { "Up", "u" }, { "Right", "r" } }, function(d) return size(d, 40) end, rep),
       { "border ←", "border ↓", "border ↑", "border →" }),
-    core("win", "reset size", one("Layout", "M-BackSpace", "reset: scratch → slot default · tiled → even columns / rows + default gaps", reset_size)),
+    core("win", "reset size", one("Layout", "M-BackSpace", "even columns / rows, gaps stay (scratch: its default size)", reset_size)),
+    one("Layout", "M-S-BackSpace", "the same, and the gaps back to default", reset_all),
 
     -- monitors: , . (< > point at a screen), same roles as everywhere: M go · M-S send window · M-C move workspace
     row("Monitors", "M-, / M-.", "focus monitor left·up / right·down", {
@@ -963,7 +954,7 @@ local function keymap(K)
       { "M-C-period", on_mon(false, function(m) return hl.dsp.workspace.move({ monitor = m }) end) },
     }),
 
-    -- layout + size: M-- / M-= zoom via gaps
+    -- layout + size: M-- / M-= zoom via gaps; M-S-arrows gaps per axis
     core("win", "width / height preset", row("Layout", "M-r / M-S-r", "column width / row height → ⅓ ½ ⅔ (niri)", {
       { "M-r", on_col("preset w") }, { "M-S-r", on_col("preset h") },
     }), { "width ⅓½⅔", "height ⅓½⅔" }),
@@ -991,29 +982,37 @@ local function keymap(K)
     one("Apps", "M-w", "wallpaper picker", exec("wallpick")),
 
     -- shell (DMS)
-    core("sys", "this sheet", one("Shell", "M-slash", "this cheatsheet", exec(cheat_toggle))), -- DMS sheet: leader k
+    core("sys", "this sheet", one("Shell", "M-slash", "this cheatsheet", exec(cheat_toggle))),
     one("Shell", "M-S-t", "dark / light", exec(dms("theme"))),
-    row("Shell", "M-p / M-n", "top bar / dock: show / hide (Emacs p = up, n = down; bin/bars)", {
-      { "M-p", exec(base .. "/bin/bars top") }, { "M-n", exec(base .. "/bin/bars dock") },
+    row("Shell", "M-u / M-n", "top bar / dock: show / hide (u = up, n = down; bin/bars)", {
+      { "M-u", exec(base .. "/bin/bars top") }, { "M-n", exec(base .. "/bin/bars dock") },
     }),
-    one("Shell", "M-S-p", "top bar: pills / plain text (bin/bars style)", exec(base .. "/bin/bars style")),
-    one("Monitors", "M-A-m", "full top bar → next screen (others keep the workspace pill; bin/bar-screen)", exec(base .. "/bin/bar-screen next")),
+    -- bar style and bar to the next screen: leader only (, b)
     core("run", "clipboard", one("Shell", "M-S-v", "clipboard", exec(dms("clipboard")))),
 
     -- system
     core("sys", "lock", one("System", "M-Escape", "lock", exec("dms ipc call lock lock"))),
     core("sys", "power menu", one("System", "M-S-Escape", "power menu", exec(dms("powermenu"))), { "power" }),
-    row("System", "M-A-- / M-A-= / M-A-0", "glass clearer / more tinted / default (bin/glass-level)", {
-      { "M-A-minus", exec(base .. "/bin/glass-level -0.1") },
-      { "M-A-equal", exec(base .. "/bin/glass-level +0.1") },
+    row("System", "M-A-Up / M-A-Down / M-A-0 / M-A-g", "glass stronger / clearer, on the light or dark side you are on · default / slider (bin/glass-level)", {
+      { "M-A-Up", exec(base .. "/bin/glass-level +0.1") },
+      { "M-A-Down", exec(base .. "/bin/glass-level -0.1") },
       { "M-A-0", exec(base .. "/bin/glass-level default") },
+      { "M-A-g", exec(base .. "/bin/glass-level show") },
     }),
-    -- display-only: actkbd (hyprland.nix) catches it outside Hyprland, so it works when Hyprland is hung
-    core("rescue", "frozen? rescue", row("System", "C-A-Backspace", "frozen? rescue → login screen (or over ssh: hypr-rescue)", {})),
+    -- display-only: actkbd (modules/rescue.nix) catches it outside Hyprland, so it works when Hyprland is hung
+    core("rescue", "frozen? rescue", row("System", "C-A-Backspace", "frozen? rescue → Hyprland starts again, open apps are lost (or over ssh: hypr-rescue)", {})),
     row("System", "A-SysRq-k / REISUB", "kernel: kill session / safe reboot (last resort)", {}),
     core("sys", "screenshot region", row("System", "Print / M-S-s", "screenshot region", { { "Print", shot("region") }, { "M-S-s", shot("region") } }),
       { "screenshot", "capture" }),
+    core("sys", "screenshot now", one("System", "M-C-s", "screenshot of this screen at once: file + clipboard", shot("full"))),
     row("System", "S-Print / C-Print", "screenshot screen / window", { { "S-Print", shot("full") }, { "C-Print", shot("window") } }),
+    -- levels: M-A = a little more / less. k j louder / quieter · l h brighter / dimmer · ↑ ↓ glass
+    core("sys", "louder, quieter", row("System", "M-A-k / M-A-j", "louder / quieter", {
+      { "M-A-k", exec("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), rep }, { "M-A-j", exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), rep },
+    }), { "louder", "quieter" }),
+    core("sys", "brighter, dimmer", row("System", "M-A-l / M-A-h", "brighter / dimmer", {
+      { "M-A-l", exec("dms ipc call brightness increment 5 ''"), rep }, { "M-A-h", exec("dms ipc call brightness decrement 5 ''"), rep },
+    }), { "brighter", "dimmer" }),
 
     -- media keys (work on lock screen)
     row("Media", "Vol+ / Vol- / Mute", "volume", {
@@ -1033,14 +1032,11 @@ local function keymap(K)
     }),
   })
 
+  K.free(keys)
   K.apply(keys)
   -- Super + right-drag: the nearest border follows the mouse. Stock Hyprland tells a Lua layout nothing about mouse resizes
-  if part("layout") then
-    local here = function(ws) return ws ~= nil and (ws_layout[ws.id] or hl.get_config("general.layout")) == "lua:tabstack" end
-    dofile(tabstack_dir .. "/mouse.lua")(here)("SUPER", "mouse:273")
-  end
-  K.write_sheet("yotland", "Yotland keys  ·  M Super · S Shift · C Ctrl", keys)
-  K.write_overlay(keys, { kb = host.kb }) -- M-/ sheet (Arpeggio's shell/Sheet.qml)
+  if part("layout") then dofile(tabstack_dir .. "/mouse.lua")(function(ws) return ws ~= nil end)("SUPER", "mouse:273") end
+  K.write_overlay(keys, { kb = host.kb, workspaces = WS }) -- M-/ sheet (Arpeggio's shell/Sheet.qml)
 
   -- apgo leader tree → submaps arp/… + popup data. Own pcall: a broken tree never costs the keymap.
   apgo = nil
@@ -1063,7 +1059,7 @@ local function keymap(K)
 end
 
 -- keys.lua missing/broken → minimal binds + a notification. Never fall through to Hyprland's
--- emergency config: its Super+M is exit (killed the session once, 2026-09-28).
+-- emergency config: its Super+M is exit (ends the session).
 local ok, err = pcall(function() keymap(require("keys")) end)
 if not ok and yot then
   yot.broken("keymap", err) -- init.lua: last-good config, or its own minimal binds
@@ -1094,7 +1090,7 @@ for name, class in pairs(glass_apps) do
 end
 hl.window_rule({ name = "webapp-glass", match = { class = "^chrome-.*" }, opacity = c.light and "0.95 0.95 0.95" or "0.92 0.92 0.92" }) -- web apps: compositor fade only (Chromium no alpha bg); milder than code, pages are bright
 -- Zen + its web apps: never compositor-faded. Pages with Glass Mode carry their own alpha; every other page stays solid
--- (decoration.inactive_opacity .94 let the wallpaper tint white pages when unfocused: 255 → ~244, 2026-12-02).
+-- (decoration.inactive_opacity .94 let the wallpaper tint white pages when unfocused: 255 → ~244).
 hl.window_rule({ name = "zen-solid", match = { class = "^(app\\.zen_browser\\.zen|webapp-.*)$" }, opacity = "1.0 override 1.0 override" })
 
 -- DMS Include Configs (DMS-generated per machine; absent on fresh hosts → pcall)

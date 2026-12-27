@@ -1,9 +1,15 @@
 #!/bin/sh
 # bars top|dock [toggle|show|hide] — top bar(s) / dock on or off. No hover reveal (dms-design).
-# bars style [toggle|pills|plain]  — pills, or plain text with hairlines. Kept in ~/.local/state/yotland/bar-style
+# bars style [toggle|pills|plain]  — plain text with hairlines (default), or pills. Kept in ~/.local/state/yotland/bar-style
+# bars edge [top|bottom]          — where the bar is; its letters are measured there, windows keep the same air
+# bars set dock windows|apps  — an icon per window, or one per program (= Group by App in the settings)
+# bars set ws words|strip|boxes|outlines  — workspaces: key + name (default), the same in one box or in a box each, or drawn small with their windows
+# bars set shade fade|none|glass|islands  — behind the letters: a soft even fade where the wallpaper needs one (default), nothing, a grey glass strip, three plates
+# bars get ws|shade  — what it is now
+#   (~/.local/state/yotland/bar.json, read live by the shell; design/qml/Tokens.qml)
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/bar-style"
 style() {
-  now=$(cat "$state" 2>/dev/null || echo pills)
+  now=$(cat "$state" 2>/dev/null || echo plain)
   case "$1" in pills|plain) new=$1 ;; toggle) [ "$now" = plain ] && new=pills || new=plain ;; *) echo "usage: bars style [toggle|pills|plain]" >&2; exit 2 ;; esac
   mkdir -p "$(dirname "$state")" && echo "$new" > "$state" && "$(dirname "$(readlink -f "$0")")/dms-design" >/dev/null && echo "$new"
 }
@@ -11,7 +17,32 @@ bar() { dms ipc call bar "$1" index "$2" 2>/dev/null; }
 top() { for i in 0 1 2 3; do bar "$1" "$i" | grep -q SUCCESS || break; done; } # main + pill bars (bin/bar-screen)
 dock() { dms ipc call dock "$1" >/dev/null; }
 shown() { case $1 in dock) [ "$(dms ipc call dock status)" = visible ] ;; *) [ "$(bar status 0)" = visible ] ;; esac; }
-case "${1:-}" in style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style [toggle|show|hide]" >&2; exit 2 ;; esac
+choose() {
+  case "$1 $2" in "dock windows") dms ipc call settings set dockGroupByApp false >/dev/null; return ;; "dock apps") dms ipc call settings set dockGroupByApp true >/dev/null; return ;; esac
+  case "$1 $2" in
+    "ws words"|"ws strip"|"ws boxes"|"ws outlines"|"shade fade"|"shade none"|"shade glass"|"shade islands") ;;
+    *) sed -n 's/^# \(bars set\)/\1/p' "$0" >&2; exit 2 ;;
+  esac
+  python3 - "$(dirname "$state")/bar.json" "$1" "$2" <<'PY'
+import json, os, sys
+f, k, v = sys.argv[1:]
+d = json.load(open(f)) if os.path.exists(f) else {}
+os.makedirs(os.path.dirname(f), exist_ok=True)
+open(f + ".tmp", "w").write(json.dumps({**d, k: v}) + "\n"); os.replace(f + ".tmp", f)
+PY
+}
+edge() {
+  case "${1:-}" in "") dms ipc call bar getPosition index 0; return ;; top|bottom) ;; *) echo "usage: bars edge [top|bottom]" >&2; exit 2 ;; esac
+  for i in 0 1 2 3; do dms ipc call bar setPosition index $i "$1" | grep -q SUCCESS || break; done
+  sleep .5 # the shell writes its settings; the two below read them
+  "$(dirname "$(readlink -f "$0")")/bar-ink"; hyprctl eval "yotland_size()" >/dev/null 2>&1 || true
+}
+now() {
+  case "$1" in ws) d=words ;; shade) d=fade ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
+  python3 -c 'import json, os, sys; f, k, d = sys.argv[1:]; print((json.load(open(f)) if os.path.exists(f) else {}).get(k, d))' "$(dirname "$state")/bar.json" "$1" "$d"
+}
+case "${1:-}" in edge) edge "${2:-}"; exit ;; get) now "${2:-}"; exit ;; set) choose "${2:-}" "${3:-}"; exit ;; style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style|edge|get|set …" >&2; exit 2 ;; esac
+[ "$what ${2:-toggle}" = "dock toggle" ] && { dock toggle; exit; } # the shell knows whether it is on screen; it hides by itself once a window is open
 case "${2:-toggle}" in
   show) $what reveal ;;
   hide) $what hide ;;

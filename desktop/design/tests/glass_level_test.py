@@ -1,0 +1,48 @@
+"""glass-level in a scratch home: the line from light to dark, and that the older calls still mean the same. python3 glass_level_test.py"""
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+D = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(D / "design"))
+import legibility as g
+
+H = Path(tempfile.mkdtemp(prefix="glass-test-"))
+state, cache, conf, zen = H / ".local/state", H / ".cache/DankMaterialShell", H / ".config/DankMaterialShell", H / ".var/app/app.zen_browser.zen/.zen/t/chrome"
+for d in (state / "yotland", state / "DankMaterialShell", cache, conf, zen, H / ".config/ghostty/themes", state / "wallpick"): d.mkdir(parents=True)
+(conf / "settings.json").write_text(json.dumps({"barConfigs": [{}], "keep": 1}))
+(H / ".config/ghostty/themes/yotland-dark").write_text("background = #000000\nbackground-opacity = 0.5\n")
+session = state / "DankMaterialShell/session.json"
+fake = H / "dms"  # stands in for DMS: notes the call and does what the real one does to session.json
+fake.write_text(f"""#!{sys.executable}
+import json, sys
+open({str(H / 'calls')!r}, "a").write(sys.argv[-1] + "\\n")
+open({str(session)!r}, "w").write(json.dumps({{"isLightMode": True}} if sys.argv[-1] == "light" else {{}}))
+""")
+fake.chmod(0o755)
+
+def run(*a):
+    r = subprocess.run([sys.executable, D / "bin/glass-level", *a], env={**os.environ, "GLASS_HOME": str(H), "GLASS_DMS": str(fake)}, capture_output=True, text=True, check=True)
+    return r.stdout.strip()
+calls = lambda: (H / "calls").read_text().split() if (H / "calls").exists() else []
+ink = lambda dark: (state / "yotland/ink.json").write_text(json.dumps({"dark": dark, "shade": 0}))
+solved = lambda: json.loads((state / "yotland/glass.json").read_text())
+mode = lambda m: session.write_text(json.dumps({"isLightMode": True} if m == "light" else {}))
+def eq(a, b): assert a == b, (a, b)
+
+mode("dark")
+eq(run(), "0.5"); eq(run("0.43"), "0.43"); eq(run("+0.1"), "0.53"); eq(run("-0.1"), "0.43"); eq(run("+9"), "1.0"); eq(run("default"), "0.5")
+eq(calls(), [])  # a level never switches light/dark
+eq(run("pos"), "0.5"); mode("light"); eq(run("pos"), "-0.5")  # the Dark switch and M-S-t mirror P
+eq(run("+0.1"), "0.6"); eq(run("pos"), "-0.6")  # keys stay on their side
+eq(run("at", "-0.3"), "-0.3"); eq(calls(), [])  # same side: nothing heavy
+eq(run("at", "0.3"), "0.3"); eq(calls(), ["dark"]); eq(run("pos"), "0.3"); eq(run(), "0.3")
+eq(run("at", "-2"), "-1.0"); eq(calls(), ["dark", "light"])
+ink(False); eq(run("at", "-0.03"), "0.0"); eq(calls()[-1], "dark")  # sticks to clear, light letters on a dark picture
+ink(True); run("sync"); eq(len(calls()), 3)  # sync never switches
+run("follow"); eq(calls()[3:], ["light"]); eq(solved()["zero"], "light")
+run("at", "0.4"); ink(False); n = len(calls()); run("follow"); run("follow"); eq(len(calls()), n)  # off the middle the wallpaper has no say
+s = json.loads((conf / "settings.json").read_text()); eq(s["keep"], 1); assert 0 < s["popupTransparency"] <= 1
+s = solved(); eq(s["level"], 0.4)
+for m in ("light", "dark"):
+    eq({k: s[m][k] for k in ("window", "sidebar", "content", "popover")}, g.tiers(m, 0.4)); eq(s[m]["tint"], g.TINT[m]); eq(len(s[m]["popup"]), 21)
+(state / "wallpick/current").write_text("/x/earth-iss.mp4\n"); run("at", "0"); assert solved()["dark"]["sidebar"] < 0.02  # clear where the picture lets it
+print("ok")

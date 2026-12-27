@@ -14,6 +14,13 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-glass.patch}
     # glass level OSD (like brightness/volume), shown when ~/.local/state/yotland/glass-level changes
     patch -d .. -p1 < ${./patches/dms-glass-osd.patch}
+    # settings window: no pages without effect here: Hyprland layout (hypr/hyprland.lua sets the same values later), window rules (never loaded)
+    substituteInPlace ../quickshell/Common/SettingsTabs.qml \
+      --replace-fail 'readonly property var structure: [' 'readonly property var elsewhere: ["compositor_layout", "window_rules"]
+    readonly property var structure: everything.filter(c => !elsewhere.includes(c.id)).map(c => c.children ? Object.assign({}, c, { "children": c.children.filter(x => !elsewhere.includes(x.id)) }) : c)
+    readonly property var everything: ['
+    substituteInPlace ../quickshell/Modals/Settings/SettingsModal.qml \
+      --replace-fail 'property int currentTabIndex: 0' 'property int currentTabIndex: 10' # opens on Theme & Colors
     substituteInPlace ../quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml \
       --replace-fail 'networkStatus !== "disconnected" ? Theme.primary' 'networkStatus !== "disconnected" ? Theme.widgetIconColor' \
       --replace-fail 'BluetoothService.connecting) ? Theme.primary' 'BluetoothService.connecting) ? Theme.widgetIconColor'
@@ -39,6 +46,32 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-bar-plain.patch}
     # app icons from yot-icons' map (home/icons.nix), else stock lookup
     patch -d .. -p1 < ${./patches/dms-icons.patch}
+    # one set of tokens + controls for every surface (design/SPEC.md): monochrome, Lucide icons, sizes from bin/design
+    bash ${../desktop/design}/dms/install.sh ..
+    patch -d .. -p1 < ${./patches/dms-design.patch}
+    # bar icons: one box, one gap, no lines between them; battery drawn to its level. After dms-design
+    patch -d .. -p1 < ${./patches/dms-bar-even.patch}
+    # dock: "smart hide" = there on an empty workspace, gone once it has a window (stock: only when one touches it)
+    substituteInPlace ../quickshell/Services/CompositorService.qml \
+      --replace-fail 'if (hyprlandToplevelOverlapsDockEdge(hyprToplevel, screenName, dockPosition, dockThickness, screenWidth, screenHeight))' 'if (hyprToplevel)'
+    # hover label: the dock's own glass, as wide as its text
+    substituteInPlace ../quickshell/Widgets/DankTooltip.qml \
+      --replace-fail 'Theme.withAlpha(Theme.surfaceContainerHigh, Theme.popupTransparency)' 'Theme.withAlpha(Theme.surfaceContainer, SettingsData.dockTransparency)' \
+      --replace-fail 'Math.max(120, textContent.implicitWidth + Theme.spacingM * 2)' 'textContent.implicitWidth + Theme.spacingM * 2'
+    # letters alone behind the bar, dock on a line; control centre, calendar, search, notifications as short lists; lock screen
+    patch -d .. -p1 < ${./patches/dms-round3.patch}
+    # workspaces as words, all the same width; line under the open one, dot under those with windows
+    patch -d .. -p1 < ${./patches/dms-bar-words.patch}
+    # one Size for bar, menus and dock (bin/ui-size): slider, OSD; dock: icons alone, more air, one per window
+    patch -d .. -p1 < ${./patches/dms-size-dock.patch}
+    # the dock's ground: the top bar's strip at the bottom edge, a soft shade in the shape of each icon
+    patch -d .. -p1 < ${./patches/dms-dock-shade.patch}
+    # lock, sleep, log out, restart, power off: one list for the logo's menu, control centre, Super+D, Super+Shift+Esc
+    patch -d .. -p1 < ${./patches/dms-menu.patch}
+    # marks as strip or boxes too; behind the letters: fade | none | glass | islands (bars set ws, bars set shade)
+    patch -d .. -p1 < ${./patches/dms-bar-looks.patch}
+    # music in the bar: four bars that move while it plays
+    patch -d .. -p1 < ${./patches/dms-bar-music.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

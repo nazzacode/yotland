@@ -1,0 +1,18 @@
+#!/bin/sh
+# yot-workspaces [N|+|-|default] — how many workspaces there are, 1 to 16 (12). Without an argument: say it.
+# Kept in ~/.local/state/yotland/workspaces, read by hypr/workspaces.lua. Windows on a workspace that goes
+# away move to the last one left (hyprland.lua).
+state="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/workspaces"
+now=$(cat "$state" 2>/dev/null); case "$now" in [1-9]|1[0-6]) ;; *) now=12 ;; esac
+case "${1:-}" in
+  "") echo "$now"; exit ;;
+  +) new=$((now + 1)) ;;
+  -) new=$((now - 1)) ;;
+  default) new=12 ;;
+  *) new=$1 ;;
+esac
+case "$new" in 0|17) exit 0 ;; [1-9]|1[0-6]) ;; *) echo "usage: yot-workspaces [1-16|+|-|default]" >&2; exit 2 ;; esac
+[ "$new" = "$now" ] && exit
+mkdir -p "$(dirname "$state")" && echo "$new" > "$state.tmp" && mv "$state.tmp" "$state" || exit 1
+hyprctl reload >/dev/null || exit 1
+echo "$new"

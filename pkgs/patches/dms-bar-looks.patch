@@ -1,0 +1,149 @@
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -1388,9 +1388,12 @@ Singleton {
+ 
+     // Yotland plain bar: the wallpaper decides, dark ink on a bright one (bin/bar-ink)
+     readonly property bool barPlain: typeof SettingsData !== "undefined" && (SettingsData.barConfigs?.[0]?.noBackground ?? false)
+-    property color barPlainInk: DankCommon.Tokens.barTone("mid").dark ? "#1c1c1f" : "#f2f2f5"
+-    property color barLeftInk: DankCommon.Tokens.barTone("left").dark ? "#1c1c1f" : "#f2f2f5"
+-    property color barRightInk: DankCommon.Tokens.barTone("right").dark ? "#1c1c1f" : "#f2f2f5"
++    function barDark(part) { // dark letters?
++        return DankCommon.Tokens.plate ? isLightMode : DankCommon.Tokens.barTone(part).dark;
++    }
++    property color barPlainInk: barDark("mid") ? "#1c1c1f" : "#f2f2f5"
++    property color barLeftInk: barDark("left") ? "#1c1c1f" : "#f2f2f5"
++    property color barRightInk: barDark("right") ? "#1c1c1f" : "#f2f2f5"
+     // the bar's three parts each read their own piece of the wallpaper: bright sky at the left, dark rock at the right
+     function barInk(section, else_) {
+         return !barPlain ? else_ : section === "left" ? barLeftInk : section === "right" ? barRightInk : barPlainInk;
+--- /dev/null
++++ b/quickshell/Modules/DankBar/BarPlate.qml
+@@ -0,0 +1,72 @@
++import QtQuick
++import Quickshell
++import qs.DankCommon.Common
++import qs.Common
++
++// Yotland: `bars set shade glass | islands`: matte grey glass behind the plain bar's letters, one thin strip edge to edge, or a small
++// plate behind the left, the middle and the right. The compositor blurs what lies behind it. How thick: Tokens.barPlate (bin/bar-ink)
++Item {
++    id: root
++    required property var bar // DankBarWindow
++    required property var body
++    readonly property bool shown: bar.plain && !bar.isVertical && Tokens.plate
++    readonly property bool islands: Tokens.back === "islands"
++    readonly property real strong: Theme.isLightMode ? Tokens.barPlate.light : Tokens.barPlate.dark
++    readonly property real middle: at(body._leftSection, false, body._leftSection?.height).mid // of the letters: the same air above and below
++    visible: shown
++
++    function at(part, centre, _again) { // where a section stands; the last one: what to look again for
++        const r = body.sectionRect(part, centre, body._revealProgress);
++        return { x: r.x + 2, w: r.w - 4, mid: r.y + r.h / 2 };
++    }
++
++    component Plate: Rectangle {
++        property var part // a section of the bar; none = all of it
++        property bool centre: false
++        readonly property var r: part ? root.at(part, centre, [part.x, part.width, part.implicitWidth, part.contentStart, part.contentSize, root.width]) : null
++        x: r ? Math.round(r.x + (centre ? Tokens.gap : 0)) : 0
++        width: r ? Math.round(r.w - (centre ? 2 * Tokens.gap : 0)) : root.width
++        y: r ? Tokens.edge : 0
++        height: 2 * Math.round(root.middle - y)
++        visible: !r || r.w > 8
++        radius: r ? Tokens.radius : 0
++        color: Theme.isLightMode ? Qt.rgba(0.925, 0.925, 0.933, root.strong) : Qt.rgba(0.149, 0.153, 0.165, root.strong)
++    }
++
++    Plate {
++        id: whole
++        visible: !root.islands
++    }
++    Plate {
++        id: one
++        part: root.islands ? root.body._leftSection : null
++        visible: root.islands
++    }
++    Plate {
++        id: two
++        part: root.islands ? root.body._centerSection : null
++        centre: true
++        visible: root.islands
++    }
++    Plate {
++        id: three
++        part: root.islands ? root.body._rightSection : null
++        visible: root.islands
++    }
++
++    readonly property Region region: Region {
++        item: root.islands ? null : whole
++        Region {
++            item: root.islands ? one : null
++            radius: Tokens.radius
++        }
++        Region {
++            item: root.islands ? two : null
++            radius: Tokens.radius
++        }
++        Region {
++            item: root.islands ? three : null
++            radius: Tokens.radius
++        }
++    }
++}
+--- a/quickshell/Modules/DankBar/DankBarWindow.qml
++++ b/quickshell/Modules/DankBar/DankBarWindow.qml
+@@ -69,7 +69,7 @@ PanelWindow {
+     implicitWidth: body.surfaceImplicitWidth
+     exclusiveZone: body.surfaceExclusiveZone
+ 
+-    BackgroundEffect.blurRegion: BlurService.enabled ? body.blurRegion : null
++    BackgroundEffect.blurRegion: BlurService.enabled ? (plate.shown ? plate.region : body.blurRegion) : null
+ 
+     Component.onCompleted: {
+         KeyboardFocus.registerBarWindow(barWindow);
+@@ -140,6 +140,12 @@ PanelWindow {
+     BarShade {
+         bar: barWindow
+     }
++    BarPlate {
++        id: plate
++        anchors.fill: parent
++        bar: barWindow
++        body: body
++    }
+ 
+     DankBarBody {
+         id: body
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+@@ -5,6 +5,7 @@ import Quickshell.Widgets
+ import Quickshell.Hyprland
+ import Quickshell.I3
+ import Quickshell.WindowManager
++import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
+@@ -1056,6 +1057,7 @@ Item {
+     Component {
+         id: asWords
+         WorkspaceWords {
++            look: Tokens.ws
+             open: root.currentWorkspace
+             pointed: edgeMouseArea.containsMouse ? at(drawn.mapFromItem(edgeMouseArea, edgeMouseArea.mouseX, 0).x) : -1
+             screenName: root.screenName
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceWords.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceWords.qml
+@@ -91,9 +91,9 @@ Item {
+                             text: modelData
+                             font.pixelSize: root.em
+                             font.weight: Font.Bold
+-                            color: Tokens.barTint
++                            color: Tokens.barHalo
+                             style: Text.Outline
+-                            styleColor: Tokens.barTint
++                            styleColor: Tokens.barHalo
+                         }
+                     }
+                 }

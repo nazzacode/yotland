@@ -14,6 +14,8 @@ alpha-blending = linear-corrected
 
 window-decoration = none
 gtk-titlebar = false
+# raised (default): the empty top and bottom bars still cast a shadow on the terminal = a thin line under the tabs
+gtk-toolbar-style = flat
 window-padding-x = 14
 window-padding-y = 12
 window-padding-balance = true
@@ -25,7 +27,10 @@ cursor-style-blink = true
 mouse-hide-while-typing = true
 copy-on-select = clipboard
 confirm-close-surface = false
-# bin/glass-level reloads this file on every step: no toast each time
+# bin/glass-level reloads on every step: no toast each time
 app-notifications = no-config-reload
 gtk-single-instance = true
 unfocused-split-opacity = 0.85
+
+# no "80 x 24" label over the text while a window changes its size
+resize-overlay = never

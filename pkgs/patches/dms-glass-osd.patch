@@ -52,15 +52,15 @@ diff -ruN a/quickshell/Modules/OSD/GlassOSD.qml b/quickshell/Modules/OSD/GlassOS
 +        path: root.home + "/.local/state/yotland/glass-level"
 +        watchChanges: true
 +        onFileChanged: reload()
++        onLoadFailed: root._loaded = true // new machine: no file yet, the first press must show
 +        onLoaded: {
 +            const v = parseFloat(text());
 +            if (isNaN(v))
 +                return;
 +            const lv = Math.round(v * 100);
-+            const changed = lv !== root._level;
 +            if (root._wanted < 0)
 +                root._level = lv;
-+            if (root._loaded && changed)
++            if (root._loaded) // every write shows it, the same level too: `glass-level show`
 +                root.show();
 +            root._loaded = true;
 +        }

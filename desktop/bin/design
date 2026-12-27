@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""design                      print the numbers in use
+design size [+|-|0.7..1.6|default]   everything together, in steps of 0.05; bin/ui-size = the same in 9 notches
+design tab|bar [+|-|PX|auto]         that height alone, in steps of 2; auto = follow size
+design corner [+|-|0..20|default]     how round corners are: 0 = square, steps of 2
+design font [NAME|default]           interface font; no name: the ones installed for it
+design sheet                         open or close the page with every colour, size and control
+design apply                         write everything again (after editing tokens.json)
+Kept per machine in ~/.local/state/yotland/size.json. Bar, dock, panels, menus: live. Tabs and window corners: Hyprland is told, done here."""
+import json, os, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "design"))
+import tokens as tk
+FONTS = ("Radio Canada", "Schibsted Grotesk", "Hanken Grotesk", "Atkinson Hyperlegible Next", "Instrument Sans", "Golos Text", "Onest", "Inter")  # = fonts.packages, modules/session.nix
+
+NAME = {"corner": "radius"}  # the word you type → the token
+
+def write(path, d):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(d) + "\n")
+    os.replace(tmp, path)
+
+def reload_hypr():
+    env = dict(os.environ)
+    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        run = Path(env.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "hypr"
+        sigs = sorted(run.glob("*/.socket.sock"), key=lambda p: p.stat().st_mtime) if run.exists() else []
+        if not sigs: return
+        env["HYPRLAND_INSTANCE_SIGNATURE"] = sigs[-1].parent.name
+    # in place, without a reload: windows and wallpaper stay as they are. Only a config from before that, without the function, reloads
+    out = subprocess.run(["hyprctl", "eval", "yotland_size()"], env=env, capture_output=True, text=True)
+    if "nil value" in out.stdout: subprocess.run(["hyprctl", "reload"], env=env, stdout=subprocess.DEVNULL)
+
+def apply(reload=True):
+    subprocess.run([sys.executable, str(HERE / "dms-design")], stdout=subprocess.DEVNULL)  # writes design.json too
+    if reload: reload_hypr()
+
+def change(what, arg):
+    """→ new size.json, or None if the argument makes no sense"""
+    c, now = tk.chosen(), tk.resolve()
+    if what == "font" and arg != "default": return {**c, "font": arg} if arg in FONTS else None
+    if arg in ("default", "auto"): return {k: v for k, v in c.items() if k != what and not (what == "size" and arg == "default")}
+    step, lo, hi = {"size": (0.05, 0.7, 1.6), "corner": (2, *tk.CORNER)}.get(what, (2, 20, 60))
+    try: v = now[NAME.get(what, what)] + (step if arg == "+" else -step) if arg in ("+", "-") else float(arg)
+    except ValueError: return None
+    v = tk.clamp(v, lo, hi)
+    return {**c, what: round(v, 2) if what == "size" else int(v) if what == "corner" else tk.even(v)}
+
+def main(argv):
+    if not argv:
+        return print("\n".join(f"{k:7}{v}" for k, v in tk.resolve().items()))
+    if argv == ["apply"]: return apply()
+    if argv == ["sheet"]:
+        page = str(HERE.parent / "design/sheet")
+        if subprocess.run(["qs", "ipc", "-p", page, "call", "design", "toggle"], capture_output=True).returncode:
+            subprocess.Popen(["qs", "-p", page, "-n", "-d"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    if argv == ["font"]: return print("\n".join(("* " if f == tk.resolve()["font"] else "  ") + f for f in FONTS))
+    if len(argv) == 1 and argv[0] in ("size", "tab", "bar", "corner"): return print(tk.resolve()[NAME.get(argv[0], argv[0])])
+    new = change(*argv) if len(argv) == 2 and argv[0] in ("size", "tab", "bar", "corner", "font") else None
+    if new is None: return print(__doc__, file=sys.stderr) or 2
+    write(tk.STATE / "size.json", new)
+    apply()
+    print(tk.resolve()[NAME.get(argv[0], argv[0])])
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

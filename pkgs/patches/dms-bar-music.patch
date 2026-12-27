@@ -1,0 +1,94 @@
+--- a/quickshell/Modules/DankBar/Widgets/Media.qml
++++ b/quickshell/Modules/DankBar/Widgets/Media.qml
+@@ -120,7 +120,7 @@ BasePill {
+         }
+     }
+ 
+-    // Yotland: a note, one square like every other icon. Pointer on it: name, back, pause, on. Press = pause, right = the player,
++    // Yotland: four small bars, one square like every other icon. Pointer on it: name, back, pause, on. Press = pause, right = the player,
+     // wheel = volume
+     readonly property string title: MprisController.stableTitle
+     readonly property string artist: MprisController.stableArtist
+@@ -188,7 +188,7 @@ BasePill {
+                 onClicked: mouse => mouse.button === Qt.LeftButton ? root.activePlayer?.togglePlaying() : root.clicked()
+             }
+ 
+-            Item { // comes out from behind the note, goes back in
++            Item { // comes out from behind the bars, goes back in
+                 id: name
+                 readonly property real full: Math.ceil(words.width + body.em * 0.7)
+                 width: body.named && root.title && body.room > body.em * 3 ? full : 0
+@@ -279,14 +279,16 @@ BasePill {
+                 }
+             }
+ 
+-            DankIcon {
++            MusicBars {
+                 id: sign
+                 anchors.left: keys.right
+                 anchors.verticalCenter: parent.verticalCenter
+-                name: "music_note"
+-                size: root.iconBox
+-                color: Theme.barInk(root.section, Theme.widgetIconColor)
+-                opacity: root._isPlaying ? 1 : 0.6
++                width: root.iconBox
++                height: root.iconBox
++                playing: root._isPlaying
++                dpr: root.parentScreen ? CompositorService.getScreenScale(root.parentScreen) : 1
++                ink: Theme.barInk(root.section, Theme.widgetIconColor)
++                opacity: root._isPlaying ? 1 : 0.8
+                 Behavior on opacity {
+                     NumberAnimation {
+                         duration: Tokens.quick
+--- /dev/null
++++ b/quickshell/Modules/DankBar/Widgets/MusicBars.qml
+@@ -0,0 +1,49 @@
++import QtQuick
++import qs.DankCommon.Common
++import qs.Common
++
++// Yotland: four small bars that rise and fall while music plays, no two in step; paused = four dots. No sound is read and nothing runs
++// per frame: fifteen steps a second along waves that close after eight seconds, so that is how often the bar is drawn, on any screen
++Item {
++    id: root
++    property bool playing: false
++    property color ink: "white"
++    property real dpr: 1
++    readonly property bool still: SettingsData.reduceMotion // then: one pose while it plays, dots when not
++    property int step: 77 // of 120; also that pose
++    property real level: playing ? 1 : 0 // dots … bars
++
++    readonly property real wide: Math.max(1, Math.round(width * 0.104 * dpr)) // a bar, in the screen's own pixels
++    readonly property real pitch: Math.max(wide + 1, Math.round(width * 0.229 * dpr))
++    readonly property real start: Math.round((width * dpr - 3 * pitch - wide) / 2)
++
++    Behavior on level {
++        enabled: !root.still
++        NumberAnimation {
++            duration: 2 * Tokens.calm
++            easing.type: Easing.InOutSine
++        }
++    }
++    Timer {
++        running: root.playing && !root.still && root.visible
++        interval: 67
++        repeat: true
++        onTriggered: root.step = (root.step + 1) % 120
++    }
++    Repeater {
++        model: [[5, 8, 0], [7, 4, 2], [4, 9, 4], [6, 7, 1]] // turns in eight seconds, turns of a smaller wave on top, start
++        Rectangle {
++            required property var modelData
++            required property int index
++            readonly property real a: root.step / 120 * 2 * Math.PI
++            readonly property real rise: 0.5 + 0.35 * Math.sin(modelData[0] * a + modelData[2]) + 0.15 * Math.sin(modelData[1] * a + 2 * modelData[2]) // 0 … 1
++            x: (root.start + index * root.pitch) / root.dpr
++            y: (root.height - height) / 2
++            width: root.wide / root.dpr
++            height: width + root.level * (root.height * (0.2 + 0.63 * rise) - width)
++            radius: width / 2
++            color: root.ink
++            antialiasing: true
++        }
++    }
++}

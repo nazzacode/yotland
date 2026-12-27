@@ -4,6 +4,10 @@
 let
   cfg = config.yotland;
   hyprctl = "${cfg.internal.stack.hyprland}/bin/hyprctl";
+  pins = pkgs.writeText "session.json" (builtins.toJSON {
+    pinnedApps = [ "org.gnome.Nautilus" ] ++ lib.optional (cfg.terminal.command == "ghostty") "com.mitchellh.ghostty"
+      ++ lib.optionals cfg.webapps.enable (map (slug: "webapp-${slug}") (lib.attrNames cfg.webapps.apps));
+  });
 in
 {
   config = lib.mkIf cfg.bar.enable {
@@ -14,6 +18,7 @@ in
       systemd.enable = false; # hypr/hyprland.lua starts it, so it never runs inside another desktop
       plugins = {
         glassLevel.src = yotland-root + "/dms/plugins/glassLevel";
+        yotlandMenu.src = yotland-root + "/dms/plugins/yotlandMenu"; # the mark in the bar: the system menu
         dankHyprlandWindows.src = "${yotpkgs.dms-plugins}/DankHyprlandWindows";
       };
     };
@@ -37,13 +42,30 @@ in
       '';
     };
 
+    # another wallpaper: dark or light letters on the bar, the ground of the dock, and the glass solved for this picture
+    systemd.user.paths.yotland-ink = {
+      wantedBy = [ "default.target" ];
+      pathConfig.PathChanged = "%h/.local/state/wallpick/current";
+    };
+    systemd.user.services.yotland-ink = {
+      wantedBy = [ "default.target" ];
+      path = [ pkgs.ffmpeg-headless pkgs.python3 cfg.internal.stack.hyprland yotpkgs.dms-shell ];
+      serviceConfig = { Type = "oneshot"; Nice = 10; };
+      script = ''
+        [ -s "$HOME/.local/state/wallpick/current" ] || exit 0
+        python3 /etc/yotland/root/bin/bar-ink && python3 /etc/yotland/root/bin/glass-level follow
+      '';
+    };
+
     home-manager.users.${cfg.user} = { lib, config, ... }: {
       home.activation.yotlandBar = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         dms=${config.xdg.configHome}/DankMaterialShell
         run mkdir -p "$dms"
         seed() { [ -e "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
         seed ${yotland-root}/dms/settings.json settings.json
-        seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
+        seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; yotlandMenu.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
+        # the dock starts with files, a terminal and your web apps; right-click an icon to pin or unpin
+        [ -e ${config.xdg.stateHome}/DankMaterialShell/session.json ] || run install -Dm644 ${pins} ${config.xdg.stateHome}/DankMaterialShell/session.json
         seed /dev/null .firstlaunch # no welcome window, no release notes
         seed /dev/null .changelog-${lib.versions.majorMinor yotpkgs.dms-shell.version}
       '';

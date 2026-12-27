@@ -33,7 +33,7 @@ local spit = function(p, s)
   f:write(s); f:close()
 end
 -- login: DMS files what comes in its first seconds without showing it → wait for the bar, then a little more
-local WHEN_UP = "for i in $(seq 60); do sleep 1; hyprctl layers | grep -q dms:bar && break; done; sleep 8; "
+local WHEN_UP = "for i in $(seq 60); do sleep 1; hyprctl layers | grep -qE \"dms:bar|bar-plain\" && break; done; sleep 8; "
 local toast = function(title, body)
   local cmd = "notify-send -a Yotland -u critical " .. sh_q(title) .. " " .. sh_q(body or "")
   hl.exec_cmd(cmd)

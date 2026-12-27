@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""ui-size                 which notch, 1..9
+ui-size + | - | 1..9    everything larger or smaller: bar, dock, menus, notifications, window tabs, Super's menu
+ui-size show            bring up the slider
+One size per computer: "size" in ~/.local/state/yotland/size.json (bin/design). 5 = the middle; a notch = one pixel of text, two of bar and dock."""
+import json, os, sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+design = SourceFileLoader("design", str(HERE / "design")).load_module()
+tk = design.tk
+FILE = tk.STATE / "size.json"
+
+def main(argv):
+    now = tk.notch(tk.resolve()["size"])
+    if not argv: return print(now)
+    a = argv[0]
+    if a == "show":
+        design.write(FILE, tk.chosen())  # the shell shows the slider at every write
+        return print(now)
+    try: n = now + 1 if a == "+" else now - 1 if a == "-" else int(a)
+    except ValueError: return print(__doc__, file=sys.stderr) or 2
+    n = tk.clamp(n, 1, 9)
+    design.write(FILE, {**tk.chosen(), "size": round(tk.NOTCH[n - 1], 4)})
+    design.apply()
+    print(n)
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

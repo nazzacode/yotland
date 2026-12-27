@@ -1,0 +1,300 @@
+--- a/quickshell/Common/Paths.qml
++++ b/quickshell/Common/Paths.qml
+@@ -131,9 +131,15 @@ Singleton {
+     }
+ 
+     // dock: bare logo where the style has one (glass)
+-    function getDockIcon(appId: string, desktopEntry: var): string {
+-        const f = [desktopEntry?.icon, appId, (appId ?? "").split(".").pop().toLowerCase()].map(n => root.yotIcons[SessionData.isLightMode ? "dock-light" : "dock-dark"]?.[n]).find(x => x); // last: md.obsidian.Obsidian has no matching entry
+-        return f ? toFileUrl(f) : getAppIcon(appId, desktopEntry);
++    // light: drawn for a light ground. The dock lies on the wallpaper, so that decides, not the light / dark mode
++    function getDockIcon(appId: string, desktopEntry: var, light: bool): string {
++        const f = [desktopEntry?.icon, appId, (appId ?? "").split(".").pop().toLowerCase()].map(n => root.yotIcons[light ? "dock-light" : "dock-dark"]?.[n]).find(x => x); // last: md.obsidian.Obsidian has no matching entry
++        if (f)
++            return toFileUrl(f);
++        const url = getAppIcon(appId, desktopEntry);
++        const [now, want] = [SessionData.isLightMode, light].map(l => root.yotIcons[l ? "light" : "dark"] ?? {});
++        const name = now === want ? undefined : Object.keys(now).find(n => toFileUrl(now[n]) === url);
++        return want[name] ? toFileUrl(want[name]) : url;
+     }
+ 
+     function themedIconPath(name: string): string {
+--- a/quickshell/Modules/DankBar/BarShade.qml
++++ b/quickshell/Modules/DankBar/BarShade.qml
+@@ -6,13 +6,21 @@ import qs.DankCommon.Common
+ import qs.Services
+ 
+ // Yotland: one even strip behind the plain bar's letters, edge to edge, gone long before the middle of the picture. Only on the
+-// wallpapers that need it (Tokens.barShade, bin/bar-ink). It lies on the wallpaper, under the windows, never on them
++// wallpapers that need it (Tokens.barShade, bin/bar-ink). It lies on the wallpaper, under the windows, never on them.
++// The dock has its sister at the bottom (DockBody): low, its own strength, there as much as the dock is
+ LazyLoader {
+     id: root
+-    required property var bar // DankBarWindow
+-    property real full: 24 // as far down as the letters reach
++    property var bar: null // DankBarWindow
++    property var screen: bar?.screen ?? null
++    property bool wanted: bar !== null && bar.plain && !bar.isVertical && bar.barRevealed && Tokens.barShade > 0
++    property bool low: false // at the bottom edge
++    property real strength: Tokens.barShade
++    property color tint: Tokens.barTint
++    property real shown: 1 // 0 … 1
++    property real full: 24 // as far as the letters reach
++    readonly property real tall: full + 168 // the way out is as long at both edges
+     property bool remake: false
+-    active: bar.plain && !bar.isVertical && bar.barRevealed && Tokens.barShade > 0 && !remake
++    active: wanted && !remake
+ 
+     // a new video comes to lie on top of everything that was there: down and up again, above it
+     property Connections wallpaper: Connections {
+@@ -26,46 +34,64 @@ LazyLoader {
+     }
+ 
+     PanelWindow {
+-        screen: root.bar.screen
++        screen: root.screen
+         color: "transparent"
+         WlrLayershell.layer: WlrLayer.Bottom
+-        WlrLayershell.namespace: "bar-shade"
++        WlrLayershell.namespace: root.low ? "dock-shade" : "bar-shade"
+         exclusionMode: ExclusionMode.Ignore
+         anchors {
+-            top: true
++            top: !root.low
++            bottom: root.low
+             left: true
+             right: true
+         }
+-        implicitHeight: root.full * 8
++        implicitHeight: root.tall
+         mask: Region {}
+ 
+         Rectangle {
+             id: strip
+             anchors.fill: parent
+-            property color ink: Tokens.barTint
++            property color ink: root.tint
++            property real strength: root.strength
++            property real rise: 0 // a new one comes in slowly
++            opacity: rise * root.shown
++            Behavior on strength {
++                NumberAnimation {
++                    duration: Tokens.calm
++                }
++            }
+             Behavior on ink {
+                 ColorAnimation {
+                     duration: Tokens.calm
+                 }
+             }
+-            function at(y) { // all of it behind the letters, then a slow way out: no line to be seen where it ends
+-                const t = Math.max(0, (y - 1 / 8) / (1 - 1 / 8));
+-                return Qt.rgba(ink.r, ink.g, ink.b, Tokens.barShade * (1 - t) * (1 - t) * (1 + 2 * t));
++            // all of it behind the letters, then a slow way out: no line to be seen where it ends. Eleven stops, from the top down
++            readonly property real flat: root.full / root.tall
++            function away(i) { // from the screen's edge, 0 … 1
++                const k = root.low ? 10 - i : i;
++                return k === 0 ? 0 : flat + (1 - flat) * (k - 1) / 9;
++            }
++            function at(i) {
++                return root.low ? 1 - away(i) : away(i);
++            }
++            function tone(i) {
++                const t = Math.max(0, (away(i) - flat) / (1 - flat));
++                return Qt.rgba(ink.r, ink.g, ink.b, strength * (1 - t) * (1 - t) * (1 + 2 * t));
+             }
+             gradient: Gradient {
+-                GradientStop { position: 0; color: strip.at(0) }
+-                GradientStop { position: 0.125; color: strip.at(0.125) }
+-                GradientStop { position: 0.2; color: strip.at(0.2) }
+-                GradientStop { position: 0.3; color: strip.at(0.3) }
+-                GradientStop { position: 0.4; color: strip.at(0.4) }
+-                GradientStop { position: 0.5; color: strip.at(0.5) }
+-                GradientStop { position: 0.6; color: strip.at(0.6) }
+-                GradientStop { position: 0.7; color: strip.at(0.7) }
+-                GradientStop { position: 0.8; color: strip.at(0.8) }
+-                GradientStop { position: 0.9; color: strip.at(0.9) }
+-                GradientStop { position: 1; color: strip.at(1) }
++                GradientStop { position: strip.at(0); color: strip.tone(0) }
++                GradientStop { position: strip.at(1); color: strip.tone(1) }
++                GradientStop { position: strip.at(2); color: strip.tone(2) }
++                GradientStop { position: strip.at(3); color: strip.tone(3) }
++                GradientStop { position: strip.at(4); color: strip.tone(4) }
++                GradientStop { position: strip.at(5); color: strip.tone(5) }
++                GradientStop { position: strip.at(6); color: strip.tone(6) }
++                GradientStop { position: strip.at(7); color: strip.tone(7) }
++                GradientStop { position: strip.at(8); color: strip.tone(8) }
++                GradientStop { position: strip.at(9); color: strip.tone(9) }
++                GradientStop { position: strip.at(10); color: strip.tone(10) }
+             }
+-            NumberAnimation on opacity {
++            NumberAnimation on rise {
+                 from: 0
+                 to: 1
+                 duration: Tokens.calm
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -5,6 +5,7 @@ import Quickshell.Hyprland
+ import Quickshell.Wayland
+ import Quickshell.Widgets
+ import qs.Common
++import qs.DankCommon.Common as Yot
+ import qs.Services
+ import qs.Widgets
+ 
+@@ -513,6 +514,10 @@ Item {
+             visible: iconValue !== ""
+         }
+ 
++        DockGround {
++            icon: iconImg
++        }
++
+         IconImage {
+             id: iconImg
+ 
+@@ -525,25 +530,35 @@ Item {
+                 if (appData.isCoreApp && appData.coreAppData) {
+                     return "";
+                 }
+-                return Paths.getDockIcon(appData.appId, cachedDesktopEntry);
++                return Paths.getDockIcon(appData.appId, cachedDesktopEntry, Yot.Tokens.dockBright ?? SessionData.isLightMode);
+             }
+             mipmap: true
+             smooth: true
+             asynchronous: true
+             visible: status === Image.Ready && !coreIcon.visible
+-            opacity: root.isMinimized ? 0.4 : root.running ? 1 : 0.6
+-            // Yotland: no dots. What is not running is paler
++            opacity: root.isMinimized ? 0.4 : resting ? Yot.Tokens.rest : 1
++            // Yotland: no dots. What is not running rests: a little paler, a little less colour; full under the pointer
++            readonly property bool resting: !root.running && !root.isHovered
+             readonly property bool own: appData && (appData.appId === "org.quickshell" || appData.appId === "com.danklinux.dms")
+-            layer.enabled: own || !root.running
++            layer.enabled: own || resting
+             layer.smooth: true
+             layer.mipmap: true
+             layer.effect: MultiEffect {
+-                saturation: iconImg.own ? 0 : -0.75
++                saturation: iconImg.own ? 0 : 3 * (Yot.Tokens.rest - 1)
+                 colorization: iconImg.own ? 1 : 0
+                 colorizationColor: Theme.primary
+             }
+         }
+ 
++        // light or ink in the icon itself, as much as its outline still needs on this picture (bin/bar-ink)
++        DockShape {
++            anchors.fill: iconImg
++            visible: iconImg.visible && opacity > 0
++            opacity: Math.abs(Yot.Tokens.dockTone) * iconImg.opacity
++            icon: iconImg
++            tint: Yot.Tokens.dockTone > 0 ? "#f6f6f4" : "#000000"
++        }
++
+         Rectangle {
+             width: actualIconSize
+             height: actualIconSize
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -4,6 +4,8 @@ import QtQuick.Effects
+ import QtQuick.Shapes
+ import Quickshell.Hyprland
+ import qs.Common
++import qs.DankCommon.Common
++import qs.Modules.DankBar
+ import qs.Services
+ import qs.Widgets
+ 
+@@ -245,6 +247,18 @@ Item {
+             dock._syncDockChromeState()
+     }
+ 
++    // Yotland: the top bar's strip at the bottom edge, on the wallpaper under the icons. Comes and goes on the dock's own spring
++    BarShade {
++        id: ground
++        low: true
++        screen: dock.modelData
++        wanted: SettingsData.showDock && SettingsData.dockPosition === SettingsData.Position.Bottom && !dock.usesConnectedFrameChrome && dock.hasApps
++        strength: Tokens.dockShade
++        tint: Tokens.dockTint
++        shown: dock.startupRevealDone ? Math.max(0, Math.min(1, 1 - dockSlide.y / (dockGeometry.motionThickness + 10))) : 0
++        full: dockGeometry.bodyEdgeMargin + dockGeometry.iconSize + dockGeometry.spacing // to the top of the icons
++    }
++
+     property bool contextMenuOpen: (dock.contextMenu && dock.contextMenu.visible && dock.contextMenu.screen === modelData)
+     property bool revealSticky: false
+ 
+@@ -744,7 +758,7 @@ Item {
+                     layer.enabled: false
+                     clip: false
+ 
+-                    // Yotland: the icons alone. No plate, no shade, no line
++                    // Yotland: the icons alone. No plate, no line; the ground under them is `ground`
+ 
+                     // Sync dockBackground geometry to ConnectedModeState
+                     onXChanged: dockChromeSync.schedule()
+--- /dev/null
++++ b/quickshell/Modules/Dock/DockGround.qml
+@@ -0,0 +1,27 @@
++import QtQuick
++import qs.DankCommon.Common
++
++// Yotland: what lies under one icon, in its own shape. A soft shade past its edge, as the workspace names have under their letters
++// (0 on calm pictures); and inside, the picture's own colour without its leaves: a resting icon is a little see-through
++Item {
++    id: root
++    property Item icon
++    anchors.fill: icon
++    visible: icon.visible
++
++    DockShape {
++        anchors.fill: parent
++        visible: root.visible && opacity > 0
++        opacity: Tokens.dockSoft
++        icon: root.icon
++        tint: Tokens.dockTint
++        soft: true
++    }
++    DockShape {
++        anchors.fill: parent
++        visible: root.visible && root.icon.opacity < 1 && Tokens.dockEven.a > 0
++        opacity: 0.85
++        icon: root.icon
++        tint: Tokens.dockEven
++    }
++}
+--- /dev/null
++++ b/quickshell/Modules/Dock/DockShape.qml
+@@ -0,0 +1,32 @@
++import QtQuick
++import QtQuick.Effects
++import Quickshell.Widgets
++
++// Yotland: one icon's shape in one colour; soft: past its edge too
++Item {
++    id: root
++    property Item icon
++    property color tint
++    property bool soft: false
++
++    IconImage {
++        id: shape
++        anchors.fill: parent
++        visible: false
++        source: root.visible ? root.icon.source : ""
++        mipmap: true
++        asynchronous: true
++    }
++    MultiEffect {
++        anchors.fill: parent
++        source: shape
++        scale: root.soft ? 1.14 : 1 // full at the icon's edge, gone a quarter of an icon further
++        blurEnabled: root.soft
++        blur: 1
++        blurMax: Math.round(root.width * 0.3)
++        contrast: -1 // all of it white first, then the colour
++        brightness: 0.5
++        colorization: 1
++        colorizationColor: root.tint
++    }
++}

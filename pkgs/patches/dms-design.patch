@@ -1,0 +1,1376 @@
+diff --git a/dank-qml-common/DankCommon/Common/Style.qml b/dank-qml-common/DankCommon/Common/Style.qml
+index c1b76d4..3e686ee 100644
+--- a/dank-qml-common/DankCommon/Common/Style.qml
++++ b/dank-qml-common/DankCommon/Common/Style.qml
+@@ -35,6 +35,7 @@ Singleton {
+     readonly property bool isLightMode: theme?.isLightMode ?? false
+ 
+     readonly property color primary: theme?.primary ?? "#D0BCFF"
++    readonly property color accent: theme?.accent ?? primary
+     readonly property color primaryText: theme?.primaryText ?? "#381E72"
+     readonly property color primaryContainer: theme?.primaryContainer ?? "#4F378B"
+     readonly property color secondary: theme?.secondary ?? "#CCC2DC"
+diff --git a/dank-qml-common/DankCommon/Widgets/DankActionButton.qml b/dank-qml-common/DankCommon/Widgets/DankActionButton.qml
+index 91372ca..c3b0875 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankActionButton.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankActionButton.qml
+@@ -10,7 +10,7 @@ StyledRect {
+     property color iconColor: Style.surfaceText
+     property color backgroundColor: "transparent"
+     property bool circular: true
+-    property int buttonSize: 32
++    property int buttonSize: Tokens.control + 2
+     property var tooltipText: null
+     property string tooltipSide: "bottom"
+     readonly property alias pressed: stateLayer.pressed
+diff --git a/dank-qml-common/DankCommon/Widgets/DankButton.qml b/dank-qml-common/DankCommon/Widgets/DankButton.qml
+index 60d81e1..3eacdb3 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankButton.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankButton.qml
+@@ -12,8 +12,8 @@ Rectangle {
+     property bool pressed: mouseArea.pressed
+     property color backgroundColor: Style.buttonBg
+     property color textColor: Style.buttonText
+-    property int buttonHeight: 40
+-    property int horizontalPadding: Style.spacingL
++    property int buttonHeight: Tokens.control + 2
++    property int horizontalPadding: Style.spacingM
+     property bool enableScaleAnimation: false
+     property bool enableRipple: Style.enableRippleEffects
+ 
+diff --git a/dank-qml-common/DankCommon/Widgets/DankButtonGroup.qml b/dank-qml-common/DankCommon/Widgets/DankButtonGroup.qml
+index 6408a56..ddb98a0 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankButtonGroup.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankButtonGroup.qml
+@@ -25,7 +25,7 @@ Row {
+     property var currentSelection: initialSelection
+     property bool checkEnabled: true
+     property string size: "medium"
+-    property int buttonHeight: size === "small" ? 32 : 40
++    property int buttonHeight: size === "small" ? Tokens.control : Tokens.control + 2
+     property bool compactLayout: root.Window.window ? root.Window.window.width < Style.smallBreakpoint : false
+     property int minButtonWidth: size === "small" ? (compactLayout ? 40 : 56) : (compactLayout ? 44 : 64)
+     property int buttonPadding: (size === "small" || compactLayout) ? Style.spacingM : Style.spacingL
+@@ -116,7 +116,7 @@ Row {
+             }
+             height: root.buttonHeight
+ 
+-            color: selected ? Style.buttonBg : (root.usePopupTransparency ? Style.withAlpha(Style.surfaceVariant, Style.popupTransparency) : Style.surfaceVariant)
++            color: Style.withAlpha(Style.surfaceText, selected ? Tokens.press : Tokens.hover)
+             border.color: "transparent"
+             border.width: 0
+ 
+@@ -182,9 +182,9 @@ Row {
+                 bottomRightRadius: parent.bottomRightRadius
+                 color: {
+                     if (pressed)
+-                        return selected ? Style.buttonPressed : Style.surfaceTextHover;
++                        return Style.surfaceTextHover;
+                     if (hovered)
+-                        return selected ? Style.buttonHover : Style.surfaceTextHover;
++                        return Style.surfaceTextHover;
+                     return "transparent";
+                 }
+ 
+@@ -199,7 +199,7 @@ Row {
+             DankRipple {
+                 id: segmentRipple
+                 cornerRadius: Style.cornerRadius
+-                rippleColor: segment.selected ? Style.buttonText : Style.surfaceVariantText
++                rippleColor: segment.selected ? Style.surfaceText : Style.surfaceVariantText
+             }
+ 
+             Item {
+@@ -216,8 +216,8 @@ Row {
+                         id: checkIcon
+                         name: "check"
+                         size: root.checkIconSize
+-                        color: segment.selected ? Style.buttonText : Style.surfaceVariantText
+-                        visible: root.checkEnabled && segment.selected
++                        color: segment.selected ? Style.surfaceText : Style.surfaceVariantText
++                        visible: root.checkEnabled && root.multiSelect && segment.selected
+                         opacity: segment.selected ? 1 : 0
+                         scale: segment.selected ? 1 : 0.6
+                         anchors.verticalCenter: parent.verticalCenter
+@@ -252,7 +252,7 @@ Row {
+                         text: typeof modelData === "string" ? modelData : modelData.text || ""
+                         font.pixelSize: root.textSize
+                         font.weight: segment.selected ? Font.Medium : Font.Normal
+-                        color: segment.selected ? Style.buttonText : Style.surfaceVariantText
++                        color: segment.selected ? Style.surfaceText : Style.surfaceVariantText
+                         anchors.verticalCenter: parent.verticalCenter
+                         width: capAvailable < 0 ? implicitWidth : Math.min(implicitWidth, capAvailable)
+                         maximumLineCount: 1
+diff --git a/dank-qml-common/DankCommon/Widgets/DankIcon.qml b/dank-qml-common/DankCommon/Widgets/DankIcon.qml
+index f02d787..71aa471 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankIcon.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankIcon.qml
+@@ -1,16 +1,18 @@
+ import QtQuick
+ import qs.DankCommon.Common
++import "../Ds/icons.js" as Icons
+ 
+ Item {
+     id: root
+ 
+-    property alias name: icon.text
++    property string name: ""
++    readonly property string glyph: Icons.glyph(name) // Phosphor; "" = not in the map → Material, thin
+     property alias size: icon.font.pixelSize
+     property alias color: icon.color
+     property bool filled: false
+     property real fill: filled ? 1.0 : 0.0
+     property int grade: Style.isLightMode ? 0 : -25
+-    property int weight: filled ? 500 : 400
++    property int weight: 300
+     property real weightAnim: weight
+     readonly property int weightStep: Math.round(weightAnim / 25) * 25
+     readonly property real fillStep: Math.round(fill * 4) / 4
+@@ -26,16 +28,17 @@ Item {
+ 
+         anchors.fill: parent
+ 
+-        font.family: Fonts.icons
++        text: root.glyph || root.name
++        font.family: root.glyph ? (root.fill > 0.5 && !root.name.includes("wifi") ? "Phosphor-Fill" : "Phosphor") : Fonts.icons
+         font.pixelSize: Math.round(Style.fontSizeMedium)
+-        font.weight: root.weightStep
++        font.weight: root.glyph ? 400 : root.weightStep
+         font.hintingPreference: Font.PreferNoHinting
+         color: Style.surfaceText
+         verticalAlignment: Text.AlignVCenter
+         horizontalAlignment: Text.AlignHCenter
+         renderType: root.smoothTransform ? Text.QtRendering : Text.NativeRendering
+ 
+-        font.variableAxes: {
++        font.variableAxes: root.glyph ? {} : {
+             "FILL": root.fillStep,
+             "GRAD": root.grade,
+             "opsz": 24,
+diff --git a/dank-qml-common/DankCommon/Widgets/DankSlider.qml b/dank-qml-common/DankCommon/Widgets/DankSlider.qml
+index a9715d3..3e6b258 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankSlider.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankSlider.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import qs.DankCommon.Common
+ import qs.DankCommon.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ Item {
+     id: slider
+@@ -82,26 +83,20 @@ Item {
+             width: parent.width - (leftIconWidth + rightIconWidth + (slider.leftIcon.length > 0 ? Style.spacingM : 0) + (slider.rightIcon.length > 0 ? Style.spacingM : 0))
+             height: 6
+             radius: Style.cornerRadius
+-            color: Style.withAlpha(slider.trackColor, slider.trackOpacity)
++            color: "transparent"
+             anchors.verticalCenter: parent.verticalCenter
+             clip: false
+ 
+-            StyledRect {
+-                id: sliderFill
+-                height: parent.height
+-                radius: Style.cornerRadius
+-                topRightRadius: 0
+-                bottomRightRadius: 0
+-                width: {
++            Ds.Slider { // drawn by design/qml/Slider.qml, as everywhere
++                anchors.fill: parent
++                live: false
++                enabled: slider.enabled
++                centred: slider.centerMinimum
++                value: {
+                     const range = slider.maximum - slider.minimum;
+-                    const rawRatio = range === 0 ? 0 : (slider.value - slider.minimum) / range;
+-                    const ratio = slider.centerMinimum ? (0.5 + rawRatio * 0.5) : rawRatio;
+-                    const travel = sliderTrack.width - sliderHandle.width;
+-                    const handleLeft = travel * ratio;
+-                    const endPoint = handleLeft - 3;
+-                    return Math.max(0, Math.min(sliderTrack.width, endPoint));
++                    const raw = range === 0 ? 0 : (slider.value - slider.minimum) / range;
++                    return slider.centerMinimum ? 0.5 + raw * 0.5 : raw;
+                 }
+-                color: slider.enabled ? Style.withAlpha(Style.surfaceText, 0.85) : Style.withAlpha(Style.onSurface, 0.12)
+             }
+ 
+             StyledRect {
+@@ -120,7 +115,7 @@ Item {
+                     return Math.max(0, Math.min(travel, travel * ratio));
+                 }
+                 anchors.verticalCenter: parent.verticalCenter
+-                color: slider.enabled ? Style.withAlpha(Style.surfaceText, 0.85) : Style.withAlpha(Style.onSurface, 0.12)
++                color: "transparent"
+                 border.width: 0
+                 border.color: slider.thumbOutlineColor
+ 
+diff --git a/dank-qml-common/DankCommon/Widgets/DankToggle.qml b/dank-qml-common/DankCommon/Widgets/DankToggle.qml
+index 09b904b..c8d4c80 100644
+--- a/dank-qml-common/DankCommon/Widgets/DankToggle.qml
++++ b/dank-qml-common/DankCommon/Widgets/DankToggle.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import qs.DankCommon.Common
+ import qs.DankCommon.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ Item {
+     id: toggle
+@@ -22,9 +23,8 @@ Item {
+ 
+     readonly property bool showText: text && !hideText
+ 
+-    readonly property int trackWidth: 52
+-    readonly property int trackHeight: 30
+-    readonly property int insetCircle: 24
++    readonly property int trackWidth: 2 * Math.round(15 * Tokens.k)
++    readonly property int trackHeight: 2 * Math.round(9 * Tokens.k)
+ 
+     width: showText ? parent.width : trackWidth
+     height: showText ? Math.max(trackHeight, textColumn.implicitHeight + Style.spacingM * 2) : trackHeight
+@@ -41,6 +41,8 @@ Item {
+         }
+     }
+ 
++    onCheckedChanged: Qt.callLater(() => toggle.toggleCompleted(toggle.checked))
++
+     function handleClick() {
+         if (!enabled)
+             return;
+@@ -108,92 +110,15 @@ Item {
+         anchors.right: parent.right
+         anchors.rightMargin: showText ? Style.spacingM : 0
+         anchors.verticalCenter: parent.verticalCenter
+-        radius: Style.cornerRadius
+-
+-        // Distinguish disabled checked vs unchecked so unchecked disabled switches don't look enabled
+-        color: !toggle.enabled ? (toggle.checked ? Qt.alpha(Style.surfaceText, 0.12) : Style.withAlpha(Qt.alpha(Style.surfaceText, 0.12), 0)) : (toggle.checked ? Style.primary : Style.surfaceVariantAlpha)
++        color: "transparent"
+         opacity: toggle.toggling ? 0.6 : 1
+ 
+-        // M3 disabled unchecked border: on surface 12% opacity
+-        border.color: toggle.checked ? Style.withAlpha(Style.outline, 0) : (!toggle.enabled ? Qt.alpha(Style.surfaceText, 0.12) : Style.outline)
+-
+-        readonly property int pad: Math.round((height - thumb.width) / 2)
+-        readonly property int edgeLeft: pad
+-        readonly property int edgeRight: width - thumb.width - pad
+-
+-        StyledRect {
+-            id: thumb
+-
+-            width: toggle.checked ? insetCircle : insetCircle - 4
+-            height: toggle.checked ? insetCircle : insetCircle - 4
+-            radius: Style.cornerRadius
++        Ds.Switch { // drawn by design/qml/Switch.qml, as everywhere
++            anchors.right: parent.right
+             anchors.verticalCenter: parent.verticalCenter
+-
+-            // M3 disabled thumb:
+-            // checked = solid surface | unchecked = outlined off-state thumb
+-            color: !toggle.enabled ? (toggle.checked ? Style.surface : Style.withAlpha(Style.surface, 0)) : (toggle.checked ? Style.surface : Style.outline)
+-            border.color: !toggle.enabled ? (toggle.checked ? Style.withAlpha(Qt.alpha(Style.surfaceText, 0.38), 0) : Qt.alpha(Style.surfaceText, 0.38)) : Style.outline
+-            border.width: (toggle.checked && toggle.enabled) ? 1 : 2
+-
+-            x: toggle.checked ? toggleTrack.edgeRight : toggleTrack.edgeLeft
+-
+-            Behavior on x {
+-                SequentialAnimation {
+-                    NumberAnimation {
+-                        duration: Appearance.anim.durations.normal
+-                        easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Appearance.anim.curves.emphasizedDecel
+-                    }
+-                    ScriptAction {
+-                        script: {
+-                            toggle.toggleCompleted(toggle.checked);
+-                        }
+-                    }
+-                }
+-            }
+-
+-            Behavior on color {
+-                ColorAnimation {
+-                    duration: Appearance.anim.durations.normal
+-                    easing.type: Easing.BezierSpline
+-                    easing.bezierCurve: Appearance.anim.curves.emphasized
+-                }
+-            }
+-
+-            Behavior on border.width {
+-                NumberAnimation {
+-                    duration: Appearance.anim.durations.normal
+-                    easing.type: Easing.BezierSpline
+-                    easing.bezierCurve: Appearance.anim.curves.emphasized
+-                }
+-            }
+-
+-            DankIcon {
+-                id: checkIcon
+-                anchors.centerIn: parent
+-                name: "check"
+-                size: 20
+-                // M3 disabled icon: on surface 38%
+-                color: toggle.enabled ? Style.surfaceText : Qt.alpha(Style.surfaceText, 0.38)
+-                filled: true
+-                opacity: (toggle.checked && toggle.enabled) ? 1 : 0
+-                scale: (toggle.checked && toggle.enabled) ? 1 : 0.6
+-
+-                Behavior on opacity {
+-                    NumberAnimation {
+-                        duration: Anims.durShort
+-                        easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Anims.emphasized
+-                    }
+-                }
+-                Behavior on scale {
+-                    NumberAnimation {
+-                        duration: Anims.durShort
+-                        easing.type: Easing.BezierSpline
+-                        easing.bezierCurve: Anims.emphasized
+-                    }
+-                }
+-            }
++            on: toggle.checked
++            enabled: toggle.enabled
++            live: false
+         }
+ 
+         StateLayer {
+diff --git a/dank-qml-common/DankCommon/Widgets/FocusRing.qml b/dank-qml-common/DankCommon/Widgets/FocusRing.qml
+index 6741c5e..ca1500d 100644
+--- a/dank-qml-common/DankCommon/Widgets/FocusRing.qml
++++ b/dank-qml-common/DankCommon/Widgets/FocusRing.qml
+@@ -7,6 +7,6 @@ Rectangle {
+     radius: parent.radius + 4
+     color: "transparent"
+     border.width: 2
+-    border.color: Style.primary
++    border.color: Style.accent
+     visible: parent.activeFocus
+ }
+diff --git a/dank-qml-common/DankCommon/Widgets/StyledText.qml b/dank-qml-common/DankCommon/Widgets/StyledText.qml
+index f991014..b15bdd1 100644
+--- a/dank-qml-common/DankCommon/Widgets/StyledText.qml
++++ b/dank-qml-common/DankCommon/Widgets/StyledText.qml
+@@ -42,6 +42,7 @@ Text {
+     font.pixelSize: Appearance.fontSize.normal
+     font.family: resolvedFontFamily
+     font.weight: Style.fontWeight
++    font.features: ({ "tnum": 1 }) // equal digits: clock and percentages do not jitter
+     textFormat: Text.PlainText
+     wrapMode: Text.WordWrap
+     elide: Text.ElideRight
+diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
+index eca4bf8..7ff6c40 100644
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -398,15 +398,20 @@ Singleton {
+         return modes[0];
+     }
+ 
+-    property color primary: currentThemeData.primary
+-    property color primaryText: currentThemeData.primaryText
++    // Yotland: controls are one ink, no accent fills (design/SPEC.md). The theme's own primary = accent, for focus only
++    readonly property color accent: currentThemeData.primary
++    readonly property real sizeK: DankCommon.Tokens.k // bin/design size
++    readonly property int tileHeight: 2 * Math.round(22 * sizeK)
++    readonly property int listRow: 2 * Math.round(21 * sizeK) // name + one line under it
++    property color primary: withAlpha(blend(surfaceContainer, surfaceText, DankCommon.Tokens.ink), 1)
++    property color primaryText: surfaceContainer
+     property color secondary: currentThemeData.secondary
+     property color tertiary: currentThemeData.tertiary || currentThemeData.secondary
+     property color surface: currentThemeData.surface
+     property color surfaceText: currentThemeData.surfaceText
+     property color surfaceVariant: currentThemeData.surfaceVariant
+     property color surfaceVariantText: currentThemeData.surfaceVariantText
+-    property color surfaceTint: currentThemeData.surfaceTint
++    property color surfaceTint: surfaceText
+     property color background: currentThemeData.background
+     property color backgroundText: currentThemeData.backgroundText
+     property color outline: currentThemeData.outline
+@@ -418,7 +423,7 @@ Singleton {
+     property color surfaceContainerHighest: currentThemeData.surfaceContainerHighest || surfaceContainerHigh
+     property color surfaceBright: currentThemeData.surfaceBright || (isLightMode ? surface : surfaceContainerHighest)
+     property color surfaceDim: currentThemeData.surfaceDim || (isLightMode ? surfaceContainer : background)
+-    property color primaryContainer: currentThemeData.primaryContainer || blend(surfaceContainerHigh, primary, 0.45)
++    property color primaryContainer: blend(surfaceContainerHigh, primary, DankCommon.Tokens.press)
+     property color secondaryContainer: currentThemeData.secondaryContainer || blend(surfaceContainerHigh, secondary, 0.35)
+     property color tertiaryContainer: currentThemeData.tertiaryContainer || blend(surfaceContainerHigh, tertiary, 0.35)
+ 
+@@ -432,8 +437,8 @@ Singleton {
+     property color error: currentThemeData.error || "#F2B8B5"
+     property color warning: currentThemeData.warning || "#FF9800"
+     property color info: currentThemeData.info || "#2196F3"
+-    property color tempWarning: warning
+-    property color tempDanger: error
++    property color tempWarning: barPlain ? blend(warning, Qt.rgba(1, 1, 1, 1), 0.6) : warning // on bare wallpaper: lighter, same hue
++    property color tempDanger: barPlain ? blend(error, Qt.rgba(1, 1, 1, 1), 0.6) : error
+     property color success: currentThemeData.success || "#4CAF50"
+ 
+     property color primaryHover: withAlpha(primary, 0.12)
+@@ -493,12 +498,12 @@ Singleton {
+     }
+     readonly property color popupFieldColor: withAlpha(surfaceContainerHigh, popupFieldAlpha)
+     readonly property color popupFieldBorderColor: withAlpha(outline, blurLayersActive ? 0.16 : layerOutlineOpacity)
+-    readonly property color popupFieldFocusedBorderColor: withAlpha(primary, blurLayersActive ? 0.72 : 1.0)
++    readonly property color popupFieldFocusedBorderColor: withAlpha(surfaceText, 0.3) // the caret already says where you type
+     readonly property color floatingWindowFieldBorderColor: popupFieldBorderColor
+     readonly property color floatingWindowFieldFocusedBorderColor: popupFieldFocusedBorderColor
+     // Yotland: selection = neutral fill (fg), never an accent slab; accent stays for focus + small marks (SPEC.md)
+-    readonly property color rowSelected: withAlpha(surfaceText, isLightMode ? 0.08 : 0.10)
+-    readonly property color rowHover: withAlpha(surfaceText, 0.05)
++    readonly property color rowSelected: withAlpha(surfaceText, DankCommon.Tokens.fill)
++    readonly property color rowHover: withAlpha(surfaceText, DankCommon.Tokens.hover)
+     property color surfaceTextHover: withAlpha(surfaceText, 0.08)
+     property color surfaceTextAlpha: withAlpha(surfaceText, 0.3)
+ 
+@@ -559,115 +564,27 @@ Singleton {
+     property color errorSelected: withAlpha(error, 0.3)
+     property color warningHover: withAlpha(warning, 0.12)
+ 
+-    readonly property color ccTileActiveBg: {
+-        switch (SettingsData.controlCenterTileColorMode) {
+-        case "primaryContainer":
+-            return primaryContainer;
+-        case "secondary":
+-            return secondary;
+-        case "surfaceVariant":
+-            return surfaceVariant;
+-        default:
+-            return primary;
+-        }
+-    }
++    readonly property color ccTileActiveBg: withAlpha(surfaceText, DankCommon.Tokens.press)
+ 
+     readonly property color ccTileInactiveBg: transparentBlurLayers ? withAlpha(surfaceContainerHigh, 0.16) : (foregroundLayers ? withAlpha(surfaceContainerHigh, blurLayersActive ? Math.min(popupTransparency, 0.24) : popupTransparency) : withAlpha(surfaceContainer, 0))
+-    readonly property color ccPillInactiveBg: transparentBlurLayers ? withAlpha(surfaceContainerHigh, 0.08) : nestedSurface
+-    readonly property color ccPillInactiveHoverBg: transparentBlurLayers ? withAlpha(primary, 0.10) : primaryPressed
++    readonly property color ccPillInactiveBg: withAlpha(surfaceText, DankCommon.Tokens.hover)
++    readonly property color ccPillInactiveHoverBg: withAlpha(surfaceText, DankCommon.Tokens.fill)
+     readonly property color ccSliderTrackColor: transparentBlurLayers ? surfaceText : surfaceContainerHigh
+     readonly property real ccSliderTrackOpacity: transparentBlurLayers ? 0.18 : popupTransparency
+ 
+-    readonly property color ccTileActiveText: {
+-        switch (SettingsData.controlCenterTileColorMode) {
+-        case "primaryContainer":
+-            return primary;
+-        case "secondary":
+-            return surfaceText;
+-        case "surfaceVariant":
+-            return surfaceText;
+-        default:
+-            return primaryText;
+-        }
+-    }
++    readonly property color ccTileActiveText: surfaceText
+ 
+-    readonly property color ccTileInactiveIcon: {
+-        switch (SettingsData.controlCenterTileColorMode) {
+-        case "primaryContainer":
+-            return primary;
+-        case "secondary":
+-            return secondary;
+-        case "surfaceVariant":
+-            return surfaceText;
+-        default:
+-            return primary;
+-        }
+-    }
++    readonly property color ccTileInactiveIcon: surfaceText
+ 
+-    readonly property color ccTileRing: {
+-        switch (SettingsData.controlCenterTileColorMode) {
+-        case "primaryContainer":
+-            return withAlpha(primary, 0.22);
+-        case "secondary":
+-            return withAlpha(surfaceText, 0.22);
+-        case "surfaceVariant":
+-            return withAlpha(surfaceText, 0.22);
+-        default:
+-            return withAlpha(primaryText, 0.22);
+-        }
+-    }
++    readonly property color ccTileRing: withAlpha(surfaceText, 0)
+ 
+-    readonly property color buttonBg: {
+-        switch (SettingsData.buttonColorMode) {
+-        case "primaryContainer":
+-            return primaryContainer;
+-        case "secondary":
+-            return secondary;
+-        case "surfaceVariant":
+-            return surfaceVariant;
+-        default:
+-            return primary;
+-        }
+-    }
++    readonly property color buttonBg: withAlpha(surfaceText, DankCommon.Tokens.fill)
+ 
+-    readonly property color buttonText: {
+-        switch (SettingsData.buttonColorMode) {
+-        case "primaryContainer":
+-            return primary;
+-        case "secondary":
+-            return surfaceText;
+-        case "surfaceVariant":
+-            return surfaceText;
+-        default:
+-            return primaryText;
+-        }
+-    }
++    readonly property color buttonText: surfaceText
+ 
+-    readonly property color buttonHover: {
+-        switch (SettingsData.buttonColorMode) {
+-        case "primaryContainer":
+-            return withAlpha(primary, 0.12);
+-        case "secondary":
+-            return withAlpha(surfaceText, 0.12);
+-        case "surfaceVariant":
+-            return withAlpha(surfaceText, 0.12);
+-        default:
+-            return primaryHover;
+-        }
+-    }
++    readonly property color buttonHover: withAlpha(surfaceText, DankCommon.Tokens.hover)
+ 
+-    readonly property color buttonPressed: {
+-        switch (SettingsData.buttonColorMode) {
+-        case "primaryContainer":
+-            return withAlpha(primary, 0.16);
+-        case "secondary":
+-            return withAlpha(surfaceText, 0.16);
+-        case "surfaceVariant":
+-            return withAlpha(surfaceText, 0.16);
+-        default:
+-            return primaryPressed;
+-        }
+-    }
++    readonly property color buttonPressed: withAlpha(surfaceText, DankCommon.Tokens.press)
+ 
+     property color shadowMedium: Qt.rgba(0, 0, 0, 0.08)
+     property color shadowStrong: Qt.rgba(0, 0, 0, 0.3)
+@@ -1198,8 +1115,8 @@ Singleton {
+     property real fontSizeLarge: Math.round(fontScale * 16)
+     property real fontSizeXLarge: Math.round(fontScale * 20)
+     property real barHeight: 48
+-    property real iconSize: 24
+-    property real iconSizeSmall: 16
++    property real iconSize: DankCommon.Tokens.icon + 4
++    property real iconSizeSmall: DankCommon.Tokens.icon - 2
+     property real iconSizeLarge: 32
+ 
+     property real panelTransparency: 0.85
+@@ -1471,9 +1388,9 @@ Singleton {
+     readonly property bool barWsLight: isLightMode && !barPlain
+     readonly property color barWsInk: barWsLight ? surfaceText : barPlainInk
+     readonly property color barWsIdle: withAlpha(barWsInk, barWsLight ? 0.7 : 0.8)
+-    readonly property real barBacking: isLightMode ? 0.3 : 0.22
++    // how much tint a pill needs is solved in design/legibility.py (pill), written by bin/glass-level
+     function pillAlpha(a) {
+-        return 1 - (1 - a) * (1 - barBacking);
++        return a;
+     }
+ 
+     property color widgetIconColor: {
+@@ -1515,18 +1432,12 @@ Singleton {
+         const size = (maximizeIcon ?? false) ? iconSizeLarge : iconSize;
+         const s = iconScale !== undefined ? iconScale : 1.0;
+ 
+-        return 2 * Math.round((barThickness / 48) * (size + defaultOffset) * s / 2);
++        return 2 * Math.round((size - iconSize + DankCommon.Tokens.icon + (defaultOffset + 6) * 0.75) * s / 2);
+     }
+ 
+     function barTextSize(barThickness, fontScale, maximizeText) {
+-        const scale = barThickness / 48;
+-        const dankBarScale = fontScale !== undefined ? fontScale : 1.0;
+         const maxScale = (maximizeText ?? false) ? 1.5 : 1.0;
+-        if (scale <= 0.75)
+-            return Math.round(fontSizeSmall * 0.9 * dankBarScale * maxScale);
+-        if (scale >= 1.25)
+-            return Math.round(fontSizeMedium * dankBarScale * maxScale);
+-        return Math.round(fontSizeSmall * dankBarScale * maxScale);
++        return Math.round(DankCommon.Tokens.text * maxScale);
+     }
+ 
+     function getBatteryIcon(level, isCharging, batteryAvailable) {
+@@ -2079,11 +1990,11 @@ Singleton {
+     }
+ 
+     function barWidgetThickness(innerPadding, dpr) {
+-        return snapEven(Math.max(20, 26 + innerPadding * 0.6), dpr);
++        return snapEven(DankCommon.Tokens.bar, dpr);
+     }
+ 
+     function barThickness(innerPadding, dpr) {
+-        return snapEven(Math.max(barWidgetThickness(innerPadding, dpr) + innerPadding + 4, barHeight - 4 - (8 - innerPadding)), dpr);
++        return barWidgetThickness(innerPadding, dpr) + 2 * DankCommon.Tokens.edge;
+     }
+ 
+     function hairline(dpr) {
+diff --git a/quickshell/Modules/ControlCenter/Components/DragDropGrid.qml b/quickshell/Modules/ControlCenter/Components/DragDropGrid.qml
+index 9f1f124..48d1fcb 100644
+--- a/quickshell/Modules/ControlCenter/Components/DragDropGrid.qml
++++ b/quickshell/Modules/ControlCenter/Components/DragDropGrid.qml
+@@ -46,7 +46,7 @@ Column {
+                 const id = w.id || "";
+                 return id === "volumeSlider" || id === "brightnessSlider" || id === "inputVolumeSlider";
+             });
+-            totalRowHeight += sliderOnly ? 36 : 52;
++            totalRowHeight += sliderOnly ? 36 : Theme.tileHeight;
+         }
+         const rowSpacing = Math.max(0, rows.length - 1) * spacing;
+         return Math.max(100, maxPopoutHeight - totalRowHeight - rowSpacing);
+@@ -63,7 +63,7 @@ Column {
+                 const id = w.id || "";
+                 return id === "volumeSlider" || id === "brightnessSlider" || id === "inputVolumeSlider";
+             });
+-            totalHeight += sliderOnly ? (editMode ? 56 : 36) : 52;
++            totalHeight += sliderOnly ? (editMode ? 56 : 36) : Theme.tileHeight;
+             if (expandedSection !== "" && i === expandedRowIndex)
+                 totalHeight += detailHeightForSection(expandedSection) + Theme.spacingS;
+         }
+@@ -320,7 +320,7 @@ Column {
+                                 return baseWidth;
+                             }
+                         }
+-                        height: isSliderOnlyRow ? 48 : 52
++                        height: isSliderOnlyRow ? 48 : Theme.tileHeight
+ 
+                         editMode: root.editMode
+                         widgetIndex: globalWidgetIndex
+@@ -444,7 +444,7 @@ Column {
+         ErrorPill {
+             property var widgetData: parent.widgetData || {}
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+             primaryMessage: {
+                 if (!DMSService.dmsAvailable) {
+                     return I18n.tr("DMS_SOCKET not available");
+@@ -462,7 +462,7 @@ Column {
+             property int widgetIndex: parent.widgetIndex || 0
+             property var widgetDef: root.model?.getWidgetForId(widgetData.id || "")
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+             iconBlinking: root.getCompoundPillIconBlinking(widgetData.id || "")
+             iconName: root.getCompoundPillIconName(widgetData.id || "", widgetDef)
+             primaryText: {
+@@ -688,7 +688,7 @@ Column {
+             property var widgetData: parent.widgetData || {}
+             property int widgetIndex: parent.widgetIndex || 0
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             onExpandClicked: {
+                 if (!root.editMode) {
+@@ -704,7 +704,7 @@ Column {
+             property var widgetData: parent.widgetData || {}
+             property int widgetIndex: parent.widgetIndex || 0
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             onExpandClicked: {
+                 if (!root.editMode) {
+@@ -736,7 +736,7 @@ Column {
+             property var widgetData: parent.widgetData || {}
+             property int widgetIndex: parent.widgetIndex || 0
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             iconName: {
+                 switch (widgetData.id || "") {
+@@ -906,7 +906,7 @@ Column {
+             property var widgetData: parent.widgetData || {}
+             property int widgetIndex: parent.widgetIndex || 0
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             mountPath: widgetData.mountPath || "/"
+             instanceId: widgetData.instanceId || ""
+@@ -946,7 +946,7 @@ Column {
+             property var widgetData: parent.widgetData || {}
+             property int widgetIndex: parent.widgetIndex || 0
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             colorPickerModal: root.colorPickerModal
+         }
+@@ -959,7 +959,7 @@ Column {
+             property int widgetIndex: parent.widgetIndex || 0
+             property int widgetWidth: widgetData.width || 50
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             property var builtinInstance: null
+ 
+@@ -1089,7 +1089,7 @@ Column {
+             property int widgetIndex: parent.widgetIndex || 0
+             property int widgetWidth: widgetData.width || 50
+             width: parent.width
+-            height: 52
++            height: Theme.tileHeight
+ 
+             property var pluginInstance: null
+             property string pluginId: widgetData.id?.replace("plugin_", "") || ""
+diff --git a/quickshell/Modules/ControlCenter/Components/DragDropWidgetWrapper.qml b/quickshell/Modules/ControlCenter/Components/DragDropWidgetWrapper.qml
+index ba07b1e..e4ccf2e 100644
+--- a/quickshell/Modules/ControlCenter/Components/DragDropWidgetWrapper.qml
++++ b/quickshell/Modules/ControlCenter/Components/DragDropWidgetWrapper.qml
+@@ -12,7 +12,7 @@ Item {
+     property bool isSlider: false
+     property Component widgetComponent: null
+     property real gridCellWidth: 100
+-    property real gridCellHeight: 52
++    property real gridCellHeight: Theme.tileHeight
+     property int gridColumns: 4
+     property var gridLayout: null
+ 
+diff --git a/quickshell/Modules/ControlCenter/Components/EditModeGrid.qml b/quickshell/Modules/ControlCenter/Components/EditModeGrid.qml
+index daa8905..d601826 100644
+--- a/quickshell/Modules/ControlCenter/Components/EditModeGrid.qml
++++ b/quickshell/Modules/ControlCenter/Components/EditModeGrid.qml
+@@ -22,7 +22,7 @@ Item {
+ 
+     readonly property real rowSpacing: Theme.spacingL
+     readonly property real sliderCellHeight: 48
+-    readonly property real normalCellHeight: 52
++    readonly property real normalCellHeight: Theme.tileHeight
+ 
+     readonly property var slotLayout: LayoutUtils.computeSlots(sourceWidgets, visualOrder, width, Theme.spacingS, rowSpacing, sliderCellHeight, normalCellHeight)
+ 
+diff --git a/quickshell/Modules/ControlCenter/Components/EditModeWidgetDelegate.qml b/quickshell/Modules/ControlCenter/Components/EditModeWidgetDelegate.qml
+index 8bcd87d..b665691 100644
+--- a/quickshell/Modules/ControlCenter/Components/EditModeWidgetDelegate.qml
++++ b/quickshell/Modules/ControlCenter/Components/EditModeWidgetDelegate.qml
+@@ -15,7 +15,7 @@ Item {
+     property real slotX: 0
+     property real slotY: 0
+     property real cellW: 100
+-    property real cellH: 52
++    property real cellH: Theme.tileHeight
+ 
+     property bool dragging: !!grid && grid.draggingSourceIndex === sourceIndex
+ 
+diff --git a/quickshell/Modules/ControlCenter/Details/AudioInputDetail.qml b/quickshell/Modules/ControlCenter/Details/AudioInputDetail.qml
+index 9c469f8..ae6d0af 100644
+--- a/quickshell/Modules/ControlCenter/Details/AudioInputDetail.qml
++++ b/quickshell/Modules/ControlCenter/Details/AudioInputDetail.qml
+@@ -200,7 +200,7 @@ Rectangle {
+                     required property int index
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: modelData === AudioService.source ? Theme.rowSelected : deviceMouseArea.containsMouse ? Theme.rowHover : "transparent"
+ 
+diff --git a/quickshell/Modules/ControlCenter/Details/AudioOutputDetail.qml b/quickshell/Modules/ControlCenter/Details/AudioOutputDetail.qml
+index c2867fe..bba0d64 100644
+--- a/quickshell/Modules/ControlCenter/Details/AudioOutputDetail.qml
++++ b/quickshell/Modules/ControlCenter/Details/AudioOutputDetail.qml
+@@ -207,7 +207,7 @@ Rectangle {
+                     readonly property real portButtonReserve: hasMultiplePorts ? portButton.width + Theme.spacingXS : 0
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: modelData === AudioService.sink ? Theme.rowSelected : deviceMouseArea.containsMouse ? Theme.rowHover : "transparent"
+ 
+@@ -376,7 +376,7 @@ Rectangle {
+                     required property var modelData
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: portMouseArea.containsMouse ? Theme.primaryHoverLight : Theme.surfaceLight
+                     border.color: Theme.outlineLight
+@@ -471,7 +471,7 @@ Rectangle {
+                     required property int index
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: modelData === AudioService.sink ? Theme.rowSelected : "transparent"
+ 
+diff --git a/quickshell/Modules/ControlCenter/Details/BluetoothDetail.qml b/quickshell/Modules/ControlCenter/Details/BluetoothDetail.qml
+index d0abcd0..5dd2d4c 100644
+--- a/quickshell/Modules/ControlCenter/Details/BluetoothDetail.qml
++++ b/quickshell/Modules/ControlCenter/Details/BluetoothDetail.qml
+@@ -278,7 +278,7 @@ Rectangle {
+                     readonly property string deviceName: modelData.name || modelData.deviceName || I18n.tr("Unknown Device")
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+ 
+                     Component.onCompleted: {
+@@ -536,7 +536,7 @@ Rectangle {
+                     readonly property string deviceName: modelData.name || modelData.deviceName || I18n.tr("Unknown Device")
+ 
+                     width: parent.width
+-                    height: 50
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: availableMouseArea.containsMouse && isInteractive ? Theme.rowHover : "transparent"
+                     opacity: isInteractive ? 1 : 0.6
+diff --git a/quickshell/Modules/ControlCenter/Details/NetworkDetail.qml b/quickshell/Modules/ControlCenter/Details/NetworkDetail.qml
+index d004a65..0f76130 100644
+--- a/quickshell/Modules/ControlCenter/Details/NetworkDetail.qml
++++ b/quickshell/Modules/ControlCenter/Details/NetworkDetail.qml
+@@ -403,7 +403,7 @@ Rectangle {
+         anchors.margins: Theme.spacingM
+         anchors.topMargin: hotspotRow.visible ? Theme.spacingS : Theme.spacingM
+         visible: currentConnectionType === "wifi" && NetworkService.wifiToggling
+-        height: visible ? wifiToggleColumn.implicitHeight + Theme.spacingM * 2 : 0
++        height: visible ? wifiToggleColumn.implicitHeight + Theme.spacingXS * 2 : 0
+ 
+         Column {
+             id: wifiToggleColumn
+@@ -444,7 +444,7 @@ Rectangle {
+         anchors.margins: Theme.spacingM
+         anchors.topMargin: hotspotRow.visible ? Theme.spacingS : Theme.spacingM
+         visible: currentConnectionType === "wifi" && !NetworkService.wifiEnabled && !NetworkService.wifiToggling
+-        height: visible ? wifiOffColumn.implicitHeight + Theme.spacingM * 2 : 0
++        height: visible ? wifiOffColumn.implicitHeight + Theme.spacingXS * 2 : 0
+ 
+         Column {
+             id: wifiOffColumn
+@@ -471,7 +471,7 @@ Rectangle {
+             Rectangle {
+                 anchors.horizontalCenter: parent.horizontalCenter
+                 width: enableWifiLabel.implicitWidth + Theme.spacingL * 2
+-                height: enableWifiLabel.implicitHeight + Theme.spacingM * 2
++                height: enableWifiLabel.implicitHeight + Theme.spacingXS * 2
+                 radius: height / 2
+                 color: enableWifiButton.containsMouse ? Theme.primaryHover : Theme.primaryHoverLight
+                 border.width: 0
+@@ -522,7 +522,7 @@ Rectangle {
+         anchors.margins: Theme.spacingM
+         anchors.topMargin: Theme.spacingM
+         visible: currentConnectionType === "cellular" && NetworkService.cellularToggling
+-        height: visible ? cellularToggleColumn.implicitHeight + Theme.spacingM * 2 : 0
++        height: visible ? cellularToggleColumn.implicitHeight + Theme.spacingXS * 2 : 0
+ 
+         Column {
+             id: cellularToggleColumn
+@@ -563,7 +563,7 @@ Rectangle {
+         anchors.margins: Theme.spacingM
+         anchors.topMargin: Theme.spacingM
+         visible: currentConnectionType === "cellular" && !NetworkService.cellularEnabled && !NetworkService.cellularToggling
+-        height: visible ? cellularOffColumn.implicitHeight + Theme.spacingM * 2 : 0
++        height: visible ? cellularOffColumn.implicitHeight + Theme.spacingXS * 2 : 0
+ 
+         Column {
+             id: cellularOffColumn
+@@ -590,7 +590,7 @@ Rectangle {
+             Rectangle {
+                 anchors.horizontalCenter: parent.horizontalCenter
+                 width: enableCellularLabel.implicitWidth + Theme.spacingL * 2
+-                height: enableCellularLabel.implicitHeight + Theme.spacingM * 2
++                height: enableCellularLabel.implicitHeight + Theme.spacingXS * 2
+                 radius: height / 2
+                 color: enableCellularButton.containsMouse ? Theme.primaryHover : Theme.primaryHoverLight
+                 border.width: 0
+@@ -644,7 +644,7 @@ Rectangle {
+                     readonly property bool isActive: modelData.connected || false
+ 
+                     width: parent.width
+-                    height: 56
++                    height: Theme.listRow
+                     radius: Theme.cornerRadius
+                     color: isActive ? Theme.rowSelected : cellularDeviceMouse.containsMouse ? Theme.rowHover : "transparent"
+ 
+@@ -721,7 +721,7 @@ Rectangle {
+                     readonly property string configName: modelData.id || I18n.tr("Unknown")
+ 
+                     width: parent.width
+-                    height: cellularContentRow.implicitHeight + Theme.spacingM * 2
++                    height: cellularContentRow.implicitHeight + Theme.spacingXS * 2
+                     radius: Theme.cornerRadius
+                     color: cellularDelegate.isActive ? Theme.rowSelected : cellularMouseArea.containsMouse ? Theme.rowHover : "transparent"
+ 
+@@ -862,7 +862,7 @@ Rectangle {
+                     readonly property string configName: modelData.id || I18n.tr("Unknown Config")
+ 
+                     width: parent.width
+-                    height: wiredContentRow.implicitHeight + Theme.spacingM * 2
++                    height: wiredContentRow.implicitHeight + Theme.spacingXS * 2
+                     radius: Theme.cornerRadius
+                     color: isActive ? Theme.rowSelected : wiredNetworkMouseArea.containsMouse ? Theme.rowHover : "transparent"
+ 
+@@ -1123,7 +1123,7 @@ Rectangle {
+             readonly property int signalStrength: modelData.signal || 0
+ 
+             width: wifiContent.width
+-            height: wifiContentRow.implicitHeight + Theme.spacingM * 2
++            height: wifiContentRow.implicitHeight + Theme.spacingXS * 2
+             radius: Theme.cornerRadius
+             color: wifiDelegate.isConnected ? Theme.rowSelected : networkMouseArea.containsMouse ? Theme.rowHover : "transparent"
+ 
+diff --git a/quickshell/Modules/ControlCenter/Widgets/CompoundPill.qml b/quickshell/Modules/ControlCenter/Widgets/CompoundPill.qml
+index e3442a3..e78428e 100644
+--- a/quickshell/Modules/ControlCenter/Widgets/CompoundPill.qml
++++ b/quickshell/Modules/ControlCenter/Widgets/CompoundPill.qml
+@@ -22,7 +22,7 @@ Rectangle {
+     signal wheelEvent(var wheelEvent)
+ 
+     width: parent ? parent.width : 220
+-    height: 52
++    height: Theme.tileHeight
+     radius: Theme.cornerRadius
+ 
+     readonly property color _containerBg: Theme.ccPillInactiveBg
+@@ -45,7 +45,7 @@ Rectangle {
+     readonly property color _tileIconInactive: Theme.ccTileInactiveIcon
+ 
+     property int _padH: Theme.spacingS
+-    property int _tileSize: 36
++    property int _tileSize: 2 * Math.round(15 * Theme.sizeK)
+     property int _tileRadius: Theme.cornerRadius
+ 
+     Rectangle {
+@@ -104,6 +104,7 @@ Rectangle {
+                 id: pillIcon
+                 anchors.centerIn: parent
+                 name: iconName
++                filled: isActive
+                 size: Theme.iconSize - 4
+                 color: isActive ? _tileIconActive : _tileIconInactive
+ 
+diff --git a/quickshell/Modules/ControlCenter/Widgets/ToggleButton.qml b/quickshell/Modules/ControlCenter/Widgets/ToggleButton.qml
+index 63db3c8..cbcf8c6 100644
+--- a/quickshell/Modules/ControlCenter/Widgets/ToggleButton.qml
++++ b/quickshell/Modules/ControlCenter/Widgets/ToggleButton.qml
+@@ -18,7 +18,7 @@ Rectangle {
+     signal iconRotationCompleted
+ 
+     width: parent ? parent.width : 200
+-    height: 52
++    height: Theme.tileHeight
+     radius: Theme.cornerRadius
+ 
+     readonly property color _tileBgActive: Theme.ccTileActiveBg
+@@ -50,12 +50,13 @@ Rectangle {
+ 
+     Row {
+         anchors.fill: parent
+-        anchors.leftMargin: Theme.spacingL // icon + label line up with CompoundPill
++        anchors.leftMargin: Theme.spacingS + (2 * Math.round(15 * Theme.sizeK) - Theme.iconSize + 4) / 2 // icon + label line up with CompoundPill
+         anchors.rightMargin: Theme.spacingM
+-        spacing: Theme.spacingL + Theme.spacingXS
++        spacing: Theme.spacingM + (2 * Math.round(15 * Theme.sizeK) - Theme.iconSize + 4) / 2
+ 
+         DankIcon {
+             name: root.iconName
++            filled: root.isActive
+             size: Theme.iconSize - 4
+             color: isActive ? Theme.ccTileActiveText : Theme.ccTileInactiveIcon
+             anchors.verticalCenter: parent.verticalCenter
+diff --git a/quickshell/Modules/DankBar/BarJoins.js b/quickshell/Modules/DankBar/BarJoins.js
+index 4e649f7..c004172 100644
+--- a/quickshell/Modules/DankBar/BarJoins.js
++++ b/quickshell/Modules/DankBar/BarJoins.js
+@@ -2,6 +2,7 @@
+ 
+ // Yotland: consecutive visible widgets sharing a settings "group" render as one pill (BasePill joinPrev/joinNext).
+ // wrappers: [{ data, item }] in bar order; entry "sep" ("dot" | "none") styles the seam before that widget.
++const LINE = ["notificationButton", "controlCenterButton"]; // plain bar: these start a group of their own inside one pill
+ function apply(wrappers) {
+     let prev = null;
+     let prevGroup = "";
+@@ -16,7 +17,7 @@ function apply(wrappers) {
+         if (it.joinNext !== undefined)
+             it.joinNext = false;
+         if (it.plainSep !== undefined)
+-            it.plainSep = prev !== null && !join; // plain bar: hairline where a pill would start
++            it.plainSep = prev !== null && (!join || LINE.includes(w.data?.widgetId || w.data?.id)); // plain bar: hairline where a pill would start
+         if (it.joinSep !== undefined)
+             it.joinSep = w.data?.sep || "dot";
+         if (it.joinNextSep !== undefined)
+diff --git a/quickshell/Modules/Lock/LockScreenContent.qml b/quickshell/Modules/Lock/LockScreenContent.qml
+index 0ed1a9b..bf8b896 100644
+--- a/quickshell/Modules/Lock/LockScreenContent.qml
++++ b/quickshell/Modules/Lock/LockScreenContent.qml
+@@ -42,8 +42,8 @@ Item {
+     readonly property string lockFontFamily: SettingsData.lockScreenFontFamily
+ 
+     component ClockDigitText: StyledText {
+-        font.pixelSize: 120
+-        font.weight: Font.Light
++        font.pixelSize: 96
++        font.weight: Font.Medium
+         color: "white"
+         horizontalAlignment: Text.AlignHCenter
+         font.family: root.lockFontFamily !== "" ? root.lockFontFamily : resolvedFontFamily
+@@ -274,15 +274,6 @@ Item {
+ 
+         sourceComponent: fillModeName === "Scrolling" ? scrollWallpaperComp : plainWallpaperComp
+ 
+-        layer.enabled: true
+-        layer.effect: MultiEffect {
+-            autoPaddingEnabled: false
+-            blurEnabled: true
+-            blur: 0.8
+-            blurMax: 32
+-            blurMultiplier: 1
+-        }
+-
+         Behavior on opacity {
+             NumberAnimation {
+                 duration: Theme.mediumDuration
+@@ -347,10 +338,16 @@ Item {
+         }
+     }
+ 
++    // the picture stays; it only darkens where text lies
+     Rectangle {
+         anchors.fill: parent
+-        color: "black"
+-        opacity: 0.4
++        gradient: Gradient {
++            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.42) }
++            GradientStop { position: 0.32; color: Qt.rgba(0, 0, 0, 0.24) }
++            GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.1) }
++            GradientStop { position: 0.75; color: Qt.rgba(0, 0, 0, 0.16) }
++            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.4) }
++        }
+     }
+ 
+     SystemClock {
+@@ -362,12 +359,22 @@ Item {
+     Rectangle {
+         anchors.fill: parent
+         color: "transparent"
++        layer.enabled: true
++        layer.effect: MultiEffect { // soft halo, as on the plain bar
++            shadowEnabled: true
++            shadowColor: "#000000"
++            shadowOpacity: 0.55
++            shadowBlur: 1
++            blurMax: 14
++            shadowVerticalOffset: 0
++            shadowHorizontalOffset: 0
++        }
+ 
+         Item {
+             id: clockContainer
+             anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.bottom: parent.verticalCenter
+-            anchors.bottomMargin: 60
++            anchors.top: dateText.bottom
++            anchors.topMargin: -4
+             width: parent.width
+             height: verticalClock.visible ? verticalClock.implicitHeight : clockText.implicitHeight
+             visible: SettingsData.lockScreenShowTime
+@@ -395,12 +402,12 @@ Item {
+                 property bool hasSeconds: timeParts.length > 2
+ 
+                 ClockDigitText {
+-                    width: clockText.hours.length > 1 ? 75 : 0
++                    width: clockText.hours.length > 1 ? 60 : 0
+                     text: clockText.hours.length > 1 ? clockText.hours[0] : ""
+                 }
+ 
+                 ClockDigitText {
+-                    width: 75
++                    width: 60
+                     text: clockText.hours.length > 1 ? clockText.hours[1] : clockText.hours.length > 0 ? clockText.hours[0] : ""
+                 }
+ 
+@@ -409,12 +416,12 @@ Item {
+                 }
+ 
+                 ClockDigitText {
+-                    width: 75
++                    width: 60
+                     text: clockText.minutes.length > 0 ? clockText.minutes[0] : ""
+                 }
+ 
+                 ClockDigitText {
+-                    width: 75
++                    width: 60
+                     text: clockText.minutes.length > 1 ? clockText.minutes[1] : ""
+                 }
+ 
+@@ -424,13 +431,13 @@ Item {
+                 }
+ 
+                 ClockDigitText {
+-                    width: 75
++                    width: 60
+                     text: clockText.hasSeconds && clockText.seconds.length > 0 ? clockText.seconds[0] : ""
+                     visible: clockText.hasSeconds
+                 }
+ 
+                 ClockDigitText {
+-                    width: 75
++                    width: 60
+                     text: clockText.hasSeconds && clockText.seconds.length > 1 ? clockText.seconds[1] : ""
+                     visible: clockText.hasSeconds
+                 }
+@@ -459,11 +466,11 @@ Item {
+                     spacing: 0
+ 
+                     ClockDigitText {
+-                        width: clockText.hours.length > 1 ? 75 : 0
++                        width: clockText.hours.length > 1 ? 60 : 0
+                         text: clockText.hours.length > 1 ? clockText.hours[0] : ""
+                     }
+                     ClockDigitText {
+-                        width: 75
++                        width: 60
+                         text: clockText.hours.length > 1 ? clockText.hours[1] : clockText.hours.length > 0 ? clockText.hours[0] : ""
+                     }
+                 }
+@@ -473,11 +480,11 @@ Item {
+                     spacing: 0
+ 
+                     ClockDigitText {
+-                        width: 75
++                        width: 60
+                         text: clockText.minutes.length > 0 ? clockText.minutes[0] : ""
+                     }
+                     ClockDigitText {
+-                        width: 75
++                        width: 60
+                         text: clockText.minutes.length > 1 ? clockText.minutes[1] : ""
+                     }
+                 }
+@@ -497,8 +504,8 @@ Item {
+         StyledText {
+             id: dateText
+             anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.top: clockContainer.bottom
+-            anchors.topMargin: 4
++            anchors.top: parent.top
++            anchors.topMargin: Math.round(parent.height * 0.12)
+             visible: SettingsData.lockScreenShowDate
+             text: {
+                 if (SettingsData.lockDateFormat && SettingsData.lockDateFormat.length > 0) {
+@@ -507,6 +514,7 @@ Item {
+                 return systemClock.date.toLocaleDateString(I18n.locale(), Locale.LongFormat);
+             }
+             font.pixelSize: Theme.fontSizeXLarge
++            font.weight: Font.Medium
+             font.family: root.lockFontFamily !== "" ? root.lockFontFamily : resolvedFontFamily
+             color: "white"
+             opacity: 0.9
+@@ -545,7 +553,7 @@ Item {
+             }
+ 
+             anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.top: dateText.visible ? dateText.bottom : clockContainer.bottom
++            anchors.top: clockContainer.bottom
+             anchors.topMargin: Theme.spacingM
+             width: Math.min(380, parent.width - Theme.spacingXL * 2)
+             height: notificationMode === 0 || !hasNotifications ? 0 : contentLoader.height
+@@ -810,40 +818,26 @@ Item {
+         ColumnLayout {
+             id: passwordLayout
+             anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.top: lockNotificationPanel.visible ? lockNotificationPanel.bottom : (dateText.visible ? dateText.bottom : clockContainer.bottom)
+-            anchors.topMargin: Theme.spacingL
++            anchors.bottom: parent.bottom
++            anchors.bottomMargin: Math.round(parent.height * 0.14)
+             spacing: Theme.spacingM
+-            width: 380
++            width: 260
+ 
+             RowLayout {
+                 spacing: Theme.spacingL
+                 Layout.fillWidth: true
+ 
+-                DankCircularImage {
+-                    Layout.preferredWidth: 60
+-                    Layout.preferredHeight: 60
+-                    imageSource: {
+-                        if (PortalService.profileImage === "")
+-                            return "";
+-                        if (PortalService.profileImage.startsWith("/"))
+-                            return encodeFileUrl(PortalService.profileImage);
+-                        return PortalService.profileImage;
+-                    }
+-                    fallbackIcon: "person"
+-                    visible: SettingsData.lockScreenShowProfileImage
+-                }
+-
+                 Rectangle {
+                     id: passwordBox
+ 
+                     property bool showPassword: false
+ 
+                     Layout.fillWidth: true
+-                    Layout.preferredHeight: 60
++                    Layout.preferredHeight: 36
+                     radius: Theme.cornerRadius
+-                    color: Theme.withAlpha(Theme.surfaceContainer, 0.9)
+-                    border.color: passwordField.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, 0.3)
+-                    border.width: passwordField.activeFocus ? 2 : 1
++                    color: Qt.rgba(0, 0, 0, 0.42)
++                    border.color: Qt.rgba(1, 1, 1, passwordField.activeFocus ? 0.45 : 0.22)
++                    border.width: 1
+                     visible: SettingsData.lockScreenShowPasswordField || root.passwordBuffer.length > 0
+ 
+                     Item {
+@@ -869,13 +863,13 @@ Item {
+                                     return "passkey";
+                                 return "lock";
+                             }
+-                            size: 20
++                            size: 17
+                             color: {
+                                 if (pam.fprint.tries >= SettingsData.maxFprintTries)
+-                                    return Theme.error;
++                                    return "#f0b8ab";
+                                 if (pam.u2fState !== "")
+                                     return Theme.tertiary;
+-                                return passwordField.activeFocus ? Theme.primary : Theme.surfaceVariantText;
++                                return passwordField.activeFocus ? "#f2f2f5" : Qt.rgba(1, 1, 1, 0.8);
+                             }
+                             opacity: pam.passwd.active ? 0 : 1
+ 
+@@ -1201,19 +1195,19 @@ Item {
+                                 return "";
+                             }
+                             if (root.unlocking) {
+-                                return "Unlocking...";
++                                return "Unlocking";
+                             }
+                             if (pam.u2fPending) {
+                                 if (pam.u2fState === "insert")
+-                                    return "Insert your security key...";
+-                                return "Touch your security key...";
++                                    return "Insert your security key";
++                                return "Touch your security key";
+                             }
+                             if (pam.passwd.active) {
+-                                return "Authenticating...";
++                                return "Checking";
+                             }
+-                            return "Password...";
++                            return I18n.tr("Password");
+                         }
+-                        color: root.unlocking ? Theme.primary : (pam.passwd.active ? Theme.primary : Theme.outline)
++                        color: root.unlocking ? "#f2f2f5" : (pam.passwd.active ? "#f2f2f5" : Qt.rgba(1, 1, 1, 0.7))
+                         font.pixelSize: Theme.fontSizeMedium
+                         opacity: (demoMode || root.passwordBuffer.length === 0) ? 1 : 0
+ 
+@@ -1288,7 +1282,7 @@ Item {
+                                 }
+                                 return "•".repeat(root.passwordBuffer.length);
+                             }
+-                            color: Theme.surfaceText
++                            color: "#f2f2f5"
+                             font.family: Theme.fontFamily
+                             font.weight: Theme.fontWeight
+                             font.pixelSize: passwordBox.showPassword ? Theme.fontSizeMedium : Theme.fontSizeLarge
+@@ -1389,8 +1383,8 @@ Item {
+                         DankIcon {
+                             anchors.centerIn: parent
+                             name: "check_circle"
+-                            size: 20
+-                            color: Theme.primary
++                            size: 17
++                            color: "#f2f2f5"
+                             visible: root.unlocking
+ 
+                             SequentialAnimation on scale {
+@@ -1424,7 +1418,7 @@ Item {
+                                 radius: 10
+                                 anchors.centerIn: parent
+                                 color: "transparent"
+-                                border.color: Theme.primarySelected
++                                border.color: Qt.rgba(1, 1, 1, 0.3)
+                                 border.width: 2
+                             }
+ 
+@@ -1434,7 +1428,7 @@ Item {
+                                 radius: 10
+                                 anchors.centerIn: parent
+                                 color: "transparent"
+-                                border.color: Theme.primary
++                                border.color: "#f2f2f5"
+                                 border.width: 2
+ 
+                                 Rectangle {
+@@ -1443,7 +1437,7 @@ Item {
+                                     anchors.top: parent.top
+                                     anchors.topMargin: -1
+                                     anchors.horizontalCenter: parent.horizontalCenter
+-                                    color: Theme.withAlpha(Theme.surfaceContainer, 0.9)
++                                    color: Qt.rgba(0, 0, 0, 1)
+                                 }
+ 
+                                 RotationAnimator on rotation {
+@@ -1464,7 +1458,8 @@ Item {
+                         anchors.rightMargin: 2
+                         anchors.verticalCenter: parent.verticalCenter
+                         iconName: "keyboard_return"
+-                        buttonSize: 36
++                        buttonSize: 30
++                        iconColor: "#f2f2f5"
+                         visible: (demoMode || (!pam.passwd.active && !root.unlocking && !pam.u2fPending))
+                         enabled: !demoMode
+                         onClicked: {
+@@ -1496,7 +1491,7 @@ Item {
+                 Layout.fillWidth: true
+                 Layout.preferredHeight: text.length > 0 ? Math.min(implicitHeight, Math.ceil(Theme.fontSizeSmall * 4.5)) : 0
+                 text: root.currentAuthFeedbackText()
+-                color: root.authFeedbackIsHint() ? Theme.outline : Theme.error
++                color: root.authFeedbackIsHint() ? Qt.rgba(1, 1, 1, 0.7) : "#f0b8ab"
+                 font.pixelSize: Theme.fontSizeSmall
+                 horizontalAlignment: Text.AlignHCenter
+                 wrapMode: Text.WordWrap
+@@ -1523,14 +1518,14 @@ Item {
+             DankIcon {
+                 name: "shift_lock"
+                 size: 14
+-                color: Theme.error
++                color: "#f0b8ab"
+                 anchors.verticalCenter: parent.verticalCenter
+             }
+ 
+             StyledText {
+                 text: I18n.tr("Caps Lock is on")
+                 font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.error
++                color: "#f0b8ab"
+                 anchors.verticalCenter: parent.verticalCenter
+             }
+ 
+@@ -2039,8 +2034,8 @@ Item {
+             anchors.margins: Theme.spacingXL
+             visible: SettingsData.lockScreenShowPowerActions
+             iconName: "power_settings_new"
+-            iconColor: Theme.error
+-            buttonSize: 40
++            iconColor: "#f2f2f5"
++            buttonSize: 32
+             onClicked: {
+                 if (demoMode) {
+                     log.debug("Demo: Power Menu");
+diff --git a/quickshell/Modules/Plugins/BasePill.qml b/quickshell/Modules/Plugins/BasePill.qml
+index d891ee7..f2c1148 100644
+--- a/quickshell/Modules/Plugins/BasePill.qml
++++ b/quickshell/Modules/Plugins/BasePill.qml
+@@ -178,7 +178,7 @@ Item {
+             width: Theme.hairline(root.dpr)
+             height: Math.round(root.widgetThickness * 0.46)
+             anchors.verticalCenter: parent.verticalCenter
+-            color: Theme.withAlpha(Theme.widgetTextColor, 0.35)
++            color: Theme.withAlpha(Theme.widgetTextColor, 0.5)
+         }
+ 
+         // blur regions are rounded rects per item: square fills from the centre out over joined sides, so the

@@ -1,4 +1,4 @@
--- keys.lua · one bindings table → Hyprland binds + DMS cheatsheet (Super+/). Rows live in hyprland.lua.
+-- keys.lua · one bindings table → Hyprland binds + the key sheet (Super+/). Rows live in hyprland.lua.
 -- Notation (Emacs): M Super · S Shift · C Ctrl · A Alt. "M-S-l" = Super+Shift+L. Keys are xkb names (minus, comma, Return…).
 -- row = { group, keys (shown), desc, binds = { { key, dispatcher, opts? }, … }, submap? }
 local K = {}
@@ -39,7 +39,7 @@ end
 K.many = function(group, keys, desc, prefix, each, f, opts)
   local binds = {}
   for _, e in ipairs(each) do binds[#binds + 1] = { prefix .. e[1], f(e[2]), opts } end
-  return { group = group, keys = keys, desc = desc, binds = binds }
+  return { group = group, keys = keys, desc = desc, binds = binds, each = each }
 end
 
 -- explicit binds list, custom label
@@ -52,9 +52,22 @@ K.submap = function(name, rows)
 end
 
 K.hjkl = { { "h", "left" }, { "j", "down" }, { "k", "up" }, { "l", "right" } }
--- hex workspaces: key "0".."b" → Hyprland id 1..12 (label = key)
+-- hex workspaces: key "0".."b" → Hyprland id 1..12 (label = key); how many is a setting (workspaces.lua)
 K.hex = {}
-for i = 0, 11 do K.hex[#K.hex + 1] = { ("%x"):format(i), i + 1 } end
+for i = 0, dofile(((rawget(_G, "YOT") or {}).root or os.getenv("YOTLAND_DIR") or "/etc/yotland/root") .. "/hypr/workspaces.lua") - 1 do
+  K.hex[#K.hex + 1] = { ("%x"):format(i), i + 1 }
+end
+-- the digits as one word: "0..b"; past b most letters mean something else (K.free), so it stops there
+K.span = function(to) return #K.hex == 1 and "0" or "0" .. to .. K.hex[math.min(#K.hex, 12)][1] end
+-- workspaces c to f get a key only where no other row has it (M-c centres, M-d is the launcher …).
+-- Those without: next / previous, the overview
+K.free = function(rows)
+  local taken = {}
+  for _, r in ipairs(rows) do if r.each ~= K.hex then for _, b in ipairs(r.binds) do taken[b[1]] = true end end end
+  for _, r in ipairs(rows) do
+    if r.each == K.hex then for i = #r.binds, 13, -1 do if taken[r.binds[i][1]] then table.remove(r.binds, i) end end end
+  end
+end
 
 -- tag a row for the M-/ overlay: tier 1 (core), category, short label, optional per-bind labels
 K.core = function(cat, label, r, perkey)
@@ -96,39 +109,10 @@ K.apply = function(rows)
   end
 end
 
--- cheatsheet: DMS custom JSON (~/.config/DankMaterialShell/cheatsheets/<name>.json, `dms ipc call keybinds toggle <name>`)
 local str = function(s) return '"' .. s:gsub('[%c"\\]', function(ch) return string.format("\\u%04x", ch:byte()) end) .. '"' end
 
-K.json = function(title, rows)
-  local cats, order = {}, {}
-  for _, r in ipairs(rows) do
-    if not r.hidden then
-      if not cats[r.group] then cats[r.group] = {}; order[#order + 1] = r.group end
-      table.insert(cats[r.group], "    { \"key\": " .. str(r.keys) .. ", \"desc\": " .. str(r.desc) .. " }")
-    end
-  end
-  local out = {}
-  for _, g in ipairs(order) do out[#out + 1] = "  " .. str(g) .. ": [\n" .. table.concat(cats[g], ",\n") .. "\n  ]" end
-  return "{\n\"title\": " .. str(title) .. ",\n\"binds\": {\n" .. table.concat(out, ",\n") .. "\n}\n}\n"
-end
-
--- write only when changed (runs on every reload)
-K.write_sheet = function(name, title, rows)
-  local dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/DankMaterialShell/cheatsheets"
-  local path, body = dir .. "/" .. name .. ".json", K.json(title, rows)
-  local f = io.open(path, "r")
-  if f then
-    local old = f:read("*a"); f:close()
-    if old == body then return end
-  else
-    os.execute("mkdir -p '" .. dir .. "'")
-  end
-  f = io.open(path, "w")
-  if f then f:write(body); f:close() end
-end
-
 -- overlay data: $XDG_STATE_HOME/arpeggio/keys.json, read by Arpeggio's sheet
--- { kb, rows: [{ tier, cat, label, desc, keys, group, submap?, binds: [{ mods, key, label }] }] }
+-- { kb, workspaces, rows: [{ tier, cat, label, desc, keys, group, submap?, binds: [{ mods, key, label }] }] }
 -- mods = "M", "M-S", "C-A", "" …; key = xkb name (h, bracketleft, Return, 0…b)
 local enc
 enc = function(v)
@@ -171,7 +155,7 @@ K.overlay = function(rows, meta)
       keys = r.keys, group = r.group, submap = r.submap or "", binds = bs,
     }
   end
-  return enc({ kb = meta.kb or "us", rows = out }) .. "\n"
+  return enc({ kb = meta.kb or "us", workspaces = meta.workspaces or 12, rows = out }) .. "\n"
 end
 
 K.write_overlay = function(rows, meta)

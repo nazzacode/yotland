@@ -1,0 +1,285 @@
+--- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
+@@ -643,8 +643,8 @@ Item {
+ 
+     readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
+     readonly property real padding: (root.barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap((root.barConfig?.widgetPadding ?? 12) * (widgetHeight / 30), dpr)
+-    readonly property bool outlines: OutlineService.on && !isVertical // Yotland: WorkspaceOutlines instead of the words
+-    readonly property real visualWidth: isVertical ? widgetHeight : ((outlines ? drawn.implicitWidth : workspaceRow.implicitWidth) + padding * 2)
++    readonly property bool ours: CompositorService.isHyprland && !isVertical // Yotland: WorkspaceWords, or WorkspaceOutlines (bars set ws)
++    readonly property real visualWidth: isVertical ? widgetHeight : ((ours ? drawn.implicitWidth : workspaceRow.implicitWidth) + padding * 2)
+     readonly property real visualHeight: isVertical ? (workspaceRow.implicitHeight + padding * 2) : widgetHeight
+     readonly property real appIconSize: Theme.barIconSize(barThickness, -6 + SettingsData.workspaceAppIconSizeOffset, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
+ 
+@@ -978,7 +978,7 @@ Item {
+                 }
+                 break;
+             case Qt.LeftButton:
+-                if (root.outlines) {
++                if (root.ours) {
+                     HyprlandService.focusWorkspace(drawn.item.at(drawn.mapFromItem(root, rootPos.x, 0).x));
+                     break;
+                 }
+@@ -1039,14 +1039,30 @@ Item {
+ 
+     Loader {
+         id: drawn
+-        active: root.outlines
++        active: root.ours
+         x: Theme.snap((parent.width - implicitWidth) / 2, root.dpr)
+         y: Theme.snap((parent.height - implicitHeight) / 2, root.dpr)
+-        sourceComponent: WorkspaceOutlines {
++        sourceComponent: OutlineService.on ? asOutlines : asWords
++    }
++    Component {
++        id: asOutlines
++        WorkspaceOutlines {
++            open: root.currentWorkspace
++            pointed: edgeMouseArea.containsMouse ? at(drawn.mapFromItem(edgeMouseArea, edgeMouseArea.mouseX, 0).x) : -1
++            screenName: root.screenName
++            dpr: root.dpr
++        }
++    }
++    Component {
++        id: asWords
++        WorkspaceWords {
+             open: root.currentWorkspace
+             pointed: edgeMouseArea.containsMouse ? at(drawn.mapFromItem(edgeMouseArea, edgeMouseArea.mouseX, 0).x) : -1
+             screenName: root.screenName
+             dpr: root.dpr
++            em: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
++            tall: root.widgetHeight
++            room: root.parentScreen ? root.parentScreen.width - 40 * em : 1e6 // clock left, icons right: 20 em each
+         }
+     }
+ 
+@@ -1108,7 +1124,7 @@ Item {
+         Repeater {
+             id: workspaceRepeater
+             model: ScriptModel {
+-                values: root.outlines ? [] : root.workspaceList
++                values: root.ours ? [] : root.workspaceList
+             }
+ 
+             Item {
+--- /dev/null
++++ b/quickshell/Modules/DankBar/Widgets/WorkspaceWords.qml
+@@ -0,0 +1,218 @@
++import QtQuick
++import QtQuick.Effects
++import Quickshell.Hyprland
++import qs.DankCommon.Common
++import "../../../DankCommon/Ds/words.js" as Words
++import qs.Common
++import qs.Services
++import qs.Widgets
++
++// Yotland: every workspace as key + name, all the same width. Always all of them, 12 or 16. Pointer and wheel: WorkspaceSwitcher
++// words: all in the full ink of the clock; a line under the open one, a dot under those with windows, no boxes: the pointer shows the cell
++// strip, boxes: the open one filled with ink, those with windows a little
++Item {
++    id: root
++    property string look: "words" // words | strip | boxes
++    property int open: 1 // workspace on this screen
++    property int pointed: -1
++    property string screenName: ""
++    property real dpr: 1
++    property real room: 1e6 // as wide as it may get
++    property real em: Tokens.text
++    property real tall: em * 2
++    property color ink: Theme.barWsInk
++
++    readonly property var spaces: Array.from(Hyprland.workspaces?.values ?? [])
++    readonly property var elsewhere: Array.from(Hyprland.monitors?.values ?? []).filter(m => m.name !== screenName).map(m => m.activeWorkspace?.id)
++    readonly property var full: Array.from(Hyprland.toplevels?.values ?? []).map(t => t.workspace?.id)
++    readonly property int most: spaces.reduce((n, w) => Math.max(n, w.id), OutlineService.many)
++    readonly property var labels: Array.from({ length: most }, (_, i) => Words.parts(spaces.find(w => w.id === i + 1)?.name, i + 1))
++    readonly property real between: em * 0.3 // key to name
++    readonly property var plan: {
++        const font = metrics.font; // measured again when it changes
++        return Words.cells(labels.map(l => metrics.advanceWidth(l.key) + (l.key && l.name ? between : 0) + metrics.advanceWidth(l.name)), em, room, look);
++    }
++
++    function px(v) { // whole pixels of the screen, never none
++        return Math.max(1, Math.round(v * dpr)) / dpr;
++    }
++    function at(x) { // the one nearest to x
++        let end = -plan.gap / 2;
++        for (let i = 0; i < most; i++) {
++            end += plan.widths[i] + plan.gap;
++            if (x < end)
++                return i + 1;
++        }
++        return most;
++    }
++
++    readonly property real soft: boxed ? 0 : Tokens.barSoft
++    readonly property bool boxed: look !== "words"
++    readonly property bool strip: look === "strip"
++    readonly property color paper: ink.hslLightness > 0.5 ? "#1c1c1f" : "#f2f2f5" // letters on the filled cell
++    function shade(a) {
++        return Theme.withAlpha(ink, a);
++    }
++    implicitWidth: plan.widths.reduce((a, b) => a + b, 0) + plan.gap * (most - 1)
++    implicitHeight: tall
++
++    FontMetrics {
++        id: metrics
++        font: probe.font
++    }
++    StyledText {
++        id: probe
++        visible: false
++        font.pixelSize: root.em
++        font.weight: Theme.fontWeight
++    }
++
++    // a soft shade the shape of the letters, as strong as the wallpaper asks (bin/bar-ink): no box, no band
++    Row {
++        id: fat
++        visible: false
++        spacing: root.plan.gap
++        Repeater {
++            model: root.soft > 0 ? root.most : 0
++            Item {
++                id: under
++                required property int index
++                readonly property var label: root.labels[index] ?? ({ key: "", name: "" })
++                width: root.plan.widths[index] ?? 0
++                height: root.tall
++                Row {
++                    x: root.px((under.width - width) / 2)
++                    anchors.verticalCenter: parent.verticalCenter
++                    spacing: under.label.key && under.label.name ? root.between : 0
++                    Repeater {
++                        model: [under.label.key, under.label.name]
++                        StyledText {
++                            required property string modelData
++                            text: modelData
++                            font.pixelSize: root.em
++                            font.weight: Font.Bold
++                            color: Tokens.barTint
++                            style: Text.Outline
++                            styleColor: Tokens.barTint
++                        }
++                    }
++                }
++            }
++        }
++    }
++    Item { // one blur of thin letters is too faint: five on top of each other are solid around the letter and still end softly
++        readonly property real out: Math.ceil(root.em * 0.6)
++        visible: root.soft > 0
++        x: -out
++        y: -out
++        width: fat.width + 2 * out
++        height: fat.height + 2 * out
++        opacity: root.soft
++        layer.enabled: visible
++        Repeater {
++            model: parent.visible ? 5 : 0
++            MultiEffect {
++                x: parent.out
++                y: parent.out
++                width: fat.width
++                height: fat.height
++                source: fat
++                blurEnabled: true
++                blur: 1
++                blurMax: parent.out
++            }
++        }
++    }
++
++    Row {
++        spacing: root.plan.gap
++        Repeater {
++            model: root.most
++            Item {
++                id: space
++                required property int index
++                readonly property int ws: index + 1
++                readonly property var label: root.labels[index] ?? ({ key: "", name: "" })
++                readonly property bool here: ws === root.open
++                readonly property bool there: root.elsewhere.includes(ws) // open on another screen
++                readonly property bool occupied: root.full.includes(ws)
++                readonly property bool urgent: !here && (root.spaces.find(w => w.id === ws)?.urgent ?? false)
++                readonly property color ink: root.boxed && here ? root.paper : root.ink
++                width: root.plan.widths[index] ?? 0
++                height: root.tall
++
++                Rectangle { // the cell: a box, or no more than where a press would land
++                    readonly property real end: root.em * (root.strip ? 0.41 : 0.35)
++                    readonly property real lit: root.pointed === space.ws ? Tokens.fill : 0
++                    width: parent.width
++                    height: root.px(root.em * (root.strip ? 1.65 : root.boxed ? 1.53 : 1.76))
++                    y: root.px((root.tall - height) / 2)
++                    radius: root.strip ? 0 : end
++                    topLeftRadius: !root.strip || space.index === 0 ? end : 0
++                    bottomLeftRadius: topLeftRadius
++                    topRightRadius: !root.strip || space.index === root.most - 1 ? end : 0
++                    bottomRightRadius: topRightRadius
++                    color: !root.boxed ? root.shade(lit) : space.here ? root.ink : space.urgent ? Theme.withAlpha(Theme.error, 0.6) : root.shade((space.there ? 0.3 : space.occupied ? 0.12 : 0) + lit)
++                    border.width: root.look === "boxes" ? root.px(1) : 0
++                    border.color: space.here ? root.ink : root.shade(space.occupied ? 0.5 : 0.3)
++                    Behavior on color {
++                        ColorAnimation {
++                            duration: Tokens.quick
++                        }
++                    }
++                    Rectangle { // between two cells of the strip
++                        visible: root.strip && space.index > 0
++                        width: root.px(1)
++                        height: parent.height
++                        color: root.shade(0.24)
++                    }
++                }
++                Row {
++                    id: words
++                    x: root.px((space.width - width) / 2)
++                    anchors.verticalCenter: parent.verticalCenter
++                    spacing: key.text && name.text ? root.between : 0
++                    StyledText {
++                        id: key
++                        text: space.label.key
++                        color: space.ink
++                        font.pixelSize: root.em
++                        font.weight: space.here ? Font.Medium : Theme.fontWeight
++                    }
++                    StyledText {
++                        id: name
++                        width: Math.min(implicitWidth, space.width - root.em * 0.3 - key.width - words.spacing)
++                        text: space.label.name
++                        elide: Text.ElideRight
++                        wrapMode: Text.NoWrap
++                        color: space.ink
++                        font.pixelSize: root.em
++                        font.weight: space.here ? Font.Medium : Theme.fontWeight
++                    }
++                }
++                Rectangle { // line or dot, one centre line
++                    readonly property bool line: space.here || space.there
++                    readonly property real thick: root.px(root.em * (line ? 0.12 : space.urgent ? 0.3 : 0.23))
++                    visible: !root.boxed && (line || space.occupied || space.urgent)
++                    width: line ? root.px(space.width - root.em * 0.7) : thick
++                    height: thick
++                    radius: thick / 2
++                    x: root.px((space.width - width) / 2)
++                    y: root.px(words.y + key.baselineOffset + root.em * 0.42 - thick / 2)
++                    color: space.urgent ? Theme.error : root.ink
++                    opacity: space.there && !space.here ? 0.5 : 1
++                }
++            }
++        }
++    }
++    Rectangle { // the strip's edge
++        visible: root.strip
++        width: parent.width
++        height: root.px(root.em * 1.65)
++        y: root.px((root.tall - height) / 2)
++        radius: root.em * 0.41
++        color: "transparent"
++        border.width: root.px(1)
++        border.color: root.shade(0.42)
++    }
++}

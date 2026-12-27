@@ -22,7 +22,7 @@ new file mode 100644
 index 0000000..0820587
 --- /dev/null
 +++ b/src/TabLabel.hpp
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,157 @@
 +#pragma once
 +// Yotland: tab label = monochrome app logo + title. Pure cairo/pango/rsvg (no Hyprland) so tests/label-render.cpp
 +// can draw it offscreen. Rules arrive from Lua (glass_tabs.icons ← hypr/tab-icons.lua): first rule whose
@@ -44,7 +44,7 @@ index 0000000..0820587
 +namespace GlassTabs {
 +
 +using Svg=std::shared_ptr<RsvgHandle>;
-+struct IconRule { std::string cls,title,icon,glyph; std::vector<std::string> strip; };
++struct IconRule { std::string cls,title,icon,glyph; std::vector<std::string> strip; std::string name; }; // name: the tab says this, not the page
 +struct Icons {
 +    std::vector<IconRule> rules;
 +    std::vector<std::string> dirs;
@@ -106,6 +106,7 @@ index 0000000..0820587
 +    if (rule!=icons.rules.end()) {
 +        for (const auto& suffix:rule->strip)
 +            if (label.title.size()>suffix.size() && label.title.ends_with(suffix)) { label.title.resize(label.title.size()-suffix.size()); break; }
++        if (!rule->name.empty()) label.title=rule->name;
 +        label.svg=findSvg(rule->icon);
 +        if (!label.svg) label.glyph=rule->glyph;
 +    }
@@ -171,7 +172,7 @@ index 0000000..0820587
 +        for (lua_Integer i=1;lua_geti(L,-1,i)==LUA_TTABLE;++i) {
 +            const int rule=lua_gettop(L);
 +            icons.rules.push_back({lower(luaString(L,rule,"class")),luaString(L,rule,"title"),
-+                luaString(L,rule,"icon"),luaString(L,rule,"glyph"),luaStrings(L,rule,"strip")});
++                luaString(L,rule,"icon"),luaString(L,rule,"glyph"),luaStrings(L,rule,"strip"),luaString(L,rule,"name")});
 +            lua_pop(L,1);
 +        }
 +    lua_pop(L,2); // the non-table that ended the list + rules

@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""bar-ink: dark or light letters for the plain bar, measured on the wallpaper behind it → ~/.local/state/yotland/ink.json
+{"dark": whole bar, "left" | "mid" | "right": {"dark": …}, "shade": 0…1, "tint": [r, g, b],   ← bars set shade fade
+ "soft": 0…1, "halo": [r, g, b],   right under the workspace letters, in their shape
+ "bare": {"left" | "mid" | "right": {"dark": …}, "soft", "halo"},                            ← none: letters alone
+ "plate": {"dark": alpha, "light": alpha},                                                   ← glass, islands
+ "dock": {"shade", "soft", "tint", "even": the picture there as one colour}}                 ← behind the dock, whatever the bar has
+fade: each part takes dark or light letters, over one even strip, edge to edge, that fades far down the picture: the faintest strip
+on which all three read; one ink for all unless two save a good deal of it. Never a shade under one part alone: that is a patch.
+All ways are measured at once, so choosing another needs no new look. Run by the yotland-ink path unit when the wallpaper changes."""
+import hashlib, itertools, json, math, os, subprocess, sys
+
+HOME = os.path.expanduser("~")
+STATE = os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state"
+CACHE = (os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache") + "/wallpick/"
+COLS, SUB, ROWS = 48, 4, 4  # samples per column: SUB × ROWS × frames, so leaves and rock count, not their average
+lin = lambda c: (c / 255) ** 2.2
+contrast = lambda a, b: (max(a, b) + .05) / (min(a, b) + .05)
+LIGHT, DARK = 242, 28
+VEIL = {True: 246, False: 18}  # under dark letters light, under light ones dark
+WANT, HAZE, MOST = 4.5, 0.3, 0.42  # contrast of letters on picture; the most a pale strip may be, and a dark one
+SAVES = 0.12  # how much fainter a strip under two inks must be, to be worth the two
+PLATE = {True: 236, False: 39}  # the glass under dark letters, under light ones
+
+
+def screen():
+    """logical width of the narrowest screen, the bar's text size, how many workspaces; not to be had → a laptop's"""
+    def read(what, else_):
+        try: return what()
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError): return else_
+    ask = lambda: json.loads(subprocess.run(["hyprctl", "-j", "monitors"], capture_output=True, text=True, check=True, timeout=2).stdout)
+    wide = lambda m: (m["height"] if m["transform"] % 2 else m["width"]) / m["scale"]
+    state = STATE + "/yotland/"
+    return (read(lambda: min(map(wide, ask())), 1920), read(lambda: json.load(open(state + "design.json"))["text"], 17),
+            read(lambda: max(1, min(16, int(open(state + "workspaces").read()))), 12))
+
+
+def places(width, em, many):
+    """columns where letters stand: the workspaces take 4.37 em each at most (design/qml/words.js), so more of the picture on a small screen"""
+    half = min(13, math.ceil(many * 4.37 * em / width * COLS / 2 - .3))
+    return {"left": (0, 8), "mid": (COLS // 2 - half, COLS // 2 + half), "right": (39, 48)}
+
+
+def source(name):
+    """what to look at: wallpick's preview sheet, its thumbnail, the one a bundled shader brings; a picture or film nobody opened the picker for: itself"""
+    base = CACHE + hashlib.md5(name.encode()).hexdigest()[:16]
+    ways = [base + ".strip.jpg", base + ".jpg", os.path.splitext(name)[0] + ".jpg" if name.endswith(".glsl") else name]
+    return next((p for p in ways if os.path.exists(p)), None)
+
+
+def columns(path, aspect, low=False):
+    """(r, g, b) samples behind the bar, or low: the dock, by column (thumb: one frame; preview grid: 40)"""
+    grid = path.endswith(".strip.jpg")
+    w, h = (480, 270) if grid else (960, 600)
+    vis_w, vis_h = min(w, h * aspect), min(h, w / aspect)  # the wallpaper fills the screen: the rest is cut off
+    deep, top = max(4, int(vis_h * (.05 if low else .03))), int((h - vis_h) / 2)
+    crop = f"crop={int(vis_w)}:{deep}:{int((w - vis_w) / 2)}:{top + int(vis_h) - deep if low else top},scale={COLS * SUB}:{ROWS}:flags=area,format=rgb24"
+    pre = "untile=8x5," if grid else "scale=960:600:force_original_aspect_ratio=increase,crop=960:600,"
+    end = [] if grid else ["-frames:v", "1"]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", pre + crop, *end, "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    px = list(zip(raw[::3], raw[1::3], raw[2::3]))
+    return [[p for s in range(SUB) for p in px[c * SUB + s::COLS * SUB]] for c in range(COLS)]
+
+
+def low():
+    """the bar is at the bottom edge (`bars edge bottom`; the shell keeps it)"""
+    try: return json.load(open((os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config") + "/DankMaterialShell/settings.json"))["barConfigs"][0]["position"] == 1
+    except (OSError, ValueError, LookupError): return False
+
+
+grey = lambda p: .299 * p[0] + .587 * p[1] + .114 * p[2]
+
+
+def reads(col, dark, pale, a):
+    """do dark / light letters read on the worst tenth of a column, under a pale / dark strip of strength a?"""
+    worst = col[len(col) // 10] if dark else col[-1 - len(col) // 10]
+    return contrast(lin(DARK if dark else LIGHT), lin(worst * (1 - a) + VEIL[pale] * a)) >= WANT
+
+
+def need(cols, dark, pale):
+    """the faintest strip on which these letters read, but for the one worst column: a lone branch or lamp does not dim the sky"""
+    return next((a / 50 for a in range(50) if sum(not reads(c, dark, pale, a / 50) for c in cols) < 2), 1.)
+
+
+def bare(cols):
+    """no strip to help: the ink that reads on more columns"""
+    return sum(reads(c, True, False, 0) for c in cols) > sum(reads(c, False, False, 0) for c in cols)
+
+
+SOFT, BODY = .7, .8  # the most shade at the letters; how much of it is left 3 px from a stroke
+
+
+def rough(col):
+    """how much a sample differs from the one beside it, as a rule: leaves a lot, sky nothing, one ridge across it nothing"""
+    row = len(col) // (2 * SUB)  # two aspects, SUB samples across
+    pairs = [abs(grey(col[i]) - grey(col[i + row])) for h in range(2) for i in range(h * SUB * row, (h * SUB + SUB - 1) * row)]
+    return sorted(pairs)[len(pairs) // 2]
+
+
+def soft(cols, dark, shade, strip, veil):
+    """shade right at the workspace letters, on top of the strip (greys: strip, veil): what they need on the worst of the picture. A thumbnail blurs
+    single leaves away → on a rough picture they are taken to be brighter than it shows. One number for all words"""
+    ink = lin(DARK if dark else LIGHT)
+    def worst(col):
+        g = sorted(map(grey, col))
+        g = g[len(g) // 10] - 3 * rough(col) if dark else g[-1 - len(g) // 10] + 3 * rough(col)
+        return max(0, min(255, g)) * (1 - shade) + strip * shade
+    ends = [worst(c) for c in cols]
+    clear = lambda a: all(contrast(ink, lin(g * (1 - a * BODY) + veil * a * BODY)) >= WANT for g in ends)
+    a = next((a / 50 for a in range(int(SOFT * 50)) if clear(a / 50)), SOFT)
+    return a if a > .04 else 0
+
+
+def look(cols, where):
+    part = {p: cols[a:b] for p, (a, b) in where.items()}
+    every = sum(part.values(), [])
+    # one ink. A little haze under dark letters passes for sky; more is fog on every cliff and wood → light letters
+    light, dark = need(every, False, False), need(every, True, True)
+    ink = dark <= min(HAZE, light - .1) or dark == 0 < light
+    inks, pale, shade = dict.fromkeys(part, ink), ink, dark if ink else light
+    # or each part its own, over the same strip
+    for tone in (False, True):
+        for own in itertools.product((False, True), repeat=3):
+            mix = dict(zip(part, own))
+            a = next((x / 50 for x in range(50) if all(sum(not reads(c, mix[p], tone, x / 50) for c in part[p]) < 2 for p in part)), 1.)
+            if len(set(own)) > 1 and a <= (HAZE if tone else MOST) and a <= min(shade, MOST) - SAVES:
+                inks, pale, shade = mix, tone, a
+    return {"dark": inks["mid"], **{p: {"dark": d} for p, d in inks.items()}, "shade": round(min(shade, MOST), 2),
+            "bare": {p: {"dark": bare(c)} for p, c in part.items()}, "plate": plate(every)}, pale
+
+
+def plate(cols):
+    """how thick the grey glass must be: it blurs, so a column counts by its middle, not its worst leaf"""
+    mean = sorted(sum(c) / len(c) for c in cols)
+    ok = lambda dark, a: contrast(lin(DARK if dark else LIGHT), lin(mean[1 if dark else -2] * (1 - a) + PLATE[dark] * a)) >= WANT
+    return {k: next(a / 50 for a in range(26, 50) if ok(k == "light", a / 50)) for k in ("dark", "light")}
+
+
+def tint(seen, pale):
+    """near white, or a night of the palest colour behind the letters: the sky gets deeper, no soot on it"""
+    px = sorted((p for c in seen for p in c), key=grey)
+    px = px if pale else px[-len(px) // 3:]
+    m = [sum(p[k] for p in px) / len(px) for k in range(3)]
+    return [round(255 - (255 - x) * .12) if pale else round(28 + max(-20, min(20, (x - sum(m) / 3) * .9))) for x in m]
+
+
+DOCK, LEAST, PALE, EVEN, CALM = (14, 34), .2, .14, .3, 5  # columns the icons may cover; least shade, and on a bright picture; the most on an even one, more is a dark band; roughness that is no bother
+SEEN, DULL, FAIR, WHITE, HOLD = 3.2, 122, 216, 160, .5  # contrast of an icon's outline, a little over 3; greys of the darkest icon at rest (a terminal) and of the palest (Files); what a white picture is; how much of the soft shade is left at a thin outline
+mix = lambda a, b, k: a + (b - a) * k
+
+
+def dock(seen):
+    """the ground of the dock, so that the outline of every icon stands 3:1 on it. A strip, always dark, never none: icons come in all
+    colours; more of it on leaves and waves. What is missing then: a soft shade in the shape of the icons ("soft"), and at last a little
+    light in the icons themselves ("tone" > 0). A white picture, "bright", is no place for shades: ink goes into the icons (tone < 0)"""
+    part = seen[slice(*DOCK)]
+    cols = [sorted(map(grey, c)) for c in part]
+    mean = sorted(sum(c) / len(c) for c in cols)[len(cols) // 2]
+    wild = 1 - CALM / max(CALM, sorted(map(rough, part))[len(part) * 3 // 4])
+    bright, veil = mean >= WHITE, tint(part, False)
+    dark = grey(veil)
+    light = next((a / 50 for a in range(50) if contrast(lin(DULL), lin(mix(mean, dark, a / 50))) >= SEEN), 1.)
+    shade = min(MOST, max(PALE, wild) if bright else max(LEAST, wild, min(EVEN, light)))
+    ends = [mix(c[len(c) // 4] if bright else min(255, c[-1 - len(c) // 4] + rough(p) / 2), dark, shade) for c, p in zip(cols, part)]
+    def clear(k):  # k: how far down the way, 0 … 1
+        if bright:
+            return contrast(lin(mix(FAIR, 0, .75 * k)), lin(min(ends))) >= SEEN
+        return contrast(lin(mix(DULL, 246, .35 * k * k)), lin(mix(max(ends), dark, .9 * k * HOLD))) >= SEEN
+    k = next((k / 50 for k in range(50) if clear(k / 50)), 1.)
+    px = [p for c in part for p in c]
+    even = [round(mix(sum(p[i] for p in px) / len(px), veil[i], shade)) for i in range(3)]
+    return {"shade": round(shade, 2), "even": even, "tint": veil, "bright": bright,
+            "soft": 0 if bright or k <= .04 else round(.9 * k, 2), "tone": round(-.75 * k if bright else .35 * k * k, 2)}
+
+
+def main(argv):  # nothing: this wallpaper, this screen → ink.json · a wallpaper [width]: print only
+    name = argv[0] if argv else open(STATE + "/wallpick/current").read().strip()
+    src = source(name)
+    if not src:
+        sys.exit("bar-ink: no picture yet of " + name)
+    seen = [a + b for a, b in zip(*(columns(src, a, low()) for a in (16 / 9, 16 / 10)))]
+    cols = [sorted(map(grey, c)) for c in seen]
+    where = places(*screen()) if len(argv) < 2 else places(float(argv[1]), 17, 12)
+    out, pale = look(cols, where)
+    out["tint"] = tint(seen, pale)
+    for way, shade in ((out, out["shade"]), (out["bare"], 0)):  # the words: with the strip, and alone
+        dark = way["mid"]["dark"]
+        way["halo"] = tint(seen, dark)
+        way["soft"] = round(soft(seen[slice(*where["mid"])], dark, shade, grey(out["tint"]), grey(way["halo"])), 2)
+    out["dock"] = dock([a + b for a, b in zip(*(columns(src, a, True) for a in (16 / 9, 16 / 10)))])
+    if argv:
+        return print(json.dumps(out))
+    f = STATE + "/yotland/ink.json"
+    open(f + ".tmp", "w").write(json.dumps(out) + "\n")
+    os.replace(f + ".tmp", f)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,486 @@
+diff --git a/src/TabGeometry.hpp b/src/TabGeometry.hpp
+index dd074b8..b4c474d 100644
+--- a/src/TabGeometry.hpp
++++ b/src/TabGeometry.hpp
+@@ -16,6 +16,14 @@ inline int tabAt(const CBox& bar, size_t count, const Vector2D& point) {
+     return std::min(static_cast<int>(count)-1,static_cast<int>((point.x-bar.x)*count/bar.w));
+ }
+ 
++// Yotland case: the tile inside its slot of the row. Slots stay equal shares of the whole row (what Hyprland's own bar
++// uses for clicks and drags); a tile keeps `edge` clear of the case's sides, `pad` of its top and bottom, gap/2 of a neighbour.
++inline CBox tileBox(const CBox& row, double x, double width, double pad, double gap, double border) {
++    const double edge=pad+border;
++    const double left=std::max(row.x+x*row.w+gap/2,row.x+edge),right=std::min(row.x+(x+width)*row.w-gap/2,row.x+row.w-edge);
++    return {left,row.y+pad,std::max(0.0,right-left),std::max(0.0,row.h-2*pad)};
++}
++
+ inline CBox closeBox(const CBox& tab) {
+     const double size=std::min({20.0,tab.w-12,tab.h-8});
+     if (size<10) return {};
+diff --git a/src/main.cpp b/src/main.cpp
+index ecf7d12..403dfb1 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -6,9 +6,11 @@
+ #include <hyprland/src/layout/LayoutManager.hpp>
+ #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
+ #include <hyprland/src/render/pass/TexPassElement.hpp>
++#include <hyprland/src/render/pass/BorderPassElement.hpp>
+ #include <hyprland/src/config/ConfigValue.hpp>
+ #include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+ #include <hyprland/src/desktop/state/ViewState.hpp>
++#include <hyprland/src/desktop/state/FocusState.hpp>
+ #include <hyprland/src/managers/SeatManager.hpp>
+ #include <hyprland/src/managers/SessionLockManager.hpp>
+ #include <hyprland/src/protocols/InputCapture.hpp>
+@@ -69,6 +71,51 @@ PHLWINDOWREF pressedMember, pressedOwner;
+ Vector2D pressPoint;
+ bool closePressed=false, closeDragged=false;
+ 
++// Yotland case (off = the frosted strip): one plate holds tabs and window. glass_tabs.case{} fills this in; see luaCase.
++struct Tint { std::string cls; double r=.11,g=.11,b=.118,a=.45; };
++struct CaseStyle {
++    bool on=false;
++    double pad=4,gap=4,radius=6;
++    Tint tint;               // every window
++    std::vector<Tint> tints; // class contains cls: this one instead (a terminal's own glass is a step darker)
++    unsigned generation=0;
++};
++CaseStyle caseStyle;
++// The config makes Hyprland's own border of grouped windows invisible and we draw the hairline, in general.col's colours:
++// around the window alone while it is the only tab (ringed), around tabs + window once there are more (cased).
++bool ringed(PHLWINDOW w) { return caseStyle.on && w && w->m_group; }
++bool cased(PHLWINDOW w) { return caseStyle.on && w && w->m_group && w->m_group->size()>1; }
++Tint tintFor(PHLWINDOW w) {
++    const auto cls=GlassTabs::lower(w->m_class);
++    const auto it=std::ranges::find_if(caseStyle.tints,[&](const Tint& t){return !t.cls.empty() && cls.contains(t.cls);});
++    return it==caseStyle.tints.end() ? caseStyle.tint : *it;
++}
++
++// = IHyprRenderer::shouldBlur(window), which plugins cannot call
++bool blurred(PHLWINDOW w) {
++    static auto enabled=CConfigValue<Config::INTEGER>("decoration:blur:enabled");
++    return *enabled && !w->m_ruleApplicator->noBlur().valueOrDefault() && !w->m_ruleApplicator->RGBX().valueOrDefault();
++}
++
++// Does Hyprland blur this window from what is on screen right now (floating), not from the ready-made wallpaper blur (tiled)?
++bool liveBlur(PHLWINDOW w) { return g_pHyprRenderer->m_renderData.pMonitor && !g_pHyprRenderer->shouldUseNewBlurOptimizations(nullptr,w); }
++// Is the window opaque along its top edge? Then the case goes under it, and the window's own smooth round corners lie on the
++// row. Glass on glass would tint those corners twice: over a see-through window it goes, cut out around it.
++bool solidTop(PHLWINDOW w,double rows) {
++    const auto view=w->wlSurface();
++    const auto surface=view ? view->resource() : nullptr;
++    if (!surface || !surface->m_current.texture) return false;
++    if (surface->m_current.texture->m_opaque) return true;
++    const auto size=surface->m_current.size;
++    const double border=2; // clients leave out a pixel or so at their edge
++    if (size.x<=2*border || size.y<=rows) return false;
++    CRegion clear{CBox{border,border,size.x-2*border,rows-border}};
++    return clear.subtract(surface->m_current.opaque).empty();
++}
++bool caseUnder(PHLWINDOW w) {
++    return cased(w) && w->m_isMapped && solidTop(w,w->rounding()+4);
++}
++
+ CBox barBox(PHLWINDOW window) {
+     if (!window || !window->m_group) return {};
+     auto deco=window->getDecorationByType(DECORATION_GROUPBAR);
+@@ -77,9 +124,21 @@ CBox barBox(PHLWINDOW window) {
+     if (!window->m_pinned && window->m_workspace)
+         box.translate(window->m_workspace->m_renderOffset->value());
+     box.translate(window->m_floatingOffset);
+-    box.y+=2; box.h-=4;
++    if (!caseStyle.on) { box.y+=2; box.h-=4; }
+     return box;
+ }
++// What we paint: the case also reaches past the window's top border, down to where its round corners end. The rest of the
++// hairline lies where Hyprland's invisible border is, and is damaged with it.
++void damageBar(PHLWINDOW w) {
++    auto box=barBox(w);
++    if (box.empty()) return;
++    if (cased(w)) box.h+=w->getRealBorderSize()+w->rounding()+2;
++    g_pHyprRenderer->damageBox(box);
++}
++CBox slotBox(PHLWINDOW w,const CBox& bar,const GlassTabs::TabSlot& slot) {
++    if (cased(w)) return GlassTabs::tileBox(bar,slot.x,slot.width,caseStyle.pad,caseStyle.gap,w->getRealBorderSize());
++    return {bar.x+slot.x*bar.w,bar.y,slot.width*bar.w,bar.h};
++}
+ 
+ void beginCloseAnimation(PHLWINDOW w) {
+     if (!w || !w->m_group || w->m_group->size()<2) return;
+@@ -91,13 +150,13 @@ void beginCloseAnimation(PHLWINDOW w) {
+     for (const auto& member:w->m_group->windows())
+         if (member) motion->titles[tabId(member.lock())]=tabLabel(member.lock());
+     motion->animation.close(memberIds(w),tabId(w),animationTime());
+-    g_pHyprRenderer->damageBox(barBox(w->m_group->current()));
++    damageBar(w->m_group->current());
+ }
+ 
+ void finishMotion(PHLWINDOW w) {
+     if (!w || !w->m_group) return;
+     if (std::erase_if(groupMotions,[&](const auto& motion){return motion.group==w->m_group;}))
+-        g_pHyprRenderer->damageBox(barBox(w));
++        damageBar(w);
+ }
+ 
+ // Query the compositor's stacking order before considering a tab button.
+@@ -122,7 +181,7 @@ Hover hitTab(const Vector2D& point) {
+     if (GlassTabs::tabAt(box,1,point)<0) return {};
+     const auto ids=memberIds(owner);
+     for (const auto& slot:tabSlots(owner)) {
+-        const CBox tab{box.x+slot.x*box.w,box.y,slot.width*box.w,box.h};
++        const CBox tab=slotBox(owner,box,slot);
+         auto found=std::ranges::find(ids,slot.id);
+         if (found==ids.end() || !tab.containsPoint(point)) continue;
+         const int index=found-ids.begin();
+@@ -135,10 +194,7 @@ Hover hitTab(const Vector2D& point) {
+ void refreshHover(const Vector2D& point) {
+     auto next=hitTab(point);
+     if (next.owner==hovered.owner && next.member==hovered.member && next.close==hovered.close && next.index==hovered.index) return;
+-    for (const auto& ref : {hovered.owner,next.owner}) {
+-        const auto box=barBox(ref.lock());
+-        if (!box.empty()) g_pHyprRenderer->damageBox(box);
+-    }
++    for (const auto& ref : {hovered.owner,next.owner}) damageBar(ref.lock());
+     hovered=next;
+ }
+ 
+@@ -157,7 +213,7 @@ void animateFrame(PHLMONITOR monitor) {
+         if (!w) return true;
+         if (w->m_monitor!=monitor) return false;
+         if (w->visible()) {
+-            g_pHyprRenderer->damageBox(barBox(w));
++            damageBar(w);
+             changed=true;
+         }
+         return !motion.animation.running(now) || motion.animation.members!=memberIds(w);
+@@ -230,10 +286,52 @@ class GlassPass : public IPassElement {
+     SP<Gaussian> blur;
+ };
+ 
++// Yotland: tab row + corner notches as one texture on Hyprland's own blur (for a tiled window the one already made for the
++// wallpaper: no extra blur pass, and the same glass as the window), then the hairline, in the window border's own colour.
++class CasePass : public IPassElement {
++  public:
++    struct Data { PHLWINDOWREF window; CTexPassElement::SRenderData plate; CBorderPassElement::SBorderData hairline; double scale=1; bool live=false; };
++    explicit CasePass(Data d):data(std::move(d)){}
++    std::vector<UP<IPassElement>> draw() override {
++        auto& render=g_pHyprRenderer->m_renderData;
++        const auto damage=render.damage.copy();
++        const auto oldWindow=render.currentWindow;
++        const auto oldClip=render.clipBox;
++        render.currentWindow=data.window; // drawTex picks the tiled or the live blur by it
++        render.clipBox={};
++        if (data.plate.tex) g_pHyprRenderer->draw(data.plate,damage);
++        if (data.hairline.borderSize>0) g_pHyprRenderer->draw(data.hairline,damage);
++        render.clipBox=oldClip;
++        render.currentWindow=oldWindow;
++        return {};
++    }
++    bool needsLiveBlur() override {return data.plate.blur && data.live;}
++    bool needsPrecomputeBlur() override {return data.plate.blur && !data.live;}
++    const char* passName() override {return "GlassCase";}
++    ePassElementType type() override {return EK_CUSTOM;}
++    std::optional<CBox> boundingBox() override {
++        auto box=data.hairline.box.copy().scale(1/data.scale).expand(data.hairline.borderSize+2); // + the notches, which lie inside it
++        return data.hairline.borderSize>0 ? box : data.plate.box.copy().scale(1/data.scale).expand(1);
++    }
++  private:
++    Data data;
++};
++
++class GlassDecoration;
++std::vector<GlassDecoration*> decorations; // alive ones: added and removed by constructor and destructor only
++
+ class GlassDecoration : public IHyprWindowDecoration {
+   public:
+-    explicit GlassDecoration(PHLWINDOW w):IHyprWindowDecoration(w),window(w),blur(makeShared<Gaussian>()){}
++    explicit GlassDecoration(PHLWINDOW w):IHyprWindowDecoration(w),window(w),blur(makeShared<Gaussian>()){decorations.push_back(this);}
++    ~GlassDecoration() override {std::erase(decorations,this);}
+     SDecorationPositioningInfo getPositioningInfo() override {
++        // Case: the shadow goes around tabs + window (PART_OF_MAIN_WINDOW below), so say how far up the row reaches.
++        if (const auto w=window.lock(); cased(w))
++            if (const auto bar=w->getDecorationByType(DECORATION_GROUPBAR)) {
++                const double border=w->getRealBorderSize();
++                return {.policy=DECORATION_POSITION_ABSOLUTE,.edges=DECORATION_EDGE_TOP,.priority=0,
++                        .desiredExtents={{border,bar->getPositioningInfo().desiredExtents.topLeft.y+border},{border,border}},.reserved=false};
++            }
+         // Native groupbar retains reservation, tab switching and drag interaction.
+         return {.policy=DECORATION_POSITION_ABSOLUTE,.edges=DECORATION_EDGE_TOP,
+                 .priority=0,.desiredExtents={{0,36},{0,0}},.reserved=false};
+@@ -241,10 +339,24 @@ class GlassDecoration : public IHyprWindowDecoration {
+     void onPositioningReply(const SDecorationPositioningReply&) override {}
+     void draw(PHLMONITOR monitor,float const& alpha) override {
+         auto w=window.lock();
++        if (ringed(w) && w->m_group->size()==1 && w->visible() && monitor) {
++            const auto c=caseFor(w,monitor,{});
++            CasePass::Data d;
++            d.window=w; d.scale=monitor->m_scale;
++            d.hairline=hairlineFor(w,alpha,c,c.window);
++            if (c.window.w>=1 && c.window.h>=1 && c.border>0) g_pHyprRenderer->addPassElement(makeUnique<CasePass>(std::move(d)));
++            return;
++        }
+         if (!w || !w->m_group || !w->visible() || w->m_group->current()!=w) return;
+         auto box=barBox(w);
+-        if (box.w<16 || box.h<8) return;
++        if (box.w<16 || box.h<8 || !monitor) return;
+         box.translate(-monitor->m_position).scale(monitor->m_scale).round();
++        Case frame;
++        if (cased(w)) {
++            frame=caseFor(w,monitor,box);
++            if (!frame.on) return;
++            box=frame.box;
++        }
+         const auto slots=tabSlots(w);
+         const int hoverIndex=hovered.owner==w ? hovered.index : -1;
+         const bool closeHot=hoverIndex>=0 && hovered.close;
+@@ -255,32 +367,115 @@ class GlassDecoration : public IHyprWindowDecoration {
+         }
+         for (const auto& slot:slots)
+             key+=std::format("/{}:{:.7f}:{:.7f}:{:.7f}",slot.id,slot.x,slot.width,slot.opacity);
++        if (frame.on) key+=std::format("|{}:{}:{}:{}:{}:{}",frame.row,frame.border,frame.round,frame.under,caseStyle.generation,w->m_class);
+         if (key!=cacheKey || !texture) {
+-            texture=paint(w,box.w,box.h,monitor->m_scale,hoverIndex,closeHot,slots);
++            texture=paint(w,box.w,box.h,monitor->m_scale,hoverIndex,closeHot,slots,frame);
+             cacheKey=key;
+         }
++        if (!texture) return;
++        if (frame.on) { drawCase(w,monitor,alpha,frame); return; }
+         g_pHyprRenderer->addPassElement(makeUnique<GlassPass>(box,monitor->m_scale,alpha,texture,blur));
+     }
+     eDecorationType getDecorationType() override {return DECORATION_CUSTOM;}
+-    eDecorationLayer getDecorationLayer() override {return DECORATION_LAYER_OVER;}
+-    uint64_t getDecorationFlags() override {return DECORATION_NON_SOLID;}
++    eDecorationLayer getDecorationLayer() override {return caseUnder(window.lock()) ? DECORATION_LAYER_UNDER : DECORATION_LAYER_OVER;}
++    uint64_t getDecorationFlags() override {return DECORATION_NON_SOLID|(cased(window.lock())?DECORATION_PART_OF_MAIN_WINDOW:0);}
+     std::string getDisplayName() override {return "Personal glass tabs";}
+     void updateWindow(PHLWINDOW) override {damageEntire();}
+-    void damageEntire() override {
+-        auto box=barBox(window.lock());
+-        if (!box.empty()) g_pHyprRenderer->damageBox(box);
++    void damageEntire() override { damageBar(window.lock()); }
++    // Hyprland damages only its own border when focus fades the hairline; the case's top edge follows here.
++    void followHairline(PHLMONITOR monitor) {
++        auto w=window.lock();
++        if (!cased(w) || w->m_monitor!=monitor || !w->visible()) return;
++        if (w->m_borderFadeAnimationProgress->value()!=drawnFade || (w==Desktop::focusState()->window())!=drawnFocus) damageBar(w);
+     }
+   private:
+     PHLWINDOWREF window;
+     std::string cacheKey;
+     SP<Render::ITexture> texture;
+     SP<Gaussian> blur;
+-    SP<Render::ITexture> paint(PHLWINDOW w,int pxWidth,int pxHeight,double scale,int hoverIndex,bool closeHot,const std::vector<GlassTabs::TabSlot>& slots) {
++    float drawnFade=-1;
++    bool drawnFocus=false;
++    // The case in pixels of this monitor. box = what we paint: the row, the border line under it and the window's round
++    // corners; the same rounding as Hyprland's border and surface, so the edges meet.
++    struct Case { bool on=false,under=false; CBox box,window; int row=0,border=0,round=0; double scale=1; };
++    Case caseFor(PHLWINDOW w,PHLMONITOR monitor,const CBox& bar) {
++        auto win=w->getWindowMainSurfaceBox();
++        if (!w->m_pinned && w->m_workspace) win.translate(w->m_workspace->m_renderOffset->value());
++        win.translate(w->m_floatingOffset).translate(-monitor->m_position).scale(monitor->m_scale).round();
++        Case c;
++        c.window=win; c.scale=monitor->m_scale;
++        c.border=std::max(0,int(std::round(w->getRealBorderSize()*monitor->m_scale)));
++        c.round=std::clamp(int(w->rounding()*monitor->m_scale),0,std::max(0,int(std::min(win.w,win.h)/2)));
++        c.row=int(win.y-bar.y); // row + top border line
++        c.box={win.x-c.border,bar.y,win.w+2*c.border,double(c.row+c.round)};
++        c.under=caseUnder(w);
++        c.on=win.w>=16 && win.h>=1 && c.row>=8 && c.box.w<=16384 && c.box.h<=1024;
++        return c;
++    }
++    void drawCase(PHLWINDOW w,PHLMONITOR monitor,float alpha,const Case& c) {
++        CasePass::Data d;
++        d.window=w; d.scale=monitor->m_scale;
++        d.live=liveBlur(w);
++        d.plate.tex=texture; d.plate.box=c.box; d.plate.a=alpha;
++        d.plate.blur=blurred(w) && !g_pHyprRenderer->m_bRenderingSnapshot; // a closing window's picture: Hyprland blurs behind it later
++        // blur fades with the window, not with its opacity: as Hyprland does for the window itself
++        const float opacity=w->alphaValue(Desktop::View::WINDOW_ALPHA_ACTIVE);
++        d.plate.blurA=opacity>.01f ? std::clamp(alpha/opacity,0.f,1.f) : alpha;
++        d.plate.discardMode=DISCARD_ALPHA; // no blur outside the shape; its soft edge pixels go by half
++        d.plate.discardOpacity=tintAlpha(w)/2;
++        d.hairline=hairlineFor(w,alpha,c,{c.window.x,c.box.y+c.border,c.window.w,c.window.y+c.window.h-c.box.y-c.border});
++        g_pHyprRenderer->addPassElement(makeUnique<CasePass>(std::move(d)));
++    }
++    // Hyprland's own border (CHyprBorderDecoration::draw) around another box; `inner` = what it goes around.
++    CBorderPassElement::SBorderData hairlineFor(PHLWINDOW w,float alpha,const Case& c,const CBox& inner) {
++        static auto active=CConfigValue<Config::IComplexConfigValue>("general:col.active_border");
++        static auto inactive=CConfigValue<Config::IComplexConfigValue>("general:col.inactive_border");
++        CBorderPassElement::SBorderData h;
++        const auto* on=static_cast<Config::CGradientValueData*>(active.ptr());
++        const auto* off=static_cast<Config::CGradientValueData*>(inactive.ptr());
++        const auto& fade=w->m_borderFadeAnimationProgress;
++        drawnFade=fade->value(); drawnFocus=w==Desktop::focusState()->window();
++        if (!on || !off) { h.borderSize=0; return h; }
++        h.box=inner; h.window=w; h.a=alpha; h.borderSize=w->getRealBorderSize();
++        h.grad1=drawnFocus ? *on : *off;
++        if (fade->isBeingAnimated()) { h.hasGrad2=true; h.grad2=h.grad1; h.grad1=drawnFocus ? *off : *on; h.lerp=drawnFade; }
++        h.round=c.round; h.roundingPower=w->roundingPower();
++        const double inset=h.borderSize*(M_SQRT2-1)*std::max(2.-h.roundingPower,0.); // CHyprBorderDecoration's correction
++        h.outerRound=c.round ? int((w->rounding()+h.borderSize-inset)*c.scale) : 0;
++        return h;
++    }
++    static double tintAlpha(PHLWINDOW w) { return std::clamp(tintFor(w).a,.05,1.); }
++    // Plate in pixels: what the hairline goes around (as a window: the line itself lies on the bare wallpaper); drawn over, minus
++    // the window's own round-cornered shape. That cut is a touch rounder and hard-edged: a corner pixel is all plate (blur is all or
++    // nothing) or all window; half of each would let the bare wallpaper through as a row of dots.
++    static void paintPlate(cairo_t* cr,PHLWINDOW w,int width,int height,const Case& c) {
++        const auto t=tintFor(w);
++        const double b=c.border,r=c.round;
++        cairo_new_sub_path(cr);
++        cairo_arc(cr,width-b-r,b+r,r,-M_PI/2,0);
++        cairo_line_to(cr,width-b,height); cairo_line_to(cr,b,height);
++        cairo_arc(cr,b+r,b+r,r,M_PI,3*M_PI/2);
++        cairo_close_path(cr);
++        cairo_set_source_rgba(cr,t.r,t.g,t.b,tintAlpha(w)); cairo_fill(cr);
++        if (!c.round || c.under) return; // under: the window covers its share itself
++        cairo_save(cr);
++        cairo_set_operator(cr,CAIRO_OPERATOR_DEST_OUT);
++        cairo_set_antialias(cr,CAIRO_ANTIALIAS_NONE);
++        rounded(cr,b,c.row,width-2*b,height-c.row+4*c.round+8,r+.75);
++        cairo_set_source_rgba(cr,0,0,0,1); cairo_fill(cr);
++        cairo_restore(cr);
++    }
++    SP<Render::ITexture> paint(PHLWINDOW w,int pxWidth,int pxHeight,double scale,int hoverIndex,bool closeHot,const std::vector<GlassTabs::TabSlot>& slots,const Case& frame) {
+         auto surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,pxWidth,pxHeight);
+         auto cr=cairo_create(surface);
++        if (cairo_surface_status(surface)!=CAIRO_STATUS_SUCCESS) { cairo_destroy(cr); cairo_surface_destroy(surface); return nullptr; }
++        if (frame.on) paintPlate(cr,w,pxWidth,pxHeight,frame);
+         cairo_scale(cr,scale,scale);
+-        const double width=pxWidth/scale,height=pxHeight/scale;
+-        rounded(cr,0,0,width,height,10); cairo_clip(cr);
++        const double border=frame.border/scale,width=pxWidth/scale;
++        const CBox bar{0,0,width,frame.on ? (frame.row-frame.border)/scale : pxHeight/scale};
++        const double top=frame.on ? caseStyle.pad : 0,height=bar.h-2*top;
++        if (frame.on) cairo_translate(cr,0,top); // below, y=0 is the top of a tile
++        else { rounded(cr,0,0,width,height,10); cairo_clip(cr); }
+         const auto activeId=tabId(w->m_group->current());
+         const auto hoverId=hoverIndex>=0 ? tabId(w->m_group->fromIndex(hoverIndex)) : 0;
+         const auto ids=memberIds(w);
+@@ -292,9 +487,17 @@ class GlassDecoration : public IHyprWindowDecoration {
+         pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_NONE);
+         pango_layout_set_single_paragraph_mode(layout,TRUE);
+         for (const auto& slot:slots) {
+-            const CBox tab{slot.x*width,0,slot.width*width,height};
++            CBox tab{slot.x*width,0,slot.width*width,height};
++            if (frame.on) { tab=GlassTabs::tileBox(bar,slot.x,slot.width,caseStyle.pad,caseStyle.gap,border); tab.y=0; }
+             if (tab.w<.1 || slot.opacity<.001) continue;
+             const bool selected=slot.id==activeId,hover=slot.id==hoverId;
++            if (frame.on) {
++                // case: only the open tab has a tile, a soft lighter one; the others are words on the plate
++                if (selected || hover) {
++                    rounded(cr,tab.x,0,tab.w,height,caseStyle.radius);
++                    cairo_set_source_rgba(cr,1,1,1,(light?(selected?.55:.25):(selected?.12:.06))*slot.opacity); cairo_fill(cr);
++                }
++            } else {
+             // Yotland: one tile per tab, 2px gaps (native groupbar look); selected tile lighter
+             const double gap=1;
+             rounded(cr,tab.x+(tab.x>1.5?gap:0),0,tab.w-(tab.x>1.5?gap:0)-(tab.x+tab.w<width-1.5?gap:0),height,8);
+@@ -309,6 +512,7 @@ class GlassDecoration : public IHyprWindowDecoration {
+                 const double c=light?0:1;
+                 cairo_set_source_rgba(cr,c,c,c,light?.045:.06); cairo_fill(cr);
+             }
++            }
+             GlassTabs::TabLabel title;
+             const auto found=std::ranges::find(ids,slot.id);
+             if (found!=ids.end()) title=tabLabel(w->m_group->fromIndex(found-ids.begin()));
+@@ -321,7 +525,7 @@ class GlassDecoration : public IHyprWindowDecoration {
+             cairo_rectangle(cr,tab.x,0,tab.w,height); cairo_clip(cr);
+             // Yotland: centred; titles too long for the tab left-align and run off under a short fade, no ellipsis
+             if (tab.w>40) {
+-                pango_font_description_set_weight(font,selected?PANGO_WEIGHT_MEDIUM:PANGO_WEIGHT_NORMAL);
++                pango_font_description_set_weight(font,selected && !frame.on?PANGO_WEIGHT_MEDIUM:PANGO_WEIGHT_NORMAL); // case: the tile says it
+                 pango_layout_set_font_description(layout,font);
+                 pango_layout_set_width(layout,-1);
+                 const double c=light?(selected?.08:.32):(selected?.97:.72);
+@@ -364,6 +568,8 @@ class GlassDecoration : public IHyprWindowDecoration {
+     }
+ };
+ 
++void followHairlines(PHLMONITOR monitor) { for (auto* d:decorations) d->followHairline(monitor); }
++
+ void attach(PHLWINDOW window) {
+     if (!window || !window->m_isMapped) return;
+     HyprlandAPI::addWindowDecoration(handle,window,makeUnique<GlassDecoration>(window));
+@@ -393,13 +599,52 @@ int luaSwap(lua_State* L) {
+ int luaTheme(lua_State* L) {
+     light=lua_toboolean(L,1);
+     for (const auto& w:Desktop::windowState()->windows())
+-        if (w->m_isMapped && w->m_group) g_pHyprRenderer->damageBox(barBox(w));
++        if (w->m_isMapped && w->m_group) damageBar(w);
+     return 0;
+ }
+ int luaIcons(lua_State* L) {
+     GlassTabs::loadIcons(L,1);
+     for (const auto& w:Desktop::windowState()->windows())
+-        if (w->m_isMapped && w->m_group) g_pHyprRenderer->damageBox(barBox(w));
++        if (w->m_isMapped && w->m_group) damageBar(w);
++    return 0;
++}
++// Yotland: glass_tabs.case{pad=,gap=,radius=,tint={rgb=0xRRGGBB,a=},tints={{class=,rgb=,a=},...}} | case(false) = the strip
++double luaNumber(lua_State* L,int table,const char* key,double fallback) {
++    lua_getfield(L,table,key);
++    const double value=lua_isnumber(L,-1) ? lua_tonumber(L,-1) : fallback;
++    lua_pop(L,1); return std::isfinite(value) ? value : fallback;
++}
++Tint luaTint(lua_State* L,int table) {
++    Tint t;
++    const auto rgb=static_cast<unsigned>(std::clamp(luaNumber(L,table,"rgb",0x1c1c1e),0.,double(0xffffff)));
++    t.cls=GlassTabs::lower(GlassTabs::luaString(L,table,"class"));
++    t.r=(rgb>>16&255)/255.; t.g=(rgb>>8&255)/255.; t.b=(rgb&255)/255.;
++    t.a=std::clamp(luaNumber(L,table,"a",.45),0.,1.);
++    return t;
++}
++int luaCase(lua_State* L) {
++    CaseStyle next;
++    next.generation=caseStyle.generation+1;
++    if (lua_istable(L,1)) {
++        next.on=true;
++        next.pad=std::clamp(luaNumber(L,1,"pad",4),0.,20.);
++        next.gap=std::clamp(luaNumber(L,1,"gap",4),0.,20.);
++        next.radius=std::clamp(luaNumber(L,1,"radius",6),0.,30.);
++        lua_getfield(L,1,"tint");
++        if (lua_istable(L,-1)) next.tint=luaTint(L,lua_gettop(L));
++        lua_pop(L,1);
++        lua_getfield(L,1,"tints");
++        if (lua_istable(L,-1))
++            for (lua_Integer i=1,n=std::min<lua_Integer>(luaL_len(L,-1),64);i<=n;++i) {
++                if (lua_geti(L,-1,i)==LUA_TTABLE) next.tints.push_back(luaTint(L,lua_gettop(L)));
++                lua_pop(L,1);
++            }
++        lua_pop(L,1);
++    }
++    for (const auto& w:Desktop::windowState()->windows()) if (w->m_isMapped) damageBar(w); // the look it leaves
++    caseStyle=std::move(next);
++    for (const auto& w:Desktop::windowState()->windows())
++        if (w->m_isMapped) { g_pDecorationPositioner->forceRecalcFor(w); g_pHyprRenderer->damageWindow(w); }
+     return 0;
+ }
+ #ifdef GLASS_TABS_TESTING
+@@ -438,6 +683,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE pluginHandle) {
+     HyprlandAPI::addLuaFunction(handle,"glass_tabs","swap",luaSwap);
+     HyprlandAPI::addLuaFunction(handle,"glass_tabs","theme",luaTheme);
+     HyprlandAPI::addLuaFunction(handle,"glass_tabs","icons",luaIcons);
++    HyprlandAPI::addLuaFunction(handle,"glass_tabs","case",luaCase);
+ #ifdef GLASS_TABS_TESTING
+     HyprlandAPI::addLuaFunction(handle,"glass_tabs","test_hover",testHover);
+     HyprlandAPI::addLuaFunction(handle,"glass_tabs","test_button",testButton);
+@@ -445,7 +691,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE pluginHandle) {
+ #endif
+     openListener=Event::bus()->m_events.window.open.listen([](PHLWINDOW w){attach(w);});
+     closeListener=Event::bus()->m_events.window.close.listen([](PHLWINDOW w){beginCloseAnimation(w);});
+-    frameListener=Event::bus()->m_events.render.pre.listen([](PHLMONITOR monitor){animateFrame(monitor);});
++    frameListener=Event::bus()->m_events.render.pre.listen([](PHLMONITOR monitor){animateFrame(monitor); followHairlines(monitor);});
+     motionListener=Event::bus()->m_events.input.mouse.move.listen([](Vector2D point,Event::SCallbackInfo&) { pointerMotion(point); });
+     buttonListener=Event::bus()->m_events.input.mouse.button.listen([](IPointer::SButtonEvent event,Event::SCallbackInfo& info) {
+         if (event.button!=272 || info.cancelled) return;
+@@ -462,6 +708,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
+     GlassTabs::icons.cache.clear();
+     hovered={}; closePressed=false; pressedMember.reset(); pressedOwner.reset();
+     g_pHyprRenderer->m_renderPass.removeAllOfType("GlassGaussian");
++    g_pHyprRenderer->m_renderPass.removeAllOfType("GlassCase");
+     // removeWindowDeco defers deletion on hidden group members in Hyprland 0.56.
+     // Destroy our objects before dlclose, including hidden/unmapped windows.
+     for (const auto& w : Desktop::windowState()->windows()) {

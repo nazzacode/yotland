@@ -29,7 +29,9 @@
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
       yotpkgs = import ./pkgs { inherit pkgs wallpick; held = nixpkgs-hyprland.legacyPackages.${system}; };
-      module = import ./modules { inherit yotpkgs arpeggio tabstack; root = import ./desktop { inherit (nixpkgs) lib; }; };
+      # day and commit, "2026.12.26 64be5ec": what the logo menu shows
+      version = let d = builtins.substring; t = self.lastModifiedDate; in "${d 0 4 t}.${d 4 2 t}.${d 6 2 t} ${self.shortRev or self.dirtyShortRev or ""}";
+      module = import ./modules { inherit yotpkgs version arpeggio tabstack; root = import ./desktop { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
     in

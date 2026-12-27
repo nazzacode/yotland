@@ -45,7 +45,7 @@ return function(ctx, h)
     { "o", "open", autokey(apps, { { "/", "search all apps", dms("spotlight"), chord = "M-d", alias = "find launcher" } }) },
 
     { "Tab", "workspace", {
-      { "Tab", "last workspace", dsp.focus({ workspace = "previous" }) },
+      { "Tab", "last workspace", dsp.focus({ workspace = "previous" }), chord = "M-S-x" },
       { "o", "overview", dms("hypr", "toggleOverview"), chord = "M-o" },
       { "r", "rename", dms("workspace-rename", "open"), chord = "M-S-n", alias = "name" },
       { "m", "move to next monitor", dsp.workspace.move({ monitor = "+1" }), chord = "M-C-, / ." },
@@ -67,15 +67,30 @@ return function(ctx, h)
         { "j", "dimmer", dms("brightness", "decrement 5 ''") },
       }, sticky = true },
       { "g", "glass", {
-        { "h", "clearer", bin("glass-level -0.1"), chord = "M-A--", alias = "transparency" },
-        { "l", "more tinted", bin("glass-level +0.1"), chord = "M-A-=", alias = "opaque transparency" },
+        { "h", "clearer", bin("glass-level -0.1"), chord = "M-A-↓", alias = "transparency" },
+        { "l", "more tinted", bin("glass-level +0.1"), chord = "M-A-↑", alias = "opaque transparency" },
         { "0", "default", bin("glass-level default"), chord = "M-A-0" },
       }, sticky = true },
+      { "s", "size", { -- bar, dock, panels, menus, tabs
+        { "k", "bigger", bin("ui-size +"), alias = "larger zoom" },
+        { "j", "smaller", bin("ui-size -") },
+        { "0", "default", bin("design size default") },
+      }, sticky = true },
+      { "l", "bar look", {
+        { "p", "pills / plain", bin("bars style"), alias = "bar style" },
+        { "e", "bar at the top", bin("bars edge top") },
+        { "E", "bar at the bottom", bin("bars edge bottom"), alias = "edge" },
+        { "w", "workspaces as words", bin("bars set ws words") },
+        { "o", "workspaces drawn small", bin("bars set ws outlines"), alias = "outlines" },
+        { "f", "a fade behind the letters", bin("bars set shade fade") },
+        { "g", "glass behind the letters", bin("bars set shade glass") },
+        { "n", "nothing behind the letters", bin("bars set shade none") },
+        { "m", "full bar to the next screen", bin("bar-screen next"), alias = "monitor" },
+      }, alias = "style" },
     } },
 
     { "h", "help", {
       { "k", "key sheet", ctx.cheat_toggle, chord = "M-/" },
-      { "d", "key list (searchable)", dms("keybinds", "toggle yotland") },
     } },
 
     { "m", "media", {
@@ -115,7 +130,7 @@ return function(ctx, h)
       { "d", "do not disturb", dms("notifications", "toggleDoNotDisturb"), alias = "dnd" },
       { "l", "night light", dms("night"), alias = "blue light" },
       { "i", "keep awake", dms("inhibit"), alias = "caffeine idle" },
-      { "p", "top bar", bin("bars top"), chord = "M-p", alias = "panel hide show" },
+      { "p", "top bar", bin("bars top"), chord = "M-u", alias = "panel hide show" },
       { "n", "dock", bin("bars dock"), chord = "M-n", alias = "bottom bar hide show" },
       { "t", "dark / light", dms("theme"), chord = "M-S-t", alias = "theme mode" },
     } },
@@ -137,7 +152,7 @@ return function(ctx, h)
       { "K", "move up", ctx.tab_move("up"), chord = "M-S-k" },
       { "L", "move right", ctx.tab_move("right"), chord = "M-S-l" },
       { "f", "fullscreen", dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), chord = "M-f" },
-      { "m", "maximise", dsp.window.fullscreen({ mode = "maximized", action = "toggle" }), chord = "M-m" },
+      { "m", "maximise", dsp.window.fullscreen({ mode = "maximized", action = "toggle" }) },
       { "v", "float", dsp.window.float({ action = "toggle" }), chord = "M-v" },
       { "p", "pin", dsp.window.pin() },
       { "c", "centre", dsp.window.center(), chord = "M-c" },
@@ -150,7 +165,7 @@ return function(ctx, h)
       { "t", "tabs on / off", ctx.tab_all, chord = "M-t", alias = "group" },
       { "]", "next tab", dsp.group.next(), chord = "M-l" },
       { "[", "previous tab", dsp.group.prev(), chord = "M-h" },
-      { "i", "tab into left", dsp.window.move({ into_or_create_group = "left" }), chord = "M-S-h" },
+      { "i", "tab into left", dsp.window.move({ into_or_create_group = "left" }), chord = "M-i" },
       { "o", "pop out of tabs", dsp.window.move({ out_of_group = true }), chord = "M-S-j" },
     } },
 

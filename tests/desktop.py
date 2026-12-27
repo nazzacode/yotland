@@ -9,7 +9,7 @@ def hypr(what):
 def bar(timeout=180):
     """the bar, or a failure that shows what the shell said"""
     try:
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q dms:bar"), timeout=timeout)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -qE \"dms:bar|bar-plain\""), timeout=timeout)
     except Exception:
         machine.screenshot("no-bar")
         print("=" * 30, "NO BAR: the shell never drew it. Processes, layers, shell log", "=" * 30)
@@ -67,6 +67,34 @@ try:
         assert "uint32 1" in machine.succeed(portal)
     machine.sleep(10)
     machine.screenshot("1-desktop")
+    state = "/home/yotland/.local/state/yotland"
+    layer = lambda name: [l for m in hypr("layers").values() for lv in m["levels"].values() for l in lv if l["namespace"] == name]
+    root = "/etc/yotland/root/bin"
+    with subtest("the bar's letters are measured on the wallpaper"):
+        ink = json.loads(machine.succeed(f"cat {state}/ink.json"))
+        assert {"left", "mid", "right", "shade", "dock"} <= ink.keys(), ink
+    with subtest("the dock stands on the empty workspace"):
+        assert layer("dms:dock"), hypr("layers")
+    with subtest("one size for everything"):
+        now = json.loads(machine.succeed(f"cat {state}/design.json"))["bar"]
+        machine.succeed(user(f"{root}/ui-size 9"))
+        machine.sleep(3)
+        machine.screenshot("1-size-9")
+        assert json.loads(machine.succeed(f"cat {state}/design.json"))["bar"] > now
+        machine.succeed(user(f"{root}/design size default"))
+    with subtest("control centre, calendar, and the other looks of the bar"):
+        for key, name in (("bracket_right", "control"), ("bracket_left", "calendar")):
+            machine.send_key("meta_l-" + key)
+            machine.sleep(3)
+            machine.screenshot("1-" + name)
+            machine.send_key("esc")
+            machine.sleep(1)
+        for look, back in (("set ws outlines", "set ws words"), ("set shade glass", "set shade fade"), ("style pills", "style plain")):
+            machine.succeed(user(f"{root}/bars {look}"))
+            machine.sleep(3)
+            machine.screenshot("1-bar-" + look.split()[-1])
+            machine.succeed(user(f"{root}/bars {back}"))
+        machine.sleep(2)
 
     with subtest("windows open as tabs"):
         for n in (1, 2):
@@ -144,7 +172,7 @@ try:
         machine.sleep(2)
         tiles = here()
         assert len({c["at"][0] for c in tiles}) == 2 and sorted(len(c["grouped"]) for c in tiles)[1:] == [2, 2], tiles
-        machine.send_key("meta_l-m")
+        machine.succeed(user("hyprctl dispatch \"hl.dsp.window.fullscreen({ mode = \\\"maximized\\\" })\""))
         machine.sleep(2)
         assert any(c["fullscreen"] for c in here()), here()
         machine.send_key("meta_l-q")
@@ -155,7 +183,7 @@ try:
 
     with subtest("the shell comes back when it dies, and when Quickshell crashes"):
         machine.succeed(user("dms kill"))
-        machine.wait_until_fails(user("hyprctl layers | grep -q dms:bar"), timeout=20)
+        machine.wait_until_fails(user("hyprctl layers | grep -qE \"dms:bar|bar-plain\""), timeout=20)
         bar(60)
         machine.sleep(5)
         shell = "pgrep -f '[q]uickshell -p [^ ]*/danklinux-shell/'"

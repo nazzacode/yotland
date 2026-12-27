@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""glass-level [0..1 | +d | -d | default | sync] — one glass level for the desktop and the web pages on it.
-0 = clear, 0.5 = default, 1 = tinted/frosted. No arg: print level. sync: write everything again at the current level (after a
+"""glass-level [0..1 | +d | -d | default | show | sync | at P | pos | follow] — one glass level for the desktop and the web pages on it.
+0 = clear, 0.5 = default, 1 = tinted/frosted. No arg: print level. show: only bring up the slider. sync: write everything again at the current level (after a
 light/dark switch: DMS holds one alpha for both modes).
+One line from light to dark: P = -1 solid light … 0 clear … 1 solid dark. at P: go there, light/dark switches (once) if the side is another
+one. pos: where it is, from the level and DMS's mode, so M-S-t and the Dark switch only mirror P. Within ±STICK it rests on 0, and there the
+picture says which letters (bin/bar-ink). A plain level, +d and -d stay on the side they are on. follow: another wallpaper (yot-ink unit):
+solve again for it, and at clear take its letters.
 design/legibility.py › tiers() turns level + mode into one alpha per tier (window, sidebar, content, popover); every
 surface below draws its tier, so the bar, the Zen sidebar and a page's sidebar carry the same tint, and so do terminal and page.
-  state     ~/.local/state/yotland/glass-level (number) + glass.json (level + solved tiers: any other app can read it)
+  state     ~/.local/state/yotland/glass-level (number) + glass.json (level + solved tiers: any other app can read it; "zero" = the mode
+            at clear, "popup"/"soft" = the popup's curve in 21 steps of the level, which the shell follows while the slider moves)
   DMS       settings.json, live-watched: pills + dock = sidebar, popups = popover, minus the tint hyprglass already lays under them
   ghostty   theme files, live (SIGUSR2): content
   Zen       chrome/yotland-{glass,page-glass}.css: sidebar, and glass.css inputs for pages. zen/config.js re-reads both
@@ -23,23 +28,15 @@ SETTINGS = HOME / ".config/DankMaterialShell/settings.json"
 DEFAULT = 0.5
 
 clamp = lambda v: max(0.0, min(1.0, v))
-lerp = lambda a, b, L: a + (b - a) * L
 r3 = lambda v: round(v, 3)
-seg = lambda a, m, b, L: lerp(a, m, 2 * L) if L < 0.5 else lerp(m, b, 2 * L - 1)  # a | m @ 0.5 | b
 
-def hyprglass(L, mode):
-    """tint alpha hypr/glass.lua lays under DMS surfaces: keep in step with its `pill` and `calm` presets"""
-    dark = mode == "dark"
-    pill = 1 - (1 - seg(0.30, 0.48, 0.76, L)) / (1 - seg(0.25, 0.35, 0.45, L)) if dark else seg(0.15, 0.30, 0.55, L)
-    return {"pill": pill, "popup": lerp(0.15, 0.35, L) if dark else lerp(0.2, 0.55, L)}
-
-PILL_MIN = 0.25  # ≫ hyprglass mask threshold .05: lower → anti-aliased corners drop out of the glass mask → dotted rims
+HYPRGLASS = Path("/etc/yotland/hypr-plugins/hyprglass.so").exists() or HOME != Path.home()  # else blur only: glass.lua loads it if it is there
 
 def dms(L, mode):
-    t, hg = lg.tiers(mode, L), hyprglass(L, mode)
-    pill = r3(max(PILL_MIN, lg.over(t["sidebar"], hg["pill"])))
+    pill = r3(lg.pill(mode, L)["fill"])
     return {
-        "popupTransparency": r3(lg.over(t["popover"], hg["popup"])),
+        # menus and fields inside a popup; the popup itself is clearer: glass.json
+        "popupTransparency": r3(lg.over(lg.tiers(mode, L)["popover"], lg.seg(*lg.POPUP[mode]["tint"], L))),
         "dockTransparency": pill,
         "bar": {
             "widgetTransparency": pill,
@@ -49,9 +46,38 @@ def dms(L, mode):
         },
     }
 
+def read_json(path):
+    try: return json.loads(path.read_text())
+    except (OSError, ValueError): return None
+
 def dms_mode():
-    try: return json.loads((HOME / ".cache/DankMaterialShell/dms-colors.json").read_text()).get("mode", "dark")
-    except (OSError, ValueError): return "dark"
+    """session.json changes first, dms-colors.json only once the theme is made. DMS leaves out what is default: no key = dark"""
+    s = read_json(HOME / ".local/state/DankMaterialShell/session.json")
+    if s is not None: return "light" if s.get("isLightMode") else "dark"
+    return (read_json(HOME / ".cache/DankMaterialShell/dms-colors.json") or {}).get("mode", "dark")
+
+STICK = 0.04
+pos = lambda L, mode: -L if L and mode == "light" else L
+
+def zero():
+    """the mode at clear: dark letters on this wallpaper = light. Not measured yet: stay"""
+    ink = read_json(HOME / ".local/state/yotland/ink.json")
+    return dms_mode() if ink is None else "light" if ink.get("dark") else "dark"
+
+def place(p):
+    """P → (level, mode)"""
+    p = max(-1.0, min(1.0, p))
+    return (0.0, zero()) if abs(p) < STICK else (r3(abs(p)), "light" if p < 0 else "dark")
+
+def picture():
+    """grey behind the windows: this wallpaper's own range, if it was measured"""
+    try: return lg.envelope((HOME / ".local/state/wallpick/current").read_text().strip())
+    except OSError: return lg.envelope()
+
+def switch(mode):
+    """the heavy part (DMS makes the theme again, apps follow, Hyprland reloads): only if it changes something. GLASS_DMS: tests"""
+    cmd = os.environ.get("GLASS_DMS", "dms" if HOME == Path.home() else "")
+    if cmd and mode != dms_mode(): subprocess.run([cmd, "ipc", "call", "theme", mode], stdout=subprocess.DEVNULL)
 
 def parse(arg, cur):
     if arg in ("default", "reset"): return DEFAULT
@@ -67,26 +93,28 @@ def write_atomic(path, text):
     tmp.write_text(text)
     os.replace(tmp, path)
 
-def apply_dms(L):
+def apply_dms(L, mode):
     if not SETTINGS.exists(): return
     s = json.loads(SETTINGS.read_text())
-    d = dms(L, dms_mode())
+    d = dms(L, mode)
     new = {**s, "popupTransparency": d["popupTransparency"], "dockTransparency": d["dockTransparency"], "widgetBackgroundColor": "sc",  # sc = #1c1c1e / #f2f2f7
            "barConfigs": [{**b, **d["bar"]} for b in s.get("barConfigs", [])]}
     if new != s: write_atomic(SETTINGS, json.dumps(new, indent=2) + "\n")
 
-GHOSTTY = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ghostty/themes"  # writable copies, seeded at activation if HOME == Path.home() else HOME / "ghostty"
+TERMINAL = 0.10  # a step more solid than pages: long stretches of small text
+TERM_TINT = {**lg.TINT, "dark": "#101012"}  # and a step darker, so letters are what you see
+GHOSTTY = HOME / ".config/ghostty/themes"
 ZEN_CHROME = HOME / ".var/app/app.zen_browser.zen/.zen"
 ZEN_TEXT = {"light": "#1c1c1e", "dark": "#f2f2f5"}  # = transparent-zen glass.css text tokens
 
 def apply_ghostty(L):
-    """terminal = body text. ghostty linear-corrected blending → paint() compensates the bg colour."""
+    """terminal = body text, solved for every wallpaper (its files do not follow the picture). ghostty linear-corrected blending →
+    paint() compensates the bg colour."""
     for mode in ("light", "dark"):
         f = GHOSTTY / f"yotland-{mode}"
-        if not f.exists(): return  # terminal part off
-        if not f.exists(): continue
-        alpha = lg.tiers(mode, L)["content"]
-        bg = lg.paint(lg.TINT[mode], alpha, linear=True)
+        if not f.exists(): continue  # terminal part off
+        alpha = min(1, lg.tiers(mode, L)["content"] + TERMINAL)
+        bg = lg.paint(TERM_TINT[mode], alpha, linear=True)
         lines = [f"background = {bg}" if l.startswith("background =") else
                  f"background-opacity = {alpha:.2f}" if l.startswith("background-opacity =") else l
                  for l in f.read_text().splitlines()]
@@ -96,9 +124,9 @@ def apply_ghostty(L):
 GEN = "/* GENERATED by bin/glass-level (L=%s) from design/legibility.py: do not edit. */\n"
 
 def zen_css(L):
-    """sidebar tier. Zen sets color-scheme per window → light-dark() follows it."""
-    rgba = lambda m: "rgb(%d %d %d / %.3f)" % (*lg.hexrgb(lg.TINT[m]), lg.tiers(m, L)["sidebar"])
-    return (GEN % L + ":root:not([taskbartab]) #navigator-toolbox {\n"
+    """sidebar tier, for the tabs and the bar alike: one frame, one glass. Zen sets color-scheme per window → light-dark() follows it."""
+    rgba = lambda m: "rgb(%d %d %d / %.3f)" % (*lg.hexrgb(lg.TINT[m]), lg.tiers(m, L, picture())["sidebar"])
+    return (GEN % L + ":root:not([taskbartab]) :is(#navigator-toolbox, #zen-appcontent-navbar-wrapper) {\n"
             f"  background-color: light-dark({rgba('light')}, {rgba('dark')}) !important;\n"
             f"  color: light-dark({ZEN_TEXT['light']}, {ZEN_TEXT['dark']}) !important;\n}}\n")
 
@@ -107,14 +135,23 @@ def page_css(L):
     are solved over your wallpapers. User-origin !important beats the extension's author CSS. The extension's slider stays an
     offset: 45 % = exactly these, higher thickens, lower clears. Reduced transparency still wins (it sets --g-a-* = 1)."""
     def block(m):
-        t, rgb = lg.tiers(m, L), "%d, %d, %d" % lg.hexrgb(lg.TINT[m])
+        t, rgb = lg.tiers(m, L, picture()), "%d, %d, %d" % lg.hexrgb(lg.TINT[m])
         v = {"rgb": rgb, "rgb-raised": rgb, "floor-chrome": t["sidebar"], "floor-content": t["content"], "floor-popover": t["popover"]}
         return "".join(f"  --g-{k}: {x} !important;\n" for k, x in v.items())
     return (GEN % L + f":root[data-tz-glass] {{\n{block('dark')}}}\n"
             f":root[data-tz-glass=\"light\"] {{\n{block('light')}}}\n")
 
+# stop-gap: Glass Mode 1.1.0 frosted the text layer over YouTube's film, and the sheet with role=dialog across the player. Fixed in 1.1.1; delete once Zen has it (it updates daily)
+FILM = """@-moz-document domain("youtube.com") {
+  .ytp-overlays-container { background: transparent !important; backdrop-filter: none !important; }
+  .html5-video-player [data-tz-frost]:not(.ytp-overlays-container) { background: rgb(0 0 0 / .6) !important; backdrop-filter: none !important; }
+  .html5-video-player :is([role="dialog"], [role="listbox"]) { background: transparent !important; backdrop-filter: none !important; box-shadow: none !important; }
+  #cinematics { display: none !important; }
+}
+"""
+
 def apply_zen(L):
-    css, page = zen_css(L), page_css(L)
+    css, page = zen_css(L), page_css(L) + FILM
     for chrome in glob.glob(str(ZEN_CHROME / "*/chrome")):  # profile dir: sandbox can't follow symlinks out
         write_atomic(Path(chrome) / "yotland-glass.css", css)
         write_atomic(Path(chrome) / "yotland-page-glass.css", page)
@@ -125,26 +162,42 @@ def reload_hypr():
         sigs = sorted(run.glob("*/.socket.sock"), key=lambda p: p.stat().st_mtime, reverse=True) if run.exists() else []
         if not sigs: return
         os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = sigs[0].parent.name
-    subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
+    # a drag calls us many times a second and a reload shuts an open menu: only the last call of a burst reloads
+    me, last = str(os.getpid()), STATE.with_name("glass-level.last")
+    last.write_text(me)
+    subprocess.Popen(["sh", "-c", 'sleep .3; [ "$(cat "$1")" = "$2" ] && exec hyprctl reload', "sh", str(last), me],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 def apply_state(L):
-    """the solved numbers, for apps that draw their own glass (T3 Code, Claude Desktop)"""
-    write_atomic(STATE.with_name("glass.json"), json.dumps({"level": L, **{m: {"tint": lg.TINT[m], **lg.tiers(m, L)} for m in ("light", "dark")}}, indent=1) + "\n")
+    """the solved numbers, for apps that draw their own glass and for the shell"""
+    def solved(m):
+        curve = [lg.popup(m, i / 20, HYPRGLASS) for i in range(21)]
+        return {"tint": lg.TINT[m], **lg.tiers(m, L, picture()), "popup": [c["fill"] for c in curve], "soft": [c["soft"] for c in curve]}
+    write_atomic(STATE.with_name("glass.json"), json.dumps({"level": L, "zero": zero(), **{m: solved(m) for m in ("light", "dark")}}) + "\n")
 
 def main(argv):
     cur = read_level()
     if not argv:
         print(cur); return 0
-    sync = argv[0] == "sync"
-    L = cur if sync else r3(clamp(parse(argv[0], cur)))
+    if argv[0] == "pos":
+        print(pos(cur, dms_mode())); return 0
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    if not sync: write_atomic(STATE, f"{L}\n")  # the level OSD pops up on every write
+    if argv[0] == "show":
+        old = STATE.read_text() if STATE.exists() else ""
+        write_atomic(STATE, f"{cur}\n" if old != f"{cur}\n" else f"{cur} \n")  # the slider's file watch skips an unchanged text: flip a trailing space
+        return 0
+    again = argv[0] in ("sync", "follow")
+    if again: L, mode = cur, zero() if argv[0] == "follow" and cur == 0 else dms_mode()
+    elif argv[0] == "at": L, mode = place(float(argv[1]))
+    else: L, mode = r3(clamp(parse(argv[0], cur))), dms_mode()
+    if not again: write_atomic(STATE, f"{L}\n")  # the level OSD pops up on every write
     apply_state(L)
-    apply_dms(L)
-    if not sync: apply_ghostty(L)  # its files are tracked in git and hold both modes: a sync would only dirty the repo + pop ghostty's reload toast
+    apply_dms(L, mode)
+    if not again: apply_ghostty(L)  # its files hold both modes
     apply_zen(L)
-    if HOME == Path.home() and not sync: reload_hypr()  # sync runs from Hyprland's own reload
-    print(L)
+    if argv[0] in ("at", "follow"): switch(mode)
+    if HOME == Path.home() and not again: reload_hypr()  # sync runs from Hyprland's own reload
+    print(pos(L, mode) if argv[0] == "at" else L)
     return 0
 
 if __name__ == "__main__":
