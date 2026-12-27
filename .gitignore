@@ -1,3 +1,5 @@
 result*
 .direnv
 *.qcow2
+__pycache__/
+*.pyc
