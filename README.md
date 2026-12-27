@@ -19,7 +19,7 @@
 
 <p align="center"><a href="docs/use.md">First ten minutes</a> · <a href="docs/change.md">Change it</a> · <a href="docs/generated/keys.md">Keys</a> · <a href="docs/generated/options.md">Options</a> · <a href="docs/fix.md">When it breaks</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
-A custom Linux distribution: deterministic tiling, tab-based, keyboard-driven, AI native, one theme for every app and website. Built on [Hyprland](https://hyprland.org) and NixOS.
+A custom Linux distribution: deterministic tiling, tab-based, keyboard-driven, AI native, one design language throughout. Built on [Hyprland](https://hyprland.org) and NixOS.
 
 ## Why I built it
 
