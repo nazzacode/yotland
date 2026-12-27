@@ -29,7 +29,8 @@ Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua
 | `M-0..b` | workspace 0–b |
 | `M-S-0..b` | send (stay) |
 | `M-S-n` | name workspace (empty = clear) |
-| `M-o` | overview |
+| `M-o` | overview: zoom out to every workspace · 0-b or arrows + RET go · / find a window · r name · drag windows |
+| `tap M twice` | exposé: this workspace's windows side by side, every tab · type to find + RET · arrows / hjkl · drag onto a workspace · ESC |
 
 ## Tabs
 
@@ -89,6 +90,13 @@ Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua
 | `M-e` | files |
 | `M-w` | wallpaper picker |
 
+## Touchpad
+
+| Key | Does |
+|---|---|
+| `3 fingers ← →` | swipe between workspaces, follows the fingers (4 fingers too) |
+| `3 fingers ↑ / ↓` | swipe up: overview, follows the fingers · down: back |
+
 ## System
 
 | Key | Does |
@@ -128,50 +136,42 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `o f` | open: files | `M-e` |
 | `Tab Tab` | workspace: last workspace | `M-S-x` |
 | `Tab o` | workspace: overview | `M-o` |
+| `Tab e` | workspace: exposé | `tap M twice` |
 | `Tab r` | workspace: rename | `M-S-n` |
+| `Tab n` | workspace: next |  |
+| `Tab p` | workspace: previous |  |
 | `Tab m` | workspace: move to next monitor | `M-C-, / .` |
 | `c r` | capture: region | `M-S-s` |
 | `c w` | capture: window | `C-Print` |
-| `c s` | capture: screen | `S-Print` |
+| `c s` | capture: screen | `M-C-s` |
 | `c c` | capture: colour picker |  |
 | `d w` | display: pick wallpaper | `M-w` |
 | `d ]` | display: next wallpaper |  |
 | `d W` | display: wallpaper off |  |
-| `d b k` | display: brightness: brighter |  |
-| `d b j` | display: brightness: dimmer |  |
-| `d g h` | display: glass: clearer | `M-A-↓` |
-| `d g l` | display: glass: more tinted | `M-A-↑` |
-| `d g 0` | display: glass: default | `M-A-0` |
-| `d s k` | display: size: bigger |  |
-| `d s j` | display: size: smaller |  |
-| `d s 0` | display: size: default |  |
-| `d l p` | display: bar look: pills / plain |  |
-| `d l e` | display: bar look: bar at the top |  |
-| `d l E` | display: bar look: bar at the bottom |  |
-| `d l w` | display: bar look: workspaces as words |  |
-| `d l o` | display: bar look: workspaces drawn small |  |
-| `d l f` | display: bar look: a fade behind the letters |  |
-| `d l g` | display: bar look: glass behind the letters |  |
-| `d l n` | display: bar look: nothing behind the letters |  |
-| `d l m` | display: bar look: full bar to the next screen |  |
-| `h k` | help: key sheet | `M-/` |
+| `d p` | display: wallpaper moves / stands still |  |
+| `d b k` | display: brightness: brighter | `M-A-l` |
+| `d b j` | display: brightness: dimmer | `M-A-h` |
+| `h` | every key | `M-/` |
+| `l g` | layout: gaps reset | `M-S-BackSpace` |
+| `l r` | layout: mirror | `M-m` |
+| `l t` | layout: transpose | `M-C-t` |
 | `m space` | media: play / pause |  |
 | `m n` | media: next |  |
 | `m p` | media: previous |  |
 | `m m` | media: mute |  |
 | `m M` | media: mute mic |  |
 | `m o` | media: next output |  |
-| `m v k` | media: volume: louder |  |
-| `m v j` | media: volume: quieter |  |
+| `m v k` | media: volume: louder | `M-A-k` |
+| `m v j` | media: volume: quieter | `M-A-j` |
 | `q l` | session: lock | `M-ESC` |
-| `q s` | session: suspend |  |
-| `q m` | session: power menu | `M-S-ESC` |
-| `q R` | session: reboot |  |
-| `q P` | session: power off |  |
+| `q s` | session: sleep |  |
 | `q E` | session: log out |  |
+| `q R` | session: restart |  |
+| `q P` | session: power off |  |
+| `q m` | session: power menu | `M-S-ESC` |
 | `s n` | shell: notifications |  |
 | `s c` | shell: control centre |  |
-| `s d` | shell: dashboard |  |
+| `s d` | shell: calendar | `M-[` |
 | `s p` | shell: processes |  |
 | `s v` | shell: clipboard | `M-S-v` |
 | `s t` | shell: notepad |  |
@@ -207,10 +207,64 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `w >` | window: send to next monitor | `M-S-, / .` |
 | `w u` | window: urgent / last window | `M-x` |
 | `w t` | window: tabs on / off | `M-t` |
-| `w ]` | window: next tab | `M-l` |
-| `w [` | window: previous tab | `M-h` |
+| `w ]` | window: next tab |  |
+| `w [` | window: previous tab |  |
 | `w i` | window: tab into left | `M-i` |
-| `w o` | window: pop out of tabs | `M-S-j` |
-| `, r` | config: reload |  |
-| `, s` | config: shell settings |  |
-| `, u` | config: your keys and rules |  |
+| `w o` | window: pop out of tabs |  |
+| `, s` | settings: all settings |  |
+| `, ,` | settings: the shell's own settings |  |
+| `, b p` | settings: bar: pills |  |
+| `, b t` | settings: bar: plain text |  |
+| `, b e` | settings: bar: at the top |  |
+| `, b E` | settings: bar: at the bottom |  |
+| `, b w` | settings: bar: widgets |  |
+| `, b s` | settings: bar: to the next screen |  |
+| `, b d w` | settings: bar: dock: an icon per window |  |
+| `, b d a` | settings: bar: dock: an icon per program |  |
+| `, b k w` | settings: bar: workspaces: words |  |
+| `, b k s` | settings: bar: workspaces: one strip |  |
+| `, b k b` | settings: bar: workspaces: boxes |  |
+| `, b k d` | settings: bar: workspaces: drawn small |  |
+| `, b h f` | settings: bar: behind the letters: soft fade |  |
+| `, b h n` | settings: bar: behind the letters: nothing |  |
+| `, b h g` | settings: bar: behind the letters: glass strip |  |
+| `, b h i` | settings: bar: behind the letters: three islands |  |
+| `, g j` | settings: glass: clearer | `M-A-↓` |
+| `, g k` | settings: glass: more tinted | `M-A-↑` |
+| `, g 0` | settings: glass: default | `M-A-0` |
+| `, g s` | settings: glass: slider | `M-A-g` |
+| `, f r` | settings: font: Radio Canada |  |
+| `, f s` | settings: font: Schibsted Grotesk |  |
+| `, f h` | settings: font: Hanken Grotesk |  |
+| `, f a` | settings: font: Atkinson Hyperlegible |  |
+| `, f i` | settings: font: Instrument Sans |  |
+| `, f g` | settings: font: Golos Text |  |
+| `, f o` | settings: font: Onest |  |
+| `, z =` | settings: size + corners: everything bigger |  |
+| `, z -` | settings: size + corners: everything smaller |  |
+| `, z 0` | settings: size + corners: default |  |
+| `, z l` | settings: size + corners: slider |  |
+| `, z k` | settings: size + corners: tabs taller |  |
+| `, z j` | settings: size + corners: tabs shorter |  |
+| `, z K` | settings: size + corners: bar taller |  |
+| `, z J` | settings: size + corners: bar shorter |  |
+| `, z r` | settings: size + corners: corners rounder |  |
+| `, z s` | settings: size + corners: corners squarer |  |
+| `, z c` | settings: size + corners: corners default |  |
+| `, z a` | settings: size + corners: tabs + bar follow size |  |
+| `, w k` | settings: workspaces: one more |  |
+| `, w j` | settings: workspaces: one fewer |  |
+| `, w 0` | settings: workspaces: twelve (default) |  |
+| `, w 4` | settings: workspaces: four |  |
+| `, w 6` | settings: workspaces: six |  |
+| `, w 8` | settings: workspaces: eight |  |
+| `, a` | settings: audio |  |
+| `, c` | settings: colours |  |
+| `, d` | settings: displays |  |
+| `, l` | settings: lock screen |  |
+| `, n` | settings: network |  |
+| `, o` | settings: notifications |  |
+| `, p` | settings: power + sleep |  |
+| `, u` | settings: your keys and rules |  |
+| `, m` | settings: this menu |  |
+| `, r` | settings: reload |  |

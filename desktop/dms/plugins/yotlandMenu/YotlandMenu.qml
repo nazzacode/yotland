@@ -33,7 +33,7 @@ PluginComponent {
     }
     readonly property var rows: [
         null,
-        { name: "Settings", sh: "dms ipc call settings open" },
+        { name: "Settings", sh: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings" },
         null,
         ...Leaving.rows // lock, sleep, log out, restart, power off: the same in the control centre and Super+D
     ]

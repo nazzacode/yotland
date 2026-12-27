@@ -54,6 +54,6 @@ with subtest("Super+Enter opens a terminal"):
 if LEADER:
     with subtest("Super+/ shows the keys"):
         machine.send_key("meta_l-slash")
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q arpeggio:sheet"), timeout=30)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:sheet"), timeout=30)
         machine.sleep(2)
 machine.screenshot("3-terminal")

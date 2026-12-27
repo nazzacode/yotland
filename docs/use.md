@@ -47,7 +47,7 @@ Everything always fits the screen; nothing scrolls. Each workspace remembers its
 
 ## The menu
 
-Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `d g l` makes the glass stronger. After a quarter of a second the choices appear. If something has a direct key, the menu shows it next to the entry. `/` searches the whole menu.
+Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `, s` opens the settings. If something has a direct key, the menu shows it next to the entry. `/` searches the whole menu, also what it does not show: brightness, media, layout, the scratch layer.
 
 ![The menu after a tap on Super](img/menu.webp)
 
@@ -61,9 +61,12 @@ The glass never gets so clear that text on it stops being readable. How that is 
 
 - The bar is plain text on the wallpaper. It is dark or light by what is behind it, measured for each wallpaper. `Super+U` hides it.
 - `Super+[` opens the calendar, `Super+]` the control centre
-- Tap `Super`, `d`, `l` for its look: pills instead of plain text, at the bottom instead of the top, workspaces as words or drawn small
-- Twelve workspaces, all of them always in the bar. `/etc/yotland/root/bin/yot-workspaces 8` makes it eight; 1 to 16
+- Tap `Super`, `,`, `b` for its look: pills instead of plain text, at the bottom instead of the top, workspaces as words or drawn small
+- Twelve workspaces, all of them always in the bar; the settings go from 1 to 16
 - The dock shows on an empty workspace and leaves when a window opens. Push the bottom edge to see it, `Super+N` turns it off
 - Everything larger or smaller: the Size slider in the control centre
-- `Super+O` overview, `Super+Shift+V` clipboard
+- All of this in one window with a search: the mark at the left end of the bar, then Settings
+- `Super+O` or three fingers up: every workspace. Go there, drag windows from one to another, `r` names one, `/` finds a window
+- `Super` tapped twice: the windows of this workspace side by side, also those behind a tab
+- `Super+Shift+V` clipboard
 - `Super+W` picks a wallpaper

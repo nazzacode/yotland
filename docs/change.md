@@ -18,7 +18,7 @@ yotland = {
 };
 ```
 
-Without the bar there are no notifications, lock screen, overview, clipboard history, screenshots, power menu or switch between dark and light, and their keys do nothing. `Super+D` opens a plain launcher (fuzzel) instead. Log out with tap `Super`, `q`, `E`, or with `Ctrl+Alt+Backspace` if the menu is off too.
+Without the bar there are no notifications, lock screen, clipboard history, screenshots, power menu or switch between dark and light, and their keys do nothing. `Super+D` opens a plain launcher (fuzzel) instead. Log out with tap `Super`, `q`, `E`, or with `Ctrl+Alt+Backspace` if the menu is off too.
 
 ## Keys
 
@@ -32,19 +32,14 @@ To change a built-in key, unbind it first: `hl.unbind("SUPER + G")`. Bindings ma
 
 ## Menu
 
-```sh
-mkdir -p ~/.config/yotland
-cp /etc/yotland/root/leader/tree.lua ~/.config/yotland/tree.lua
-chmod u+w ~/.config/yotland/tree.lua
-```
-
-Saving it reloads the menu. An entry is a key, a description and an action:
+Tap `Super`, `,`, `m`: it makes your own copy, `~/.config/yotland/tree.lua`, and opens it. Saving it reloads the menu. An entry is a key, a description and an action:
 
 ```lua
 { "n", "notes", {                                -- a submenu
   { "n", "new note", "obsidian" },               -- a shell command
   { "f", "float it", hl.dsp.window.float() },    -- a Hyprland dispatcher
   { "l", "lock", "dms ipc call lock lock", chord = "M-ESC" }, -- shows the direct key
+  { "p", "print", "lp ~/note.txt", hide = true }, -- not shown; its letter and the search find it
 } },
 ```
 
@@ -74,7 +69,7 @@ Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Thr
 
 ## Bar
 
-Change anything in the shell's own settings window: tap `Super`, `,`, `s`. It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. A bar you rearranged stays yours. To get the shipped layout back, delete the file and rebuild.
+What is on the bar and everything else of the shell: tap `Super`, `,` twice. It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. A bar you rearranged stays yours. To get the shipped layout back, delete the file and rebuild.
 
 `/etc/yotland/root/bin/design` prints the sizes in use and sets them: `design size +`, `design corner 0`, `design font "Hanken Grotesk"`.
 

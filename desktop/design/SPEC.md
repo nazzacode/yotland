@@ -134,6 +134,20 @@ Settings · the ways to leave. Arrows, Tab, Enter, Esc. `dms/plugins/yotlandMenu
 the control centre (power button, opens in place), Super+D, Super+Shift+Esc and the letter menu. Each acts at once; only Power off asks, in its own row
 ("Power off? press again"), 4 seconds, then forgotten. A double click or held Enter is one press.
 
+## Letter menu
+Tap Super. Two columns on every page, letter and word close together, no icons; `+word` = a page of its own, as in Emacs. The direct key (`M-f`) very quiet at the
+right end: the menu is where you learn it. Last line: the keys that lead out, only those that do something here. The popups' glass (`Theme.card`, read from
+`glass.json`), letters in one ink, three strengths. Over the dock where the dock stands. `arpeggio/shell/Menu.qml`.
+
+## Settings
+`arpeggio/shell/Settings.qml`: one window, one list, search on top, on the right a small desktop that shows what the chosen setting does. Opened by `, s`,
+the logo menu and Super+D "settings" (`bin/yot-settings [row]`). ↑ ↓ or j k move, ← → or h l change, Enter = next choice or do it, any other letter
+searches (/ first for h j k l), Esc.
+- The window keeps nothing. Each row (`settings.json`) names the command that sets it and where its value is read. New setting: first the command,
+  then one line there. `arpeggio/tests/settings_test.js` runs every command with every value.
+- The picture is drawn from the values (`SettingsPicture.qml`), so it is never out of date and shows a choice before it is made.
+- About thirty rows. What is rarely changed stays in the shell's own settings, the last row.
+
 ## Dock
 Icons on the picture: no plate, no line, no dots. Under them the top bar's strip, mirrored (`BarShade.qml`, `low`): edge to edge, on the wallpaper under the
 windows, full to the icons' top edge, then 168 px of the same slow way out. Own measure behind the dock (`dock` in `ink.json`, `bin/bar-ink`), so that the

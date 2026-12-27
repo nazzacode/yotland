@@ -28,7 +28,6 @@ flake.nix
 ├─ root            → that store path, or yotland.liveDir
 ├─ settings.lua    your options, for Lua to read
 ├─ tabstack       → layout, scratch layer, mouse resize (flake input)
-├─ arpeggio        → menu engine (flake input)
 ├─ hypr-plugins/   → glass plugins
 └─ webapps.lua
                       │
@@ -43,6 +42,7 @@ flake.nix
 - `/etc/yotland/root` is the one path every script and Lua file starts from. `YOTLAND_DIR` overrides it, which is how the tests run.
 - `init.lua` runs the config, and keeps a copy of the last one that loaded.
 - One table in `hypr/hyprland.lua` makes the bindings, the key sheet and the docs.
+- `desktop/arpeggio` draws the menu, the key sheet, the overview and the settings window. A new setting is a command and one line in `arpeggio/shell/settings.json`.
 - `desktop/design/tokens.json` holds the sizes; the shell's theme holds the colours. Everything else reads them. How the glass tint is worked out is in `desktop/design/SPEC.md`.
 - State is in `~/.local/state/yotland`: gaps, columns, workspace names, the last good config.
 

@@ -8,7 +8,7 @@
 local yot = rawget(_G, "YOT")
 local root = (yot and yot.root) or os.getenv("YOTLAND_DIR") or "/etc/yotland/root"
 local base = os.getenv("YOTLAND_DIR") or "/etc/yotland/root" -- bin/, dms/ …: always the real tree, also when Lua runs from last-good
-local arpeggio = os.getenv("YOTLAND_ARPEGGIO") or "/etc/yotland/arpeggio"
+local arpeggio = base .. "/arpeggio"
 local tabstack_dir = os.getenv("YOTLAND_TABSTACK") or "/etc/yotland/tabstack" -- the layout, the scratch layer, mouse resize
 -- machine + parts, written by the NixOS module (yotland.host, yotland.<part>.enable); every field has a default here
 local set = (function()
@@ -97,7 +97,7 @@ hl.layout.register = function(name, l)
   l.recalculate = function(ctx) shape(); return place(ctx) end
   return add_layout(name, l)
 end
--- M-/ key sheet: right-edge column in the apgo shell (Arpeggio's shell/Sheet.qml); not running → start, retry
+-- M-/ key sheet: right-edge column in the apgo shell (arpeggio/shell/Sheet.qml); not running → start, retry
 local arp_shell    = arpeggio .. "/shell"
 local cheat_toggle = "qs ipc -p " .. arp_shell .. " call apgo sheet || { qs -p " .. arp_shell .. " -n -d && sleep 1 && qs ipc -p " .. arp_shell .. " call apgo sheet; }"
 
@@ -277,7 +277,8 @@ for _, m in ipairs({ "dms.colors", "dms.layout", "dms.outputs" }) do pcall(requi
 hl.layer_rule({ name = "dms-glass", match = { namespace = "^dms:.*" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- rules full-match: "^dms" alone never matched
 hl.layer_rule({ name = "dock-plain", match = { namespace = "^dms:dock$" }, blur = false }) -- icons with a soft shade of their own (DockGround): blur under it would end in a ragged line
 hl.layer_rule({ name = "plain-bar", match = { namespace = "^bar-plain$" }, no_anim = true }) -- bars style plain: no blur, the scrim is a gradient
-hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^(yotland|arpeggio):.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- apgo popup + M-/ sheet
+hl.layer_rule({ name = "cheatsheet-glass", match = { namespace = "^yotland:.*$" }, no_anim = true, blur = true, ignore_alpha = 0.05 }) -- menu + M-/ sheet
+hl.layer_rule({ name = "overview-plain", match = { namespace = "^yotland:overview$" }, blur = false }) -- it covers everything; blurring a large screen behind it costs 50-100 ms a frame on a laptop
 hl.layer_rule({ name = "wallpaper-noanim", match = { namespace = "^(neowall.*|mpvpaper|wallpaper.*)$" }, no_anim = true }) -- neowall abort → layer unmap fade snapshot → Hyprland 0.56.2 assert in beginSimple → crash → safe mode
 local _, glass
 if part("glass") then _, glass = pcall(require, "glass") end -- liquid glass plugin (glass.lua); above rules stay as fallback if it's absent
@@ -881,6 +882,26 @@ local function force_kill()
   if w and (w.pid or 0) > 1 then hl.exec_cmd("kill -9 " .. w.pid) end
 end
 
+-- overview = the menu's shell; not running (crashed) → start it, the next press opens. Without the menu: the bar's own overview
+local gestures = require("gestures")
+local function shell_say(what)
+  return function()
+    if not part("leader") then return hl.exec_cmd("dms ipc call hypr toggleOverview") end
+    gestures.say(what)
+    if apgo then hl.exec_cmd(apgo.ensure) end
+  end
+end
+local overview, expose = shell_say("toggle"), shell_say("expose")
+-- Super once = leader, twice = Exposé
+local taps = require("taps").new({
+  timer = function(f, ms) return hl.timer(f, { timeout = ms, type = "oneshot" }) end,
+  once = function() if apgo then apgo.open() end end,
+  twice = function() expose(); hl.dispatch(hl.dsp.submap("reset")) end, -- in this order: the shell sees that the open menu closed it
+})
+local function wheel(ws)
+  return function() taps.used(); hl.dispatch(hl.dsp.focus({ workspace = ws })) end
+end
+
 local function keymap(K)
   local one, many, row = K.one, K.many, K.row
   local exec = hl.dsp.exec_cmd
@@ -928,7 +949,7 @@ local function keymap(K)
     core("ws", "workspace", many("Workspaces", "M-" .. K.span(".."), "workspace " .. K.span("–"), "M-", K.hex, function(n) return hl.dsp.focus({ workspace = n }) end)),
     core("ws", "send", many("Workspaces", "M-S-" .. K.span(".."), "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
     core("ws", "name workspace", one("Workspaces", "M-S-n", "name workspace (empty = clear)", exec("dms ipc call workspace-rename open")), { "name ws" }),
-    core("ws", "overview", one("Workspaces", "M-o", "overview", exec("dms ipc call hypr toggleOverview"))),
+    core("ws", "overview", one("Workspaces", "M-o", "overview: zoom out to every workspace · " .. K.span("-") .. " or arrows + RET go · / find a window · r name · drag windows", overview)),
 
     -- scratch layer: floating, 5 slots c l r t b that fit together. M-' (home row, next to M-;):
     -- M-` was awkward to reach, M-, went back to monitors
@@ -964,7 +985,7 @@ local function keymap(K)
       { "M-mouse:272", hl.dsp.window.drag(), { mouse = true } }, { "M-mouse:273", hl.dsp.window.resize(), { mouse = true } },
     }),
     row("Layout", "M-scroll", "workspace next / prev", {
-      { "M-mouse_down", hl.dsp.focus({ workspace = "e+1" }) }, { "M-mouse_up", hl.dsp.focus({ workspace = "e-1" }) },
+      { "M-mouse_down", wheel("e+1") }, { "M-mouse_up", wheel("e-1") },
     }),
 
     -- apps
@@ -973,7 +994,9 @@ local function keymap(K)
       if apgo then apgo.open() else hl.exec_cmd(launcher) end
     end), { "leader · everything else" }),
     -- tap Super alone = leader: keyd (modules/leader.nix) sends F13 (keycode 191 = XF86Tools in xkb us+gb) on a lone Super tap
-    row("Apps", "tap M", "leader (tap Super)", { { "XF86Tools", function() if apgo then apgo.open() end end } }),
+    row("Apps", "tap M", "leader (tap Super)", { { "XF86Tools", taps.first } }),
+    -- the second tap is bound at the root of the leader menu (apgo.lua), which the first one has just opened
+    core("ws", "exposé", row("Workspaces", "tap M twice", "exposé: this workspace's windows side by side, every tab · type to find + RET · arrows / hjkl · drag onto a workspace · ESC", {})),
     core("run", "terminal", one("Apps", "M-Return", "terminal", exec(terminal))),
     core("run", "launcher", one("Apps", "M-d", "launcher", exec(launcher))),
     -- lost windows: DMS spotlight in window mode (plugin dankHyprlandWindows, trigger "!")
@@ -989,6 +1012,10 @@ local function keymap(K)
     }),
     -- bar style and bar to the next screen: leader only (, b)
     core("run", "clipboard", one("Shell", "M-S-v", "clipboard", exec(dms("clipboard")))),
+
+    -- touchpad (gestures.lua); display-only rows
+    row("Touchpad", "3 fingers ← →", "swipe between workspaces, follows the fingers (4 fingers too)", {}),
+    row("Touchpad", "3 fingers ↑ / ↓", "swipe up: overview, follows the fingers · down: back", {}),
 
     -- system
     core("sys", "lock", one("System", "M-Escape", "lock", exec("dms ipc call lock lock"))),
@@ -1036,7 +1063,7 @@ local function keymap(K)
   K.apply(keys)
   -- Super + right-drag: the nearest border follows the mouse. Stock Hyprland tells a Lua layout nothing about mouse resizes
   if part("layout") then dofile(tabstack_dir .. "/mouse.lua")(function(ws) return ws ~= nil end)("SUPER", "mouse:273") end
-  K.write_overlay(keys, { kb = host.kb, workspaces = WS }) -- M-/ sheet (Arpeggio's shell/Sheet.qml)
+  K.write_overlay(keys, { kb = host.kb, workspaces = WS }) -- M-/ sheet (arpeggio/shell/Sheet.qml)
 
   -- apgo leader tree → submaps arp/… + popup data. Own pcall: a broken tree never costs the keymap.
   apgo = nil
@@ -1047,13 +1074,12 @@ local function keymap(K)
       local fine, why = loadfile(mine)
       if not fine then notify("tree.lua failed, default menu", short(why), { urgent = true }); mine = nil end
     end
-    local level = io.open((os.getenv("HOME") or "") .. "/.local/state/yotland/glass-level")
     dofile(arpeggio .. "/apgo.lua")({
-      glass = level and tonumber(level:read("a")) or 0.5, -- 1 = solid
       dir = arpeggio, tree = mine or root .. "/leader/tree.lua", base = base, browser = set.browser or "xdg-open https://", files = fileManager, webapps = set.webapps or {},
       terminal = terminal, tab_move = tab_move, tab_all = tab_all,
-      reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch, keys = false,
-    }).apply({ delay = 250 }) -- panel after 250 ms; pill instant
+      on_col = on_col, overview = overview, expose = expose, tap_again = taps.again,
+      reset_gaps = reset_gaps, cheat_toggle = cheat_toggle, scratch = scratch,
+    }).apply({ delay = 0 }) -- the panel is there with the key
   end)
   if not ok_arp then broken("apgo (M-space → launcher)", err_arp) end
 end
@@ -1071,6 +1097,10 @@ elseif not ok then
   for i = 0, 9 do hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = i + 1 }), { description = "workspace " .. i }) end
   notify("keys.lua failed, fallback binds", tostring(err), { urgent = true })
 end
+
+---------------- touchpad ----------------
+local ok_g, err_g = pcall(gestures.apply)
+if not ok_g then broken("touchpad gestures", err_g) end
 
 ---------------- rules ----------------
 hl.window_rule({ name = "no-maximize-requests", match = { class = ".*" }, suppress_event = "maximize" })

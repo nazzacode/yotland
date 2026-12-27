@@ -111,7 +111,7 @@ end
 
 local str = function(s) return '"' .. s:gsub('[%c"\\]', function(ch) return string.format("\\u%04x", ch:byte()) end) .. '"' end
 
--- overlay data: $XDG_STATE_HOME/arpeggio/keys.json, read by Arpeggio's sheet
+-- overlay data: $XDG_STATE_HOME/yotland/keys.json, read by the key sheet
 -- { kb, workspaces, rows: [{ tier, cat, label, desc, keys, group, submap?, binds: [{ mods, key, label }] }] }
 -- mods = "M", "M-S", "C-A", "" …; key = xkb name (h, bracketleft, Return, 0…b)
 local enc
@@ -160,7 +160,7 @@ end
 
 K.write_overlay = function(rows, meta)
   local x = os.getenv("XDG_STATE_HOME")
-  local dir = ((x and x ~= "") and x or (os.getenv("HOME") .. "/.local/state")) .. "/arpeggio"
+  local dir = ((x and x ~= "") and x or (os.getenv("HOME") .. "/.local/state")) .. "/yotland"
   local path, body = dir .. "/keys.json", K.overlay(rows, meta or {})
   local f = io.open(path, "r")
   if f then

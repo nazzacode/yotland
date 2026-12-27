@@ -37,13 +37,13 @@ try:
         machine.succeed(user(f"hyprctl dispatch \"hl.dsp.cursor.move({{ x = {popup['x'] + popup['w'] // 2}, y = {popup['y'] + popup['h'] // 2} }})\""))
         machine.sleep(1)
         machine.send_monitor_command("mouse_button 1"); machine.send_monitor_command("mouse_button 0")
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q arpeggio:sheet"), timeout=15)
+        machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:sheet"), timeout=15)
         machine.sleep(2)
         machine.screenshot("0-welcome-clicked")
         machine.send_key("meta_l-slash")
         machine.sleep(2)
     with subtest("the leader is up"):
-        machine.wait_until_succeeds("pgrep -f 'quickshell -p /etc/yotland/arpeggio/shell'", timeout=60)
+        machine.wait_until_succeeds("pgrep -f 'quickshell -p /etc/yotland/root/arpeggio/shell'", timeout=60)
     with subtest("the wallpaper is up"):
         # animated where the GPU can; here, on the CPU, one still frame of it
         machine.wait_until_succeeds(user("hyprctl layers | grep -qE \"neowall|wallpick-still\""), timeout=90)
@@ -147,15 +147,48 @@ try:
     with subtest("tapping Super opens the leader"):
         machine.send_key("meta_l")
         machine.sleep(2)
-        machine.succeed(user("hyprctl layers | grep -q arpeggio:popup"))
+        machine.succeed(user("hyprctl submap | grep -qx arp"))
     machine.screenshot("4-leader")
     machine.send_key("esc")
+
+    with subtest("overview, and every window side by side"):
+        machine.send_key("meta_l-o")
+        machine.sleep(4)
+        machine.succeed(user("hyprctl layers | grep -q yotland:overview"))
+        machine.screenshot("4-overview")
+        machine.send_key("esc")
+        machine.sleep(2)
+        machine.fail(user("hyprctl layers | grep -q yotland:overview"))
+        machine.send_key("meta_l", 0.05)
+        machine.sleep(0.15)
+        machine.send_key("meta_l", 0.05)
+        machine.sleep(4)
+        machine.succeed(user("hyprctl layers | grep -q yotland:overview"))
+        machine.screenshot("4-expose")
+        machine.send_key("esc")
+        machine.sleep(2)
+
+    with subtest("the settings window sets the size"):
+        machine.succeed(user("/etc/yotland/root/bin/yot-settings size"))
+        machine.sleep(3)
+        machine.succeed(user("hyprctl layers | grep -q yotland:settings"))
+        machine.screenshot("4-settings")
+        size = "python3 -c 'import json; print(json.load(open(\"/home/yotland/.local/state/yotland/design.json\")))'"
+        old = machine.succeed(size)
+        machine.send_key("right")
+        machine.sleep(4)
+        assert machine.succeed(size) != old, old
+        machine.send_key("left")
+        machine.sleep(3)
+        machine.send_key("esc")
+        machine.sleep(1)
+        machine.fail(user("hyprctl layers | grep -q yotland:settings"))
 
     with subtest("Super+/ shows the key sheet"):
         machine.send_key("meta_l-slash")
         machine.sleep(3)
-        machine.succeed(user("hyprctl layers | grep -q arpeggio:sheet"))
-        rows = json.loads(machine.succeed("cat /home/yotland/.local/state/arpeggio/keys.json"))["rows"]
+        machine.succeed(user("hyprctl layers | grep -q yotland:sheet"))
+        rows = json.loads(machine.succeed("cat /home/yotland/.local/state/yotland/keys.json"))["rows"]
         assert any(r["group"] == "Windows" for r in rows), "the sheet has only the leader's keys"
     machine.screenshot("5-keys")
     machine.send_key("meta_l-slash")
@@ -198,16 +231,8 @@ try:
         machine.succeed(user("mkdir -p ~/.config/yotland && echo \"return nonsense(\" > ~/.config/yotland/tree.lua && hyprctl reload"))
         machine.sleep(4)
         machine.fail("test -e /home/yotland/.local/state/yotland/config-bad")
-        assert "\"d\"" in machine.succeed("cat /home/yotland/.local/state/arpeggio/tree.json"), "no menu"
+        assert "\"d\"" in machine.succeed("cat /home/yotland/.local/state/yotland/apgo.json"), "no menu"
         machine.succeed(user("rm ~/.config/yotland/tree.lua && hyprctl reload"))
-
-    with subtest("the menu follows the glass level while it is open"):
-        machine.send_key("meta_l")
-        machine.sleep(1)
-        machine.succeed(user("/etc/yotland/root/bin/glass-level 1"))
-        machine.wait_until_succeeds("grep -q '\"glass\":1' /home/yotland/.local/state/arpeggio/tree.json", timeout=15)
-        machine.send_key("esc")
-        machine.succeed(user("/etc/yotland/root/bin/glass-level default"))
 
     with subtest("log out, then log in with a password"):
         machine.execute(user('hyprctl dispatch "hl.dsp.exit()"'))

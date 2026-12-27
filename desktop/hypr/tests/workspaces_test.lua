@@ -58,7 +58,7 @@ local load = function(setting, wins, shown)
   for _, f in ipairs(again) do f() end
   r.count = 0
   for id, rule in pairs(r.rules) do if rule.persistent then r.count = r.count + 1; assert(tonumber(id)) end end
-  r.keys = io.open(tmp .. "/state/arpeggio/keys.json"):read("a")
+  r.keys = io.open(tmp .. "/state/yotland/keys.json"):read("a")
   return r
 end
 local go, send = function(k) return "SUPER + " .. k end, function(k) return "SUPER + SHIFT + " .. k end

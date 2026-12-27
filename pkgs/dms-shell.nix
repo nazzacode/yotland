@@ -66,6 +66,8 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-size-dock.patch}
     # the dock's ground: the top bar's strip at the bottom edge, a soft shade in the shape of each icon
     patch -d .. -p1 < ${./patches/dms-dock-shade.patch}
+    # "Settings" in Super+D is our own window (desktop/arpeggio/shell/Settings.qml)
+    patch -d .. -p1 < ${./patches/dms-settings.patch}
     # lock, sleep, log out, restart, power off: one list for the logo's menu, control centre, Super+D, Super+Shift+Esc
     patch -d .. -p1 < ${./patches/dms-menu.patch}
     # marks as strip or boxes too; behind the letters: fade | none | glass | islands (bars set ws, bars set shade)

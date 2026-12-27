@@ -1,0 +1,22 @@
+--- a/quickshell/Services/AppSearchService.qml
++++ b/quickshell/Services/AppSearchService.qml
+@@ -171,7 +171,7 @@ Singleton {
+                 name: I18n.tr("Settings", "settings window title"),
+                 icon: "svg+corner:" + dmsLogoPath + "|settings",
+                 cornerIcon: "settings",
+-                comment: "DMS",
++                comment: "",
+                 action: "ipc:settings",
+                 categories: ["Settings", "System"],
+                 defaultTrigger: "",
+@@ -464,8 +464,8 @@ Singleton {
+             return false;
+ 
+         switch (parts[1]) {
+-        case "settings":
+-            PopoutService.focusOrToggleSettings();
++        case "settings": // Yotland's own window; the shell's is its last row
++            Quickshell.execDetached([(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings"]);
+             return true;
+         case "notepad":
+             PopoutService.toggleNotepad();
