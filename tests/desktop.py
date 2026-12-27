@@ -94,6 +94,12 @@ try:
             machine.sleep(3)
             machine.screenshot("1-bar-" + look.split()[-1])
             machine.succeed(user(f"{root}/bars {back}"))
+        machine.succeed(f"rm {state}/ink.json")
+        machine.succeed(user(f"{root}/bars edge bottom"))
+        machine.succeed(f"test -s {state}/ink.json") # measured again, at the other edge
+        machine.sleep(3)
+        machine.screenshot("1-bar-bottom")
+        machine.succeed(user(f"{root}/bars edge top"))
         machine.sleep(2)
 
     with subtest("windows open as tabs"):

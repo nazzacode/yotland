@@ -35,7 +35,8 @@ edge() {
   case "${1:-}" in "") dms ipc call bar getPosition index 0; return ;; top|bottom) ;; *) echo "usage: bars edge [top|bottom]" >&2; exit 2 ;; esac
   for i in 0 1 2 3; do dms ipc call bar setPosition index $i "$1" | grep -q SUCCESS || break; done
   sleep .5 # the shell writes its settings; the two below read them
-  "$(dirname "$(readlink -f "$0")")/bar-ink"; hyprctl eval "yotland_size()" >/dev/null 2>&1 || true
+  systemctl --user start yotland-ink || true # measures the wallpaper; has ffmpeg, a shell may not
+  hyprctl eval "yotland_size()" >/dev/null 2>&1 || true
 }
 now() {
   case "$1" in ws) d=words ;; shade) d=fade ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
