@@ -1,13 +1,11 @@
-<!-- WEBSITE: once the site has an address, put it here and take the comment signs away. It stands first in the row of badges.
-<a href="https://ADDRESS-OF-THE-WEBSITE"><img src="docs/img/badge/website.svg" height="28" alt="Website"></a>
--->
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.svg"><img src="docs/img/logo-light.svg" height="72" alt="Yotland"></picture></p>
 
 <h3 align="center">A beautiful computer.</h3>
 
-<p align="center">A minimalist Linux operating system. Glass everywhere, even on the web.</p>
+<p align="center">An operating system with one consistent style, across every app and the web.</p>
 
 <p align="center">
+<a href="https://nazzacode.github.io/yotland/"><img src="docs/img/badge/website.svg" height="28" alt="Website"></a>
 <a href="docs/install.md"><img src="docs/img/badge/install.svg" height="28" alt="Install"></a>
 <a href="docs/use.md"><img src="docs/img/badge/docs.svg" height="28" alt="Docs"></a>
 <a href="docs/install.md"><img src="docs/img/badge/nixos.svg" height="28" alt="NixOS 26.11"></a>
