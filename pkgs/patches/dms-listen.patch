@@ -1,0 +1,259 @@
+diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+index bd1e9ab..af5f5c6 100644
+--- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
++++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+@@ -166,6 +166,8 @@ Item {
+             else
+                 spotlightContent.searchField.selectAll();
+         }
++        if (!query && !mode) // opened to be told something
++            Listening.start();
+     }
+ 
+     function _finishShow(query, mode) {
+@@ -203,6 +205,7 @@ Item {
+     function hide() {
+         if (!spotlightOpen)
+             return;
++        Listening.stop();
+         spotlightContent?.closeTransientUi?.();
+         openedFromOverview = false;
+         isClosing = true;
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+index 73e2046..e3c23e7 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+@@ -8,6 +8,7 @@ import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import "../../DankCommon/Ds/spoken.js" as Spoken
+ 
+ FocusScope {
+     id: root
+@@ -28,13 +29,52 @@ FocusScope {
+     property bool suspendSearchUpdates: false
+     property real maxResultsHeight: 0
+ 
+-    readonly property bool _hasQuery: root.showResultsWithoutQuery || searchInput.text.length > 0
++    // what the line in the box means (spoken.js). said: it came from the microphone; the first key makes it an ordinary line
++    property var line: ({ kind: "search" })
++    property bool said: false
++    property bool _hearing: false
++    function _names() { return AppSearchService.getVisibleApplications().concat(AppSearchService.getCoreApps("")).map(a => a.name ?? ""); }
++    function _typed() {
++        Listening.stop();
++        settled.stop();
++    }
++    Component.onDestruction: {
++        Listening.stop();
++        AskService.mute = false;
++    }
++    Connections {
++        target: Listening
++        function onTaken() {
++            root.parentModal?.hide();
++        }
++        function onSaid(words) {
++            if (!root.parentModal?.spotlightOpen || words === searchInput.text)
++                return;
++            root._hearing = true;
++            searchInput.text = words;
++            searchInput.cursorPosition = words.length;
++            root._hearing = false;
++            settled.restart();
++        }
++    }
++    Timer { // said, and quiet since: a clear command does itself. Never what ends the session (spoken.js: run)
++        id: settled
++        interval: 800
++        onTriggered: {
++            if (!root.said || !root.line.run || !root.parentModal?.spotlightOpen || contextMenu.visible)
++                return;
++            if (Spoken.sure(root.line, root.controller.selectedItem))
++                root.controller.executeSelected();
++        }
++    }
++
++    readonly property bool _hasQuery: root.showResultsWithoutQuery || (searchInput.text.length > 0 && line.kind !== "wait")
+     readonly property real _searchBarH: Math.round(Tokens.row * 1.25)
+     readonly property real _searchAreaH: _searchBarH
+     readonly property alias searchAreaHeight: root._searchAreaH
+     readonly property real actionPanelHeight: actionPanel.height
+     readonly property real _statusH: asking ? 0 : Tokens.row + Tokens.pad
+-    readonly property bool asking: AskService.wants(searchInput.text)
++    readonly property bool asking: line.ask !== false && AskService.wants(searchInput.text)
+     readonly property real _rowH: Tokens.row
+     readonly property real _maxResultsH: root.maxResultsHeight > 0 ? root.maxResultsHeight : 8 * _rowH + Tokens.pad
+     readonly property var _resultRows: _buildRows()
+@@ -63,7 +103,7 @@ FocusScope {
+ 
+     // every app, on demand: Down or Tab in the empty box, or the sign at its right end. Up from the top, Tab or Esc: away again
+     property bool showApps: false
+-    readonly property bool mayShowApps: !_hasQuery && !root.controller.activePluginId
++    readonly property bool mayShowApps: !_hasQuery && searchInput.text.length === 0 && !root.controller.activePluginId
+     onMayShowAppsChanged: if (!mayShowApps)
+         showApps = false
+ 
+@@ -126,6 +166,7 @@ FocusScope {
+     function _showContextMenu(item, sceneX, sceneY, fromKeyboard) {
+         if (!item || !contextMenu.hasContextMenuActions(item))
+             return;
++        _typed();
+         const localPos = root.mapFromItem(null, sceneX, sceneY);
+         contextMenu.show(localPos.x, localPos.y, item, fromKeyboard);
+     }
+@@ -172,6 +213,8 @@ FocusScope {
+     }
+ 
+     function _handleKey(event) {
++        if (![Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Meta, Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_CapsLock].includes(event.key) && !(event.modifiers & Qt.MetaModifier))
++            _typed();
+         _tellKey(event);
+         if (_appsKey(event)) {
+             event.accepted = true;
+@@ -416,9 +459,9 @@ FocusScope {
+ 
+                 DankIcon {
+                     anchors.centerIn: parent
+-                    name: root.controller.activePluginId ? "extension" : root.controller.searchMode === "files" ? "folder" : "search"
++                    name: Listening.on ? "mic" : root.controller.activePluginId ? "extension" : root.controller.searchMode === "files" ? "folder" : "search"
+                     size: Tokens.icon
+-                    color: Theme.surfaceVariantText
++                    color: Listening.on ? Theme.surfaceText : Theme.surfaceVariantText
+                 }
+             }
+ 
+@@ -495,6 +538,7 @@ FocusScope {
+                         hoverEnabled: true
+                         cursorShape: Qt.PointingHandCursor
+                         onClicked: {
++                            root._typed();
+                             root.showApps = !root.showApps;
+                             root._focusSearch();
+                         }
+@@ -521,7 +565,7 @@ FocusScope {
+                 anchors.top: parent.top
+                 anchors.bottom: parent.bottom
+                 font.pixelSize: Tokens.text
+-                placeholderText: AskService.able ? "Open, find or ask" : "Open or find"
++                placeholderText: Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
+                 placeholderColor: Theme.surfaceVariantText
+                 hidePlaceholderOnFocus: false
+                 backgroundColor: "transparent"
+@@ -530,13 +574,18 @@ FocusScope {
+                 keyForwardTargets: [searchKeyHandler]
+ 
+                 onTextChanged: {
++                    if (!root._hearing)
++                        root._typed();
++                    root.said = root._hearing;
++                    root.line = Spoken.read(text, root._names, root.said);
+                     AskService.away = false;
+-                    AskService.hear(text);
++                    AskService.mute = ["open", "leave", "wait"].includes(root.line.kind);
++                    AskService.hear(root.line.ask ? text : "");
+                     if (root.suspendSearchUpdates)
+                         return;
+                     actionPanel.hide();
+-                    if (text.length > 0) {
+-                        root.controller.setSearchQuery(text);
++                    if (text.length > 0 && root.line.kind !== "wait") {
++                        root.controller.setSearchQuery(root.line.query);
+                     } else {
+                         root.resetSearch();
+                     }
+@@ -675,7 +724,7 @@ FocusScope {
+             return;
+         root.controller.setMode(cat.mode, false);
+         if (root._hasQuery)
+-            root.controller.setSearchQuery(searchInput.text);
++            root.controller.setSearchQuery(root.line.query);
+         root._focusSearch();
+     }
+ }
+diff --git a/quickshell/Services/AskService.qml b/quickshell/Services/AskService.qml
+index 3c98870..e22e5b2 100644
+--- a/quickshell/Services/AskService.qml
++++ b/quickshell/Services/AskService.qml
+@@ -14,7 +14,8 @@ Singleton {
+     property bool away: false // the bar closed on Enter: tell it when done
+     readonly property bool able: key.text() !== ""
+ 
+-    function wants(q) { return able && q.trim().split(/\s+/).length >= 3; }
++    property bool mute: false // the line in the box is a command ("open Linear for me"): nothing to ask
++    function wants(q) { return able && !mute && q.trim().split(/\s+/).length >= 3; }
+     function hear(q) {
+         q = q.trim();
+         if (q === question && (busy || answer))
+diff --git a/quickshell/Services/Listening.qml b/quickshell/Services/Listening.qml
+new file mode 100644
+index 0000000..1694907
+--- /dev/null
++++ b/quickshell/Services/Listening.qml
+@@ -0,0 +1,65 @@
++pragma Singleton
++
++import QtQuick
++import Quickshell
++import Quickshell.Io
++
++// Yotland: Super+D listens from the moment it is open until the first key. bin/listen does the recording and says when it may not
++// (switched off, no voxtype, somebody dictates): then nothing here changes. Its input closed = microphone off
++Singleton {
++    id: root
++    property bool wanted: false
++    property bool on: false // the microphone is open
++    property bool again: false // opened once more while the last recording is still being thrown away
++    signal said(string words) // everything said so far
++    signal taken // something else wants the microphone now
++
++    function start() {
++        wanted = true;
++        soon.restart();
++    }
++    function stop() {
++        soon.stop();
++        wanted = false;
++        on = false;
++        again = false;
++        ear.stdinEnabled = false;
++    }
++    Timer { // the box first, then the microphone
++        id: soon
++        interval: 120
++        onTriggered: {
++            if (ear.running) {
++                root.again = true;
++                return;
++            }
++            ear.stdinEnabled = true;
++            ear.running = true;
++        }
++    }
++    Process {
++        id: ear
++        command: [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/listen", "hear"]
++        stdout: SplitParser {
++            onRead: line => {
++                if (!root.wanted || root.again || !ear.stdinEnabled)
++                    return;
++                if (line === "on")
++                    root.on = true;
++                else if (line === "taken")
++                    root.taken();
++                else if (line.startsWith("= "))
++                    root.said(line.slice(2).trim());
++            }
++        }
++        onExited: {
++            root.on = false;
++            if (root.again) {
++                root.again = false;
++                soon.restart();
++            } else if (!soon.running) {
++                root.wanted = false;
++            }
++        }
++    }
++}

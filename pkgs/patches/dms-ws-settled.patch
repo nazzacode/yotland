@@ -1,0 +1,26 @@
+The bar kept a stray workspace that was already gone: after workspaces come, go or move, read them again once it is quiet (2026-12-28).
+diff -ru a/quickshell/Services/CompositorService.qml b/quickshell/Services/CompositorService.qml
+--- a/quickshell/Services/CompositorService.qml
++++ b/quickshell/Services/CompositorService.qml
+@@ -693,6 +693,21 @@
+         Hyprland.refreshWorkspaces();
+     }
+ 
++    // Yotland: a workspace that lives for a tenth of a second (a stray one, taken in at once) stayed in the bar: its end was told
++    // while the list with it still in was on the way. So once it is quiet, read again
++    Connections {
++        target: root.isHyprland ? Hyprland : null
++        function onRawEvent(event) {
++            if (/^(create|destroy|move)workspacev2$|^configreloaded$/.test(event.name))
++                wsSettled.restart();
++        }
++    }
++    Timer {
++        id: wsSettled
++        interval: 500
++        onTriggered: root.refreshHyprlandMonitorLayout()
++    }
++
+     function _screenForName(screenOrName) {
+         if (screenOrName && typeof screenOrName !== "string")
+             return screenOrName;

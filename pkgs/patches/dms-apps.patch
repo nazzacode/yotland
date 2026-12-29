@@ -1,0 +1,248 @@
+diff --git a/quickshell/Modals/DankLauncherV2/AllApps.qml b/quickshell/Modals/DankLauncherV2/AllApps.qml
+new file mode 100644
+index 0000000..628d1fb
+--- /dev/null
++++ b/quickshell/Modals/DankLauncherV2/AllApps.qml
+@@ -0,0 +1,91 @@
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import Quickshell
++import Quickshell.Widgets
++import qs.DankCommon.Common
++import qs.Common
++import qs.Services
++import qs.Widgets
++
++// Yotland: every installed app, a to z, in its own colours. Under the empty search box, when asked for (Down, Tab or the sign)
++Item {
++    id: root
++
++    property bool open: false
++    property int sel: 0
++    property real room: 600 // height there is
++    readonly property int pad: Tokens.pad
++    readonly property int cellH: Tokens.row
++    readonly property int lines: Math.max(1, Math.min(10, apps.length, Math.floor((room - pad) / cellH)))
++    property var apps: []
++
++    signal picked(var app)
++    signal leave // up from the first line
++
++    height: apps.length ? lines * cellH + pad : 0
++    visible: height > 0
++    onOpenChanged: {
++        sel = 0;
++        apps = open ? AppSearchService.getVisibleApplications().filter(a => a?.name).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())) : [];
++    }
++
++    function step(by) {
++        const to = sel + by;
++        if (to < 0)
++            leave();
++        else
++            sel = Math.min(apps.length - 1, to);
++        view.positionViewAtIndex(sel, ListView.Contain);
++    }
++    function pick() {
++        if (apps[sel])
++            picked(apps[sel]);
++    }
++
++    ListView {
++        id: view
++        x: root.pad
++        width: parent.width - 2 * root.pad
++        height: root.lines * root.cellH
++        clip: true
++        boundsBehavior: Flickable.StopAtBounds
++        model: root.apps
++
++        delegate: Rectangle {
++            id: cell
++            required property var modelData
++            required property int index
++            width: view.width
++            height: root.cellH
++            radius: Tokens.inner
++            color: root.sel === index ? Theme.rowSelected : area.containsMouse ? Theme.rowHover : "transparent"
++
++            IconImage {
++                id: icon
++                implicitSize: Math.round(Tokens.icon * 1.15)
++                x: root.pad
++                y: (parent.height - height) / 2
++                source: Paths.getAppIcon(cell.modelData.id, cell.modelData) || Quickshell.iconPath("application-x-executable", true)
++                mipmap: true
++                asynchronous: true
++            }
++            StyledText {
++                x: icon.x + icon.width + root.pad * 1.4
++                y: (parent.height - height) / 2
++                width: parent.width - x - root.pad
++                text: cell.modelData.name
++                font.pixelSize: Tokens.text
++                color: Theme.surfaceText
++                elide: Text.ElideRight
++            }
++            MouseArea {
++                id: area
++                anchors.fill: parent
++                hoverEnabled: true
++                cursorShape: Qt.PointingHandCursor
++                onClicked: root.picked(cell.modelData)
++            }
++        }
++    }
++}
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+index 5822b98..a59c0bb 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+@@ -1,6 +1,9 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
++import Quickshell
++import Quickshell.Io
++import Quickshell.Hyprland
+ import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+@@ -56,7 +59,13 @@ FocusScope {
+         return Theme.surfaceContainer;
+     }
+ 
+-    implicitHeight: _searchAreaH + resultsContainer.height + reply.height + actionPanel.height
++    implicitHeight: _searchAreaH + allApps.height + resultsContainer.height + reply.height + actionPanel.height
++
++    // every app, on demand: Down or Tab in the empty box, or the sign at its right end. Up from the top, Tab or Esc: away again
++    property bool showApps: false
++    readonly property bool mayShowApps: !_hasQuery && !root.controller.activePluginId
++    onMayShowAppsChanged: if (!mayShowApps)
++        showApps = false
+ 
+     property bool _animateResize: false
+ 
+@@ -121,7 +130,53 @@ FocusScope {
+         contextMenu.show(localPos.x, localPos.y, item, fromKeyboard);
+     }
+ 
++    // for a film (bin/show-keys): Enter, Esc and arrows in here, never a letter
++    FileView {
++        id: showKeys
++        path: Quickshell.env("XDG_RUNTIME_DIR") + "/yotland-show-keys"
++        printErrors: false
++    }
++    function _tellKey(event) {
++        const name = ({
++                [Qt.Key_Return]: "Return",
++                [Qt.Key_Enter]: "Return",
++                [Qt.Key_Escape]: "Escape",
++                [Qt.Key_Left]: "Left",
++                [Qt.Key_Right]: "Right",
++                [Qt.Key_Up]: "Up",
++                [Qt.Key_Down]: "Down"
++            })[event.key];
++        if (name && showKeys.text().trim() === "1" && !(event.modifiers & ~Qt.KeypadModifier))
++            Hyprland.dispatch("hl.dsp.event([[ks " + name + "]])");
++    }
++
++    function _appsKey(event) {
++        if (!mayShowApps || event.modifiers & ~Qt.KeypadModifier)
++            return false;
++        const key = event.key;
++        if (key === Qt.Key_Tab || key === Qt.Key_Down && !showApps)
++            showApps = !showApps;
++        else if (!showApps)
++            return false;
++        else if (key === Qt.Key_Escape)
++            showApps = false;
++        else if (key === Qt.Key_Return || key === Qt.Key_Enter)
++            allApps.pick();
++        else if (key === Qt.Key_Down || key === Qt.Key_Up)
++            allApps.step(key === Qt.Key_Down ? 1 : -1);
++        else if (key === Qt.Key_PageDown || key === Qt.Key_PageUp)
++            allApps.step(key === Qt.Key_PageDown ? allApps.lines : -Math.min(allApps.lines, allApps.sel));
++        else
++            return false;
++        return true;
++    }
++
+     function _handleKey(event) {
++        _tellKey(event);
++        if (_appsKey(event)) {
++            event.accepted = true;
++            return;
++        }
+         const hasCtrl = event.modifiers & Qt.ControlModifier;
+         const hasAlt = event.modifiers & Qt.AltModifier;
+ 
+@@ -295,6 +350,8 @@ FocusScope {
+         }
+ 
+         function onContentVisibleChanged() {
++            root.showApps = false;
++            showKeys.reload();
+             if (!root.parentModal?.contentVisible) {
+                 root.closeTransientUi();
+                 return;
+@@ -368,7 +425,7 @@ FocusScope {
+             Row {
+                 id: rightControls
+                 anchors.right: parent.right
+-                anchors.rightMargin: Theme.spacingM
++                anchors.rightMargin: Tokens.pad * 2
+                 anchors.verticalCenter: parent.verticalCenter
+                 spacing: Theme.spacingXS
+ 
+@@ -425,6 +482,25 @@ FocusScope {
+                     }
+                 }
+ 
++                DankIcon { // all apps: the way Down opens them
++                    anchors.verticalCenter: parent.verticalCenter
++                    visible: root.mayShowApps
++                    name: root.showApps ? "expand_less" : "expand_more"
++                    size: Tokens.icon
++                    color: signArea.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText
++                    MouseArea {
++                        id: signArea
++                        anchors.fill: parent
++                        anchors.margins: -Tokens.pad
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        onClicked: {
++                            root.showApps = !root.showApps;
++                            root._focusSearch();
++                        }
++                    }
++                }
++
+                 DankActionButton {
+                     id: clearButton
+                     anchors.verticalCenter: parent.verticalCenter
+@@ -475,9 +551,22 @@ FocusScope {
+         }
+     }
+ 
++    AllApps {
++        id: allApps
++        anchors.top: searchBarItem.bottom
++        width: parent.width
++        open: root.showApps
++        room: (root.parentModal?.screenHeight ?? 900) * 0.6
++        onLeave: root.showApps = false
++        onPicked: app => {
++            root.controller.launchApp(app);
++            root.controller.itemExecuted();
++        }
++    }
++
+     Item {
+         id: resultsContainer
+-        anchors.top: searchBarItem.bottom
++        anchors.top: allApps.bottom
+         anchors.left: parent.left
+         anchors.right: parent.right
+         clip: true

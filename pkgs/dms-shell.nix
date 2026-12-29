@@ -79,6 +79,28 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-bar-looks.patch}
     # music in the bar: four bars that move while it plays
     patch -d .. -p1 < ${./patches/dms-bar-music.patch}
+    # what stays in the dock is a plain list (~/.config/yotland/dock.txt); open or closed told by strength or a line (bars set open)
+    patch -d .. -p1 < ${./patches/dms-dock-kept.patch}
+    # what lies behind the dock (nothing, a shelf, a blur), and pills ⇄ plain without a gap: bar and dock turn together
+    patch -d .. -p1 < ${./patches/dms-dock-ground.patch}
+    # Super+D: Down, Tab or the sign in the box shows every installed app in colour, and hides them again
+    patch -d .. -p1 < ${./patches/dms-apps.patch}
+    # the battery is a number, and a bolt in front of it while it charges
+    patch -d .. -p1 < ${./patches/dms-bolt.patch}
+    # Super+D listens until the first key, and a said "open Files for me" does it (bin/listen, design/qml/spoken.js). Without voxtype nothing changes
+    patch -d .. -p1 < ${./patches/dms-listen.patch}
+    # Super+N turns the dock over on this screen's workspace only
+    patch -d .. -p1 < ${./patches/dms-dock-wish.patch}
+    # dock: a middle click, or the + beside a window's picture, opens one more; the picture says which workspace
+    patch -d .. -p1 < ${./patches/dms-dock-new.patch}
+    # a workspace that lived for a blink stayed in the bar
+    patch -d .. -p1 < ${./patches/dms-ws-settled.patch}
+    # the dock is arranged by hand: icons are picked up, moved, kept or taken off; a thin line before what is only open
+    patch -d .. -p1 < ${./patches/dms-dock-hand.patch}
+    # a notification: larger, one line under the title, a matte ground that stays when the Glass slider clears
+    patch -d .. -p1 < ${./patches/dms-notes.patch}
+    # a new still under a moving wallpaper changes at once and says when it is there; the fade between two stills is half as long
+    patch -d .. -p1 < ${./patches/dms-wallpaper.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

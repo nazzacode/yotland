@@ -1,0 +1,63 @@
+diff -ru a/quickshell/Common/SessionData.qml b/quickshell/Common/SessionData.qml
+--- a/quickshell/Common/SessionData.qml	2026-12-29 17:29:52.924390094 +0000
++++ b/quickshell/Common/SessionData.qml	2026-12-29 17:29:53.061391497 +0000
+@@ -148,6 +148,8 @@
+     }
+ 
+     property string wallpaperTransition: "fade"
++    property bool wallpaperCovered: false // a moving wallpaper lies over it: change at once, a fade underneath would only show the picture before
++    property var wallpaperShown: ({}) // screen → the file it really shows now
+     readonly property var availableWallpaperTransitions: ["none", "fade", "wipe", "disc", "stripes", "iris bloom", "pixelate", "portal"]
+     property var includedTransitions: availableWallpaperTransitions.filter(t => t !== "none")
+ 
+diff -ru a/quickshell/Modules/WallpaperBackground.qml b/quickshell/Modules/WallpaperBackground.qml
+--- a/quickshell/Modules/WallpaperBackground.qml	2026-12-29 17:29:52.884389685 +0000
++++ b/quickshell/Modules/WallpaperBackground.qml	2026-12-29 17:29:53.062391507 +0000
+@@ -166,6 +166,7 @@
+             }
+ 
+             function completeFreeze() {
++                SessionData.wallpaperShown = Object.assign({}, SessionData.wallpaperShown, { [modelData.name]: root.currentSource });
+                 if (currentWallpaper.status === Image.Ready && !root.effectiveScrolling)
+                     currentWallpaper.source = "";
+                 finishTransition();
+@@ -600,7 +601,7 @@
+                     setWallpaperImmediate(formattedSource);
+                     return;
+                 }
+-                if (CompositorService.isNiri && SessionData.isSwitchingMode) {
++                if (SessionData.wallpaperCovered || CompositorService.isNiri && SessionData.isSwitchingMode) {
+                     setWallpaperImmediate(formattedSource);
+                     return;
+                 }
+@@ -1153,7 +1154,7 @@
+                 property: "transitionProgress"
+                 from: 0.0
+                 to: 1.0
+-                duration: root.actualTransitionType === "none" ? 0 : 1000
++                duration: root.actualTransitionType === "none" ? 0 : 450
+                 easing.type: Easing.InOutCubic
+                 onFinished: {
+                     if (!nextWallpaper.source || nextWallpaper.status !== Image.Ready) {
+diff -ru a/quickshell/Services/WallpaperCyclingService.qml b/quickshell/Services/WallpaperCyclingService.qml
+--- a/quickshell/Services/WallpaperCyclingService.qml	2026-12-29 17:29:52.901389859 +0000
++++ b/quickshell/Services/WallpaperCyclingService.qml	2026-12-29 17:29:53.062391507 +0000
+@@ -388,6 +388,18 @@
+             }
+         }
+ 
++        function swap(path: string): string { // under a moving wallpaper: no fade
++            SessionData.wallpaperCovered = true;
++            const said = set(path);
++            SessionData.wallpaperCovered = false;
++            return said;
++        }
++
++        function shown(path: string): string { // yes = every screen shows it: what lay over it may go
++            const url = "file://" + path.split("/").map(s => encodeURIComponent(s)).join("/");
++            return Quickshell.screens.every(s => SessionData.wallpaperShown[s.name] === url) ? "yes" : "no";
++        }
++
+         function clear(): string {
+             SessionData.setWallpaper("");
+             SessionData.setPerMonitorWallpaper(false);

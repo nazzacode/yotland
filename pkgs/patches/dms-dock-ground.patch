@@ -1,0 +1,579 @@
+--- a/quickshell/Common/Theme.qml
++++ b/quickshell/Common/Theme.qml
+@@ -144,6 +144,7 @@ Singleton {
+     readonly property string currentThemeId: customThemeRawData?.id || ""
+ 
+     Component.onCompleted: {
++        DankCommon.Tokens.pills = !barPlain;
+         Quickshell.execDetached(["mkdir", "-p", stateDir]);
+         Proc.runCommand("matugenCheck", ["sh", "-c", "command -v matugen"], (output, code) => {
+             matugenAvailable = (code === 0) && !envDisableMatugen;
+@@ -1387,20 +1388,26 @@ Singleton {
+     }
+ 
+     // Yotland plain bar: the wallpaper decides, dark ink on a bright one (bin/bar-ink)
+-    readonly property bool barPlain: typeof SettingsData !== "undefined" && (SettingsData.barConfigs?.[0]?.noBackground ?? false)
++    property bool barPlain: typeof SettingsData !== "undefined" && (SettingsData.barConfigs?.[0]?.noBackground ?? false) // turned by DankBar, once the other bar is ready
++    onBarPlainChanged: DankCommon.Tokens.pills = !barPlain
+     function barDark(part) { // dark letters?
+         return DankCommon.Tokens.plate ? isLightMode : DankCommon.Tokens.barTone(part).dark;
+     }
+-    property color barPlainInk: barDark("mid") ? "#1c1c1f" : "#f2f2f5"
+-    property color barLeftInk: barDark("left") ? "#1c1c1f" : "#f2f2f5"
+-    property color barRightInk: barDark("right") ? "#1c1c1f" : "#f2f2f5"
++    function barInkAt(part) { // in a pill the glass decides, not the wallpaper
++        return !barPlain ? (isLightMode ? surfaceText : "#f2f2f5") : barDark(part) ? "#1c1c1f" : "#f2f2f5";
++    }
++    property color barPlainInk: barInkAt("mid")
++    property color barLeftInk: barInkAt("left")
++    property color barRightInk: barInkAt("right")
++    readonly property real barInkAlpha: barPlain ? 1 : widgetTextAlpha
++    property bool barTurns: false // pills ⇄ plain: in one step, as the glass does; another wallpaper: slowly
+     // the bar's three parts each read their own piece of the wallpaper: bright sky at the left, dark rock at the right
+     function barInk(section, else_) {
+-        return !barPlain ? else_ : section === "left" ? barLeftInk : section === "right" ? barRightInk : barPlainInk;
++        return !barPlain && SettingsData.widgetColorMode === "colorful" ? else_ : withAlpha(section === "left" ? barLeftInk : section === "right" ? barRightInk : barPlainInk, barInkAlpha);
+     }
+     // Pills + dock: backing under the glass level's fill; dark = white ink. Workspace numbers: idle ≥ APCA Lc 45 over the brightest wallpaper (227) at glass level .18, active ≈ 64 (SPEC.md § Top bar)
+     readonly property bool barWsLight: isLightMode && !barPlain
+-    readonly property color barWsInk: barWsLight ? surfaceText : barPlainInk
++    readonly property color barWsInk: barPlainInk
+     readonly property color barWsIdle: withAlpha(barWsInk, barWsLight ? 0.7 : 0.88)
+     // how much tint a pill needs is solved in design/legibility.py (pill), written by bin/glass-level
+     function pillAlpha(a) {
+@@ -1408,9 +1415,9 @@ Singleton {
+     }
+ 
+     // Yotland: light to dark crosses over, everywhere at once
+-    Behavior on barPlainInk { ColorAnimation { duration: DankCommon.Tokens.calm } }
+-    Behavior on barLeftInk { ColorAnimation { duration: DankCommon.Tokens.calm } }
+-    Behavior on barRightInk { ColorAnimation { duration: DankCommon.Tokens.calm } }
++    Behavior on barPlainInk { enabled: !barTurns; ColorAnimation { duration: DankCommon.Tokens.calm } }
++    Behavior on barLeftInk { enabled: !barTurns; ColorAnimation { duration: DankCommon.Tokens.calm } }
++    Behavior on barRightInk { enabled: !barTurns; ColorAnimation { duration: DankCommon.Tokens.calm } }
+     Behavior on surfaceText { ColorAnimation { duration: DankCommon.Tokens.calm } }
+     Behavior on surfaceVariantText { ColorAnimation { duration: DankCommon.Tokens.calm } }
+     Behavior on surfaceContainer { ColorAnimation { duration: DankCommon.Tokens.calm } }
+@@ -1428,7 +1435,7 @@ Singleton {
+             return surfaceText;
+         case "default":
+         default:
+-            return withAlpha(barWsInk, widgetTextAlpha);
++            return withAlpha(barWsInk, barInkAlpha);
+         }
+     }
+ 
+@@ -1446,7 +1453,7 @@ Singleton {
+             return primary;
+         case "default":
+         default:
+-            return withAlpha(barWsInk, widgetTextAlpha);
++            return withAlpha(barWsInk, barInkAlpha);
+         }
+     }
+ 
+@@ -1455,7 +1462,7 @@ Singleton {
+         const size = (maximizeIcon ?? false) ? iconSizeLarge : iconSize;
+         const s = iconScale !== undefined ? iconScale : 1.0;
+ 
+-        return 2 * Math.round((size - iconSize + DankCommon.Tokens.icon + (defaultOffset + 6) * 0.75) * s * (barPlain ? 0.84 : 1) / 2);
++        return 2 * Math.round((size - iconSize + DankCommon.Tokens.icon + (defaultOffset + 6) * 0.75) * s / 2);
+     }
+ 
+     function barTextSize(barThickness, fontScale, maximizeText) {
+--- /dev/null
++++ b/quickshell/Modules/DankBar/BarSet.qml
+@@ -0,0 +1,31 @@
++import QtQuick
++import Quickshell
++
++// Yotland: the bar in one of its two styles, a window per screen. A window's layer name is fixed once it exists and the compositor's glass goes
++// by it, so pills and plain are two windows each. The other one is built out of sight, then they change places (DankBar › turn)
++Variants {
++    id: set
++    required property var bar // DankBar
++    required property bool plain
++    required property var screens
++    readonly property bool front: bar.plain === plain
++    property bool leaving: false
++    onFrontChanged: if (!front) { leaving = true; gone.restart(); }
++    property Timer gone: Timer { interval: 500; onTriggered: { set.leaving = false; set.bar.arrived = true; } }
++
++    model: front || leaving || bar.turning ? screens : []
++
++    delegate: DankBarWindow {
++        rootWindow: set.bar
++        plain: set.plain
++        front: set.front
++        relieved: set.bar.arrived
++        onArrived: set.bar.arrived = true
++        ownRoom: set.bar.ownRoom
++        barConfig: set.bar.barConfig ? Object.assign({}, set.bar.barConfig, { noBackground: set.plain, iconScale: (set.bar.barConfig.iconScale ?? 1) * (set.plain ? 0.84 : 1) }) : null
++        leftWidgetsModel: set.bar.leftWidgetsModel
++        centerWidgetsModel: set.bar.centerWidgetsModel
++        rightWidgetsModel: set.bar.rightWidgetsModel
++        onDrawn: set.bar.turn()
++    }
++}
+--- a/quickshell/Modules/DankBar/BarShade.qml
++++ b/quickshell/Modules/DankBar/BarShade.qml
+@@ -1,4 +1,5 @@
+ import QtQuick
++import QtQuick.Effects
+ import Quickshell
+ import Quickshell.Hyprland
+ import Quickshell.Wayland
+@@ -18,6 +19,7 @@ LazyLoader {
+     property real strength: Tokens.barShade
+     property color tint: Tokens.barTint
+     property real shown: 1 // 0 … 1
++    property string picture: "" // the wallpaper, small: blurred under the strip, and it melts away with it. The compositor's own blur can only end in a line
+     property real full: 24 // as far as the letters reach
+     readonly property real tall: full + 168 // the way out is as long at both edges
+     property bool remake: false
+@@ -49,6 +51,54 @@ LazyLoader {
+         implicitHeight: root.tall
+         mask: Region {}
+ 
++        Loader {
++            anchors.fill: parent
++            opacity: active ? strip.opacity : 0
++            active: root.picture !== ""
++            sourceComponent: Item {
++                Item {
++                    id: far
++                    anchors.fill: parent
++                    clip: true
++                    visible: false
++                    layer.enabled: true
++                    Image { // lies as the wallpaper does: fills the screen, the rest cut off
++                        width: far.width
++                        height: root.screen?.height ?? 0
++                        y: root.low ? far.height - height : 0
++                        source: root.picture
++                        fillMode: Image.PreserveAspectCrop
++                        asynchronous: true
++                    }
++                }
++                Rectangle {
++                    id: melt
++                    anchors.fill: parent
++                    visible: false
++                    layer.enabled: true
++                    gradient: Gradient {
++                        GradientStop { position: root.low ? 0 : 1; color: "transparent" }
++                        GradientStop { position: root.low ? 0.25 : 0.75; color: Qt.rgba(0, 0, 0, 0.16) }
++                        GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.6) }
++                        GradientStop { position: root.low ? 1 - strip.flat : strip.flat; color: "black" }
++                        GradientStop { position: root.low ? 1 : 0; color: "black" }
++                    }
++                }
++                MultiEffect {
++                    anchors.fill: parent
++                    source: far
++                    autoPaddingEnabled: false
++                    blurEnabled: true
++                    blur: 1
++                    blurMax: 48
++                    maskEnabled: true
++                    maskSource: melt
++                    maskThresholdMin: 0.5
++                    maskSpreadAtMin: 1
++                }
++            }
++        }
++
+         Rectangle {
+             id: strip
+             anchors.fill: parent
+--- a/quickshell/Modules/DankBar/DankBar.qml
++++ b/quickshell/Modules/DankBar/DankBar.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import Quickshell
+ import Quickshell.Hyprland
+ import Quickshell.I3
++import Quickshell.Wayland
+ import qs.Common
+ import qs.Services
+ 
+@@ -13,12 +14,11 @@ Item {
+     signal barReady(var barConfig)
+ 
+     Component.onCompleted: {
+-        plain = plainWanted;
++        turn();
+         BarWidgetService.registerDankBarItem(root.barConfig?.id, root);
+     }
+     Component.onDestruction: BarWidgetService.unregisterDankBarItem(root.barConfig?.id, root)
+ 
+-    property alias barVariants: barVariants
+     property var hyprlandOverviewLoader: null
+     property bool systemTrayMenuOpen: false
+ 
+@@ -162,46 +162,75 @@ Item {
+         return false;
+     }
+ 
+-    // Yotland: a layer namespace is fixed once the surface exists, and the compositor's glass keys on it →
+-    // switching pills ⇄ plain (bin/bars style) drops the windows for one tick and makes them anew
++    // Yotland: pills ⇄ plain (bin/bars style). The new bar is built unseen over the old one; once it has drawn, Theme.barPlain turns, and with it
++    // everything at once: the one bar for the other in one step, the strips and the dock's ground softly: it goes or comes (Tokens.pills)
+     readonly property bool plainWanted: root.barConfig?.noBackground ?? false
+     property bool plain: false
+-    property bool _remake: false
++    property bool turning: false
++    property bool arrived: true // the new one has been on the screen, the old one may go
++    readonly property bool main: root.barConfig?.id === SettingsData.barConfigs?.[0]?.id
+     onPlainWantedChanged: {
+-        if (plain === plainWanted)
+-            return;
+-        _remake = true;
+-        Qt.callLater(() => {
+-            plain = plainWanted;
+-            _remake = false;
++        if (barVariants.instances.length === 0)
++            return turn(); // nothing on the screen yet
++        turning = plain !== plainWanted;
++        if (turning)
++            late.restart();
++    }
++    function turn() {
++        late.stop();
++        arrived = plain === plainWanted;
++        plain = plainWanted; // before `turning`: the old bar stays until it has faded
++        turning = false;
++        if (main) {
++            Theme.barTurns = true;
++            Theme.barPlain = plain;
++            Qt.callLater(() => Theme.barTurns = false);
++        }
++    }
++    Timer { id: late; interval: 1500; onTriggered: root.turn() } // no word from the new one: turn anyway
++
++    readonly property var barVariants: plain ? plainBars : pillBars
++    readonly property var barScreens: {
++        const base = Quickshell.screens.filter(screen => SettingsData.barConfigCoversScreen(root.barConfig, screen));
++        // Connected frame mode renders the bar inside the frame surface; skip the standalone window there
++        // unless this bar wants the overlay layer, which the frame surface cannot provide.
++        return base.filter(screen => {
++            if (CompositorService.frameHostsBarForConfig(screen, root.barConfig))
++                return false;
++            if (SettingsData.isIslandBarConfig(root.barConfig))
++                return false;
++            const edge = SettingsData.positionToSide(root.barConfig?.position ?? SettingsData.Position.Top);
++            return !SettingsData.dankIslandOwnsEdge(screen, edge);
+         });
+     }
++    BarSet { id: pillBars; bar: root; plain: false; screens: root.barScreens }
++    BarSet { id: plainBars; bar: root; plain: true; screens: root.barScreens }
+ 
++    // the room at the screen's edge belongs to neither of the two, so no window moves while they change places. Several bars on one screen: each keeps its own
++    readonly property bool ownRoom: barScreens.every(screen => SettingsData.barConfigs.filter(b => (b.enabled ?? true) && SettingsData.barConfigCoversScreen(b, screen)).length === 1)
+     Variants {
+-        id: barVariants
+-        model: {
+-            if (root._remake)
+-                return [];
+-            const base = Quickshell.screens.filter(screen => SettingsData.barConfigCoversScreen(root.barConfig, screen));
+-            // Connected frame mode renders the bar inside the frame surface; skip the standalone window there
+-            // unless this bar wants the overlay layer, which the frame surface cannot provide.
+-            return base.filter(screen => {
+-                if (CompositorService.frameHostsBarForConfig(screen, root.barConfig))
+-                    return false;
+-                if (SettingsData.isIslandBarConfig(root.barConfig))
+-                    return false;
+-                const edge = SettingsData.positionToSide(root.barConfig?.position ?? SettingsData.Position.Top);
+-                return !SettingsData.dankIslandOwnsEdge(screen, edge);
+-            });
+-        }
+-
+-        delegate: DankBarWindow {
+-            rootWindow: root
+-            plain: root.plain
+-            barConfig: root.barConfig
+-            leftWidgetsModel: root.leftWidgetsModel
+-            centerWidgetsModel: root.centerWidgetsModel
+-            rightWidgetsModel: root.rightWidgetsModel
++        model: root.ownRoom ? root.barScreens : []
++        delegate: PanelWindow {
++            id: room
++            required property var modelData
++            readonly property var now: root.barVariants.instances.find(b => b.modelData === modelData)?.room
++            property real kept: 0
++            readonly property int edge: root.barConfig?.position ?? SettingsData.Position.Top
++            onNowChanged: if (now !== undefined) kept = now
++            screen: modelData
++            color: "transparent"
++            mask: Region {}
++            implicitWidth: 1
++            implicitHeight: 1
++            exclusiveZone: kept
++            WlrLayershell.namespace: "bar-room"
++            WlrLayershell.layer: WlrLayer.Bottom
++            anchors {
++                top: room.edge !== SettingsData.Position.Bottom
++                bottom: room.edge !== SettingsData.Position.Top
++                left: room.edge !== SettingsData.Position.Right
++                right: room.edge !== SettingsData.Position.Left
++            }
+         }
+     }
+ }
+--- a/quickshell/Modules/DankBar/DankBarWindow.qml
++++ b/quickshell/Modules/DankBar/DankBarWindow.qml
+@@ -13,6 +13,23 @@ PanelWindow {
+     required property var barConfig
+     property var modelData: item
+     property bool plain: false // Yotland: no pills
++    property bool front: true // Yotland: the one of the two styles that shows (BarSet)
++    property bool ownRoom: false // the room at the edge is kept by DankBar
++    readonly property real room: body.surfaceExclusiveZone
++    signal drawn
++    property bool been: false
++    onFrontChanged: { frames = 0; if (front) been = true; }
++    property bool relieved: true // the other one is on the screen
++    signal arrived
++    // Before its turn: painted, but too faint for the eye and the glass, so its turn costs no time. Then in one step, for the glass under a pill is there
++    // or not. The one that goes stays until the other has been shown: no frame without a bar
++    readonly property real shown: front || been && !relieved ? 1 : been ? 0 : 0.004
++    property int frames: 0
++    Connections {
++        target: barWindow.front && !barWindow.relieved ? body.Window.window : null
++        function onFrameSwapped() { if (++barWindow.frames >= 2) barWindow.arrived(); else body.Window.window.update(); }
++    }
++    Timer { id: settled; running: !barWindow.front && body.width > 0; interval: 150; onTriggered: if (!barWindow.front) barWindow.drawn() } // its pictures are in
+ 
+     property var leftWidgetsModel
+     property var centerWidgetsModel
+@@ -67,11 +84,12 @@ PanelWindow {
+ 
+     implicitHeight: body.surfaceImplicitHeight
+     implicitWidth: body.surfaceImplicitWidth
+-    exclusiveZone: body.surfaceExclusiveZone
++    exclusiveZone: ownRoom ? -1 : body.surfaceExclusiveZone
+ 
+     BackgroundEffect.blurRegion: BlurService.enabled ? (plate.shown ? plate.region : body.blurRegion) : null
+ 
+     Component.onCompleted: {
++        been = front;
+         KeyboardFocus.registerBarWindow(barWindow);
+         SurfaceRecovery.track(barWindow);
+     }
+@@ -139,17 +157,21 @@ PanelWindow {
+     // Yotland plain bar: only the letters, dark or light by the wallpaper; where that is not enough, one strip on the wallpaper
+     BarShade {
+         bar: barWindow
++        shown: barWindow.front ? 1 : 0
++        Behavior on shown { NumberAnimation { duration: Tokens.calm } }
+     }
+     BarPlate {
+         id: plate
+         anchors.fill: parent
+         bar: barWindow
+         body: body
++        opacity: barWindow.shown
+     }
+ 
+     DankBarBody {
+         id: body
+         anchors.fill: parent
++        opacity: barWindow.shown
+         hostWindow: barWindow
+         modelData: barWindow.modelData
+         rootWindow: barWindow.rootWindow
+--- a/quickshell/Modules/Dock/Dock.qml
++++ b/quickshell/Modules/Dock/Dock.qml
+@@ -22,7 +22,7 @@ Variants {
+         screen: modelData
+         color: "transparent"
+ 
+-        WlrLayershell.namespace: "dms:dock"
++        WlrLayershell.namespace: "dock-icons" // Yotland: outside the dms:* glass rules, which blur wherever something is drawn: blur belongs under a shelf alone
+         WlrLayershell.layer: body.usesOverlayLayer ? WlrLayer.Overlay : WlrLayer.Top
+ 
+         anchors {
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -525,8 +525,12 @@ Item {
+             visible: iconValue !== ""
+         }
+ 
+-        DockGround {
++        DockShape { // a resting icon is a little see-through: inside it the picture as one colour, so no leaf shows
++            anchors.fill: iconImg
++            visible: iconImg.visible && iconImg.opacity < 1 && Yot.Tokens.dockEven.a > 0
++            opacity: 0.85
+             icon: iconImg
++            tint: Yot.Tokens.dockEven
+         }
+ 
+         IconImage {
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -230,8 +230,9 @@ Item {
+         low: true
+         screen: dock.modelData
+         wanted: SettingsData.showDock && SettingsData.dockPosition === SettingsData.Position.Bottom && !dock.usesConnectedFrameChrome && dock.hasApps
+-        strength: Tokens.dockShade
++        strength: Tokens.dockShade // 0 with pills in the bar: `bars style` changes both
+         tint: Tokens.dockTint
++        picture: Tokens.dockPicture
+         shown: dock.startupRevealDone ? Math.max(0, Math.min(1, 1 - dockSlide.y / (dockGeometry.motionThickness + 10))) : 0
+         full: SettingsData.dockOverBar + dockGeometry.bodyEdgeMargin + dockGeometry.iconSize + dockGeometry.spacing // to the top of the icons
+     }
+@@ -449,8 +450,9 @@ Item {
+ 
+     readonly property real blurX: dockBackground.x + dockContainer.x + dockMouseArea.x + dockCore.x + dockSlide.x
+     readonly property real blurY: dockBackground.y + dockContainer.y + dockMouseArea.y + dockCore.y + dockSlide.y
+-    readonly property real blurWidth: 0 // no plate, so no pane of blur with an edge
+-    readonly property real blurHeight: 0
++    readonly property bool shelf: Tokens.ground === "shelf" && dock.hasApps && !dock.usesConnectedFrameChrome
++    readonly property real blurWidth: shelf ? dockBackground.width : 0 // only a shelf has a pane of blur: it ends in an edge
++    readonly property real blurHeight: shelf ? dockBackground.height : 0
+     readonly property real blurRadius: dock.usesConnectedFrameChrome ? Theme.connectedCornerRadius : dock.surfaceRadius
+ 
+     Item {
+@@ -522,6 +524,7 @@ Item {
+         allowed: dock.reveal && !dock.isVertical && !dock.contextMenuOpen && !(dockApps.draggedIndex >= 0)
+         button: allowed && dock.hoveredButton?.running ? dock.hoveredButton : null
+         above: SettingsData.dockOverBar + dockGeometry.bodyEdgeMargin + dockBackground.height + Tokens.gap
++        air: SettingsData.dockSpacing + Tokens.gap
+     }
+ 
+     DankTooltip {
+@@ -721,7 +724,15 @@ Item {
+                     layer.enabled: false
+                     clip: false
+ 
+-                    // Yotland: the icons alone. No plate, no line; the ground under them is `ground`
++                    // Yotland: the icons alone, no line; what is under them: `ground`, or this shelf (bars set ground)
++                    Rectangle {
++                        anchors.fill: parent
++                        visible: opacity > 0
++                        opacity: dock.shelf ? 1 : 0
++                        Behavior on opacity { NumberAnimation { duration: Tokens.calm } }
++                        radius: Tokens.radius
++                        color: Theme.isLightMode ? Qt.rgba(0.925, 0.925, 0.933, Tokens.barPlate.light) : Qt.rgba(0.149, 0.153, 0.165, Tokens.barPlate.dark)
++                    }
+ 
+                     // Sync dockBackground geometry to ConnectedModeState
+                     onXChanged: dockChromeSync.schedule()
+--- a/quickshell/Modules/Dock/DockGround.qml
++++ /dev/null
+@@ -1,27 +0,0 @@
+-import QtQuick
+-import qs.DankCommon.Common
+-
+-// Yotland: what lies under one icon, in its own shape. A soft shade past its edge, as the workspace names have under their letters
+-// (0 on calm pictures); and inside, the picture's own colour without its leaves: a resting icon is a little see-through
+-Item {
+-    id: root
+-    property Item icon
+-    anchors.fill: icon
+-    visible: icon.visible
+-
+-    DockShape {
+-        anchors.fill: parent
+-        visible: root.visible && opacity > 0
+-        opacity: Tokens.dockSoft
+-        icon: root.icon
+-        tint: Tokens.dockTint
+-        soft: true
+-    }
+-    DockShape {
+-        anchors.fill: parent
+-        visible: root.visible && root.icon.opacity < 1 && Tokens.dockEven.a > 0
+-        opacity: 0.85
+-        icon: root.icon
+-        tint: Tokens.dockEven
+-    }
+-}
+--- a/quickshell/Modules/Dock/DockPeek.qml
++++ b/quickshell/Modules/Dock/DockPeek.qml
+@@ -14,7 +14,8 @@ PanelWindow {
+ 
+     property Item button: null // the icon under the pointer, null = none
+     property bool allowed: true
+-    property real above: 0 // from the screen edge to the top of the icons
++    property real above: 0 // from the screen edge to the card
++    property real air: 0 // from the icons up to the card: crossing it, however slowly, keeps the card
+     readonly property bool top: SettingsData.dockPosition === SettingsData.Position.Top
+     readonly property bool open: peek.shown
+     property Item shownFor: null
+@@ -57,11 +58,9 @@ PanelWindow {
+     }
+     onAllowedChanged: if (!allowed) close()
+     Timer { id: wait; onTriggered: root.look() }
+-    Timer { id: leave; interval: 400; onTriggered: if (!peek.hovered && !root.button) root.close() }
+-    Connections {
+-        target: peek
+-        function onHoveredChanged() { if (peek.hovered) { leave.stop(); wait.stop(); } else if (!root.button) leave.restart(); }
+-    }
++    Timer { id: leave; interval: 400; onTriggered: if (!root.held && !root.button) root.close() }
++    readonly property bool held: peek.hovered || over.hovered // the card, or the air under it
++    onHeldChanged: if (held) { leave.stop(); wait.stop(); } else if (!root.button) leave.restart()
+     Connections { // one of them closed, or has another title
+         target: root.open ? ToplevelManager.toplevels : null
+         function onValuesChanged() { Qt.callLater(again); }
+@@ -79,9 +78,9 @@ PanelWindow {
+     WlrLayershell.namespace: "dms:dock-peek"
+     WlrLayershell.layer: WlrLayer.Overlay
+     anchors { left: true; right: true; top: root.top; bottom: !root.top }
+-    margins { top: root.top ? root.above : 0; bottom: root.top ? 0 : root.above }
+-    implicitHeight: peek.tall + peek.title + 2 * Tokens.pad + 24 // the highest card, and its shadow
+-    mask: Region { item: root.open ? card : null }
++    margins { top: root.top ? root.above - root.air : 0; bottom: root.top ? 0 : root.above - root.air }
++    implicitHeight: root.air + peek.tall + peek.title + 2 * Tokens.pad + 24 // the highest card, and its shadow
++    mask: Region { item: root.open ? reach : null }
+ 
+     WindowBlur {
+         targetWindow: root
+@@ -89,12 +88,20 @@ PanelWindow {
+         blurWidth: root.open ? card.width : 0; blurHeight: root.open ? card.height : 0
+         blurRadius: card.radius
+     }
++    Item { // the card and the air under it
++        id: reach
++        x: card.x
++        width: card.width
++        y: root.top ? 0 : card.y
++        height: card.height + root.air
++        HoverHandler { id: over }
++    }
+     Rectangle {
+         id: card
+         property real middle: 0
+         Behavior on middle { enabled: root.gliding; NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
+         x: Math.round(Math.max(Tokens.edge, Math.min(root.width - width - Tokens.edge, middle - width / 2)))
+-        y: root.top ? 0 : root.height - height
++        y: root.top ? root.air : root.height - height - root.air
+         width: peek.implicitWidth
+         Behavior on width { enabled: root.gliding; NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
+         height: peek.implicitHeight
+--- a/quickshell/Modules/Dock/DockShape.qml
++++ b/quickshell/Modules/Dock/DockShape.qml
+@@ -2,12 +2,11 @@ import QtQuick
+ import QtQuick.Effects
+ import Quickshell.Widgets
+ 
+-// Yotland: one icon's shape in one colour; soft: past its edge too
++// Yotland: one icon's shape in one colour, never past its edge: a shade round an icon is a halo
+ Item {
+     id: root
+     property Item icon
+     property color tint
+-    property bool soft: false
+ 
+     IconImage {
+         id: shape
+@@ -20,10 +19,6 @@ Item {
+     MultiEffect {
+         anchors.fill: parent
+         source: shape
+-        scale: root.soft ? 1.14 : 1 // full at the icon's edge, gone a quarter of an icon further
+-        blurEnabled: root.soft
+-        blur: 1
+-        blurMax: Math.round(root.width * 0.3)
+         contrast: -1 // all of it white first, then the colour
+         brightness: 0.5
+         colorization: 1

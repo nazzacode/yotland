@@ -1,0 +1,53 @@
+The battery in the bar is its percentage; while the cable is in a bolt stands in front, alone, also at 100 %. The lock screen keeps the whole battery.
+--- a/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml
++++ b/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml
+@@ -6,13 +6,15 @@
+     id: root
+     property real level: 1
+     property bool charging: false
++    property bool boltOnly: false
+     property color color: "#f2f2f5"
+     readonly property real line: height / 9
+-    implicitWidth: body.width + line * 2.2
++    implicitWidth: boltOnly ? height * 0.7 : body.width + line * 2.2
+     width: implicitWidth
+ 
+     Rectangle {
+         id: body
++        visible: !root.boltOnly
+         width: Math.round(root.height * 1.85)
+         height: root.height
+         radius: height * 0.28
+@@ -30,6 +32,7 @@
+         }
+     }
+     Rectangle { // pole
++        visible: !root.boltOnly
+         x: body.width + root.line * 0.9
+         width: root.line * 1.3
+         height: root.height * 0.36
+@@ -42,7 +45,9 @@
+         visible: root.charging
+         width: root.height * 0.5
+         height: root.height * 0.64
+-        x: (body.width - width) / 2
++        x: root.boltOnly ? 0 : (body.width - width) / 2
++        scale: root.boltOnly ? 1.4 : 1 // alone it is as tall as the digits
++        transformOrigin: Item.Left
+         anchors.verticalCenter: parent.verticalCenter
+         preferredRendererType: Shape.CurveRenderer
+         ShapePath {
+--- a/quickshell/Modules/DankBar/Widgets/Battery.qml
++++ b/quickshell/Modules/DankBar/Widgets/Battery.qml
+@@ -194,7 +194,8 @@
+ 
+                 BatteryGlyph {
+-                    visible: !battery.pillStyle && BatteryService.isCharging
++                    visible: !battery.pillStyle && BatteryService.isPluggedIn
+-                    height: 2 * Math.round(battery.iconBox * 0.26)
++                    boltOnly: true
++                    height: 2 * Math.round(battery.iconBox * 0.36)
+                     level: BatteryService.batteryLevel / 100
+-                    charging: BatteryService.isCharging
++                    charging: BatteryService.isPluggedIn
+                     color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.warning : Theme.barInk(battery.section, Theme.widgetIconColor)

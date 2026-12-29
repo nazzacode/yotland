@@ -1,0 +1,261 @@
+--- a/quickshell/Common/SessionData.qml
++++ b/quickshell/Common/SessionData.qml
+@@ -9,6 +9,7 @@ import qs.Common
+ import qs.Services
+ import "settings/SessionSpec.js" as Spec
+ import "settings/SessionStore.js" as Store
++import "../DankCommon/Ds/docklist.js" as DockList
+ 
+ Singleton {
+     id: root
+@@ -1161,9 +1162,37 @@ Singleton {
+ 
+     function setPinnedApps(apps) {
+         pinnedApps = apps;
++        if (!isGreeterMode)
++            dockFile.setText(DockList.write(dockFile.text(), apps));
+         saveSettings();
+     }
+ 
++    // Yotland: what stays in the dock is a plain list, ~/.config/yotland/dock.txt; session.json only mirrors it. A line is a program's
++    // id, window class or name ("WhatsApp"), so two spellings of one program are the same
++    function dockEntry(app) {
++        const plain = (app ?? "").toLowerCase();
++        return DesktopEntries.heuristicLookup(app) ?? DesktopEntries.applications.values.find(e => e.name.toLowerCase() === plain) ?? null;
++    }
++    function sameApp(a, b) {
++        return a === b || (dockEntry(a)?.id ?? a) === (dockEntry(b)?.id ?? b);
++    }
++    function readDock() {
++        const apps = dockFile.loaded ? DockList.read(dockFile.text()) : [];
++        if (dockFile.loaded && JSON.stringify(apps) !== JSON.stringify(pinnedApps))
++            pinnedApps = apps;
++    }
++    onLoaded: readDock()
++
++    FileView {
++        id: dockFile
++        path: root.isGreeterMode ? "" : Paths.strip(StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)) + "/yotland/dock.txt"
++        watchChanges: true
++        printErrors: false
++        atomicWrites: true
++        onFileChanged: reload()
++        onLoaded: root.readDock()
++    }
++
+     function setDockLauncherPosition(position) {
+         dockLauncherPosition = position;
+         saveSettings();
+@@ -1173,7 +1202,7 @@ Singleton {
+         if (!appId)
+             return;
+         var currentPinned = [...pinnedApps];
+-        if (currentPinned.indexOf(appId) === -1) {
++        if (!isPinnedApp(appId)) {
+             currentPinned.push(appId);
+             setPinnedApps(currentPinned);
+         }
+@@ -1182,12 +1211,12 @@ Singleton {
+     function removePinnedApp(appId) {
+         if (!appId)
+             return;
+-        var currentPinned = pinnedApps.filter(id => id !== appId);
++        var currentPinned = pinnedApps.filter(id => !sameApp(id, appId));
+         setPinnedApps(currentPinned);
+     }
+ 
+     function isPinnedApp(appId) {
+-        return appId && pinnedApps.indexOf(appId) !== -1;
++        return !!appId && pinnedApps.some(id => sameApp(id, appId));
+     }
+ 
+     function setBarPinnedApps(apps) {
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -469,6 +469,17 @@ Item {
+ 
+     property real hoverAnimOffset: 0
+ 
++    Rectangle {
++        visible: root.running && !root.dragging && Yot.Tokens.open === "line"
++        width: 2 * Math.round(actualIconSize * 0.16)
++        height: 2
++        radius: 1
++        anchors.horizontalCenter: parent.horizontalCenter
++        y: (root.height + actualIconSize) / 2 + Math.round(Yot.Tokens.lift * 0.45 - height / 2)
++        color: Yot.Tokens.dockBright ? "#1d1d1f" : "#f2f2f5"
++        opacity: root.isMinimized ? 0.4 : 0.85
++    }
++
+     Item {
+         id: visualContent
+         anchors.fill: parent
+@@ -537,15 +548,14 @@ Item {
+             asynchronous: true
+             visible: status === Image.Ready && !coreIcon.visible
+             opacity: root.isMinimized ? 0.4 : resting ? Yot.Tokens.rest : 1
+-            // Yotland: no dots. What is not running rests: a little paler, a little less colour; full under the pointer
+-            readonly property bool resting: !root.running && !root.isHovered
++            // Yotland: what is open is told by strength or a line (bars set open). By strength: closed = a little paler, its colours stay; full under the pointer
++            readonly property bool resting: !root.running && !root.isHovered && Yot.Tokens.rest < 1
+             readonly property bool own: appData && (appData.appId === "org.quickshell" || appData.appId === "com.danklinux.dms")
+-            layer.enabled: own || resting
++            layer.enabled: own
+             layer.smooth: true
+             layer.mipmap: true
+             layer.effect: MultiEffect {
+-                saturation: iconImg.own ? 0 : 3 * (Yot.Tokens.rest - 1)
+-                colorization: iconImg.own ? 1 : 0
++                colorization: 1
+                 colorizationColor: Theme.primary
+             }
+         }
+--- a/quickshell/Modules/Dock/DockApps.qml
++++ b/quickshell/Modules/Dock/DockApps.qml
+@@ -60,7 +60,7 @@ Item {
+ 
+     function dockIndexToPinnedIndex(dockIndex) {
+         const app = repeater.dockItems[dockIndex]?.appId;
+-        const at = (SessionData.pinnedApps || []).findIndex(a => Paths.moddedAppId(a) === app);
++        const at = (SessionData.pinnedApps || []).findIndex(a => SessionData.sameApp(Paths.moddedAppId(a), app));
+         if (at >= 0) // a pinned app may have several icons, one per window
+             return at;
+         if (!SettingsData.dockLauncherEnabled)
+@@ -159,8 +159,9 @@ Item {
+ 
+                 function buildBaseItems() {
+                     const items = [];
+-                    const pinnedApps = [...(SessionData.pinnedApps || [])];
+                     const allToplevels = CompositorService.sortedToplevels;
++                    // Yotland: a kept program that is not installed here has no icon and is left out, not out of the list
++                    const pinnedApps = (SessionData.pinnedApps || []).filter(a => SessionData.dockEntry(Paths.moddedAppId(a)) || getCoreAppData(a) || Paths.isSteamApp(Paths.moddedAppId(a)) || allToplevels.some(t => SessionData.sameApp(a, t.appId))).filter((a, i, all) => all.findIndex(b => SessionData.sameApp(a, b)) === i);
+                     const sortedToplevels = (SettingsData.dockIsolateDisplays && root.dockScreen) ? allToplevels.filter(t => isOnScreen(t, root.dockScreen.name)) : allToplevels;
+ 
+                     if (root.groupByApp) {
+@@ -169,6 +170,11 @@ Item {
+                     return buildUngroupedItems(pinnedApps, sortedToplevels);
+                 }
+ 
++                function dockId(app) {
++                    const id = Paths.moddedAppId(app);
++                    return DesktopEntries.heuristicLookup(id) ? id : SessionData.dockEntry(id)?.id ?? id;
++                }
++
+                 function buildGroupedItems(pinnedApps, sortedToplevels) {
+                     const items = [];
+                     const appGroups = new Map();
+@@ -176,7 +182,7 @@ Item {
+ 
+                     if (!separatePinnedAndRunning) {
+                         pinnedApps.forEach(rawAppId => {
+-                            const appId = Paths.moddedAppId(rawAppId);
++                            const appId = dockId(rawAppId);
+                             const coreAppData = getCoreAppData(appId);
+                             appGroups.set(appId, {
+                                 appId: appId,
+@@ -199,6 +205,17 @@ Item {
+                                 appId = coreAppData.builtInPluginId;
+                         }
+ 
++                        const kept = [...appGroups.values()].find(g => g.isPinned && SessionData.sameApp(g.key ?? g.appId, appId));
++                        if (kept) { // the list may spell it another way than its windows do
++                            kept.key = kept.key ?? kept.appId;
++                            kept.appId = appId;
++                            kept.windows.push({
++                                toplevel: toplevel,
++                                index: index
++                            });
++                            return;
++                        }
++
+                         if (!appGroups.has(appId)) {
+                             appGroups.set(appId, {
+                                 appId: appId,
+@@ -217,10 +234,11 @@ Item {
+                     const pinnedGroups = [];
+                     const unpinnedGroups = [];
+ 
+-                    appGroups.forEach((group, appId) => {
++                    appGroups.forEach((group, key) => {
++                        const appId = group.appId;
+                         const firstWindow = group.windows.length > 0 ? group.windows[0] : null;
+                         const item = {
+-                            uniqueKey: "grouped_" + appId,
++                            uniqueKey: "grouped_" + key,
+                             type: "grouped",
+                             appId: appId,
+                             toplevel: firstWindow ? firstWindow.toplevel : null,
+@@ -322,7 +340,7 @@ Item {
+                     let remainingWindowItems = windowItems.slice().sort((a, b) => appAge[a.appId] - appAge[b.appId] || age(a) - age(b));
+ 
+                     pinnedApps.forEach(rawAppId => {
+-                        const appId = Paths.moddedAppId(rawAppId);
++                        const appId = dockId(rawAppId);
+                         const coreAppData = getCoreAppData(appId);
+                         if (separatePinnedAndRunning) {
+                             items.push({
+@@ -339,8 +357,8 @@ Item {
+                             return;
+                         }
+ 
+-                        const mine = remainingWindowItems.filter(item => item.appId === appId);
+-                        remainingWindowItems = remainingWindowItems.filter(item => item.appId !== appId);
++                        const mine = remainingWindowItems.filter(item => SessionData.sameApp(item.appId, appId));
++                        remainingWindowItems = remainingWindowItems.filter(item => !mine.includes(item));
+ 
+                         if (mine.length) {
+                             mine.forEach(windowItem => {
+@@ -648,7 +666,7 @@ Item {
+                     }
+ 
+                     Rectangle {
+-                        visible: itemData.type === "separator"
++                        visible: false // Yotland: between what stays and what is only open, air is enough
+                         width: root.isVertical ? root.iconSize * 0.5 : 2
+                         height: root.isVertical ? 2 : root.iconSize * 0.5
+                         color: Theme.outlineHeavy
+@@ -722,6 +740,13 @@ Item {
+         }
+     }
+ 
++    Connections {
++        target: DesktopEntries
++        function onApplicationsChanged() {
++            repeater.updateModel();
++        }
++    }
++
+     Connections {
+         target: SessionData
+         function onPinnedAppsChanged() {
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -376,6 +376,8 @@ Item {
+     onByItselfChanged: SettingsData.dockAlone = byItself
+ 
+     onContextMenuOpenChanged: {
++        if (contextMenuOpen)
++            dockTooltip.hide();
+         if (!contextMenuOpen && autoHide && !dockMouseArea.containsMouse) {
+             revealSticky = true;
+             revealHold.restart();
+@@ -536,7 +538,7 @@ Item {
+ 
+     function showTooltipForHoveredButton() {
+         dockTooltip.hide();
+-        if (!dock.hoveredButton || !dock.reveal || !dock.isVertical && dock.hoveredButton.running || slideXSpring.running || slideYSpring.running)
++        if (!dock.hoveredButton || !dock.reveal || dock.contextMenuOpen || !dock.isVertical && dock.hoveredButton.running || slideXSpring.running || slideYSpring.running)
+             return;
+ 
+         const buttonLocalPos = dock.hoveredButton.mapToItem(null, 0, 0);
+--- a/quickshell/Modules/Dock/DockContextMenu.qml
++++ b/quickshell/Modules/Dock/DockContextMenu.qml
+@@ -254,7 +254,7 @@ DockContextMenuBase {
+             anchors.right: parent.right
+             anchors.rightMargin: Theme.spacingS
+             anchors.verticalCenter: parent.verticalCenter
+-            text: root.appData && root.appData.isPinned ? I18n.tr("Unpin from Dock") : I18n.tr("Pin to Dock")
++            text: root.appData && root.appData.isPinned ? "Remove from the dock" : "Keep in the dock"
+             font.pixelSize: Theme.fontSizeSmall
+             color: Theme.surfaceText
+             font.weight: Font.Normal

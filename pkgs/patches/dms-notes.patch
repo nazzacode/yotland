@@ -1,0 +1,225 @@
+Notifications as drawn on the website: larger, one line under the title, matte ground that does not clear with the Glass slider (2026-12-29). SPEC.md § Notifications.
+diff -ru a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
+--- a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
++++ b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
+@@ -118,22 +118,24 @@ PanelWindow {
+     }
+ 
+     readonly property bool compactMode: SettingsData.notificationCompactMode
+-    readonly property real cardPadding: Tokens.rim // same on all four sides, counted from the ink (NoteFace)
++    // Yotland: a card in em = the menus' text size (SPEC.md § Notifications): mark, title, one line under it, both cut at the edge
++    readonly property real em: Tokens.text
++    readonly property real cardPadding: Math.round(em * 0.85) // above and below
++    readonly property real sidePadding: em
++    readonly property real ground: Math.max(0.84, Theme.popupGlass) // least fill: it lies over anything, so the Glass slider only adds. legibility.py › NOTE
++    readonly property real titleSize: SettingsData.notificationSummaryFontSize || em
++    readonly property real bodySize: SettingsData.notificationBodyFontSize || Math.round(em * 0.87)
+     readonly property real foot: cardHoverHandler.hovered && (notificationData?.actions?.length ?? 0) > 0 ? actionButtonHeight + contentSpacing : 0 // buttons only under the pointer
+     readonly property real popupIconSize: compactMode ? Theme.notificationIconSizeCompact : Theme.notificationIconSizeNormal
+-    readonly property real contentSpacing: compactMode ? Theme.spacingXS : Theme.spacingS
++    readonly property real contentSpacing: Math.round(em * 0.4)
+     readonly property real contentBottomClearance: 0
+-    readonly property real actionButtonHeight: compactMode ? 20 : 24
+-    readonly property real collapsedContentHeight: titleLine.height * (hasExpandableBody ? 1 + bodyLines : 1) - mark.above - mark.below
+-    readonly property int bodyLines: oneLine.width > contentImplicitWidth - mark.width - Tokens.pad - (cardPadding + content.cardInset) * 2 ? 2 : 1
+-    FontMetrics { id: titleLine; font.family: Theme.fontFamily; font.pixelSize: Tokens.small }
+-    TextMetrics {
+-        id: oneLine
+-        font.family: Theme.fontFamily
+-        font.pixelSize: Tokens.small
+-        text: (notificationData?.htmlBody || "").replace(/<[^>]*>/g, "")
+-    }
+-    readonly property real privacyCollapsedContentHeight: Math.max(Tokens.icon, (Tokens.text + Tokens.small) * 1.35)
++    readonly property real actionButtonHeight: Math.round(em * 1.5)
++    readonly property real linesHeight: (notificationData?.summary ? titleLine.height : 0) + (hasExpandableBody ? bodyLine.height + (notificationData?.summary ? lineGap : 0) : 0)
++    readonly property real lineGap: Math.round(em * 0.15)
++    readonly property real collapsedContentHeight: Math.max(mark.height, linesHeight)
++    FontMetrics { id: titleLine; font.family: Theme.fontFamily; font.pixelSize: win.titleSize; font.weight: Font.Medium }
++    FontMetrics { id: bodyLine; font.family: Theme.fontFamily; font.pixelSize: win.bodySize }
++    readonly property real privacyCollapsedContentHeight: collapsedContentHeight
+     readonly property real basePopupHeight: (cardPadding + content.cardInset) * 2 + collapsedContentHeight + foot
+     readonly property real basePopupHeightPrivacy: (cardPadding + content.cardInset) * 2 + privacyCollapsedContentHeight + foot
+ 
+@@ -220,14 +222,14 @@ PanelWindow {
+     WlrLayershell.exclusiveZone: -1
+     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+     color: "transparent"
+-    readonly property real contentImplicitWidth: Math.round(Tokens.small * 20)
++    readonly property real contentImplicitWidth: Math.round(em * 20) + content.cardInset * 2
+     readonly property real contentImplicitHeight: {
+         if (SettingsData.notificationPopupPrivacyMode && !descriptionExpanded)
+             return basePopupHeightPrivacy;
+         if (!descriptionExpanded)
+             return basePopupHeight;
+         const bodyTextHeight = expandedBodyMeasure.contentHeight || bodyText.contentHeight || 0;
+-        const collapsedBodyHeight = titleLine.height * bodyLines;
++        const collapsedBodyHeight = bodyLine.height;
+         if (bodyTextHeight > collapsedBodyHeight + 2)
+             return basePopupHeight + bodyTextHeight - collapsedBodyHeight;
+         return basePopupHeight;
+@@ -710,7 +712,7 @@ PanelWindow {
+             sourceWidth: Math.max(0, content.width - (content.cardInset * 2))
+             sourceHeight: Math.max(0, content.height - (content.cardInset * 2))
+             targetRadius: win.connectedFrameMode ? Theme.connectedSurfaceRadius : Theme.cornerRadius
+-            targetColor: win.connectedFrameMode ? Theme.notificationFloatingSurface : Theme.withAlpha(Theme.surfaceContainer, Math.min(Theme.popupGlass, Theme.isLightMode ? 1 : 0.45)) /* see-through: the glass below dims and frosts, this only tints */
++            targetColor: win.connectedFrameMode ? Theme.notificationFloatingSurface : Theme.withAlpha(Theme.surfaceContainer, win.ground)
+             borderColor: Theme.withAlpha(Theme.outline, 0.08)
+             borderWidth: 0
+         }
+@@ -753,8 +755,8 @@ PanelWindow {
+             anchors.margins: content.cardInset
+             radius: win.connectedFrameMode ? Theme.connectedSurfaceRadius : Theme.cornerRadius
+             color: "transparent"
+-            border.color: win.connectedFrameMode ? Theme.withAlpha(BlurService.borderColor, 0) : BlurService.borderColor
+-            border.width: win.connectedFrameMode ? 0 : BlurService.borderWidth
++            border.color: win.connectedFrameMode ? "transparent" : Theme.withAlpha(Theme.surfaceText, 0.12)
++            border.width: win.connectedFrameMode ? 0 : 1
+             z: 100
+             scale: content.chromeScale
+             transformOrigin: Item.Center
+@@ -839,7 +841,7 @@ PanelWindow {
+                 width: textContainer.width
+                 text: notificationData ? (notificationData.htmlBody || "") : ""
+                 textFormat: Text.StyledText
+-                font.pixelSize: Theme.fontSizeSmall
++                font.pixelSize: win.bodySize
+                 elide: Text.ElideNone
+                 horizontalAlignment: Text.AlignLeft
+                 maximumLineCount: -1
+@@ -850,7 +852,7 @@ PanelWindow {
+                 id: notificationContent
+ 
+                 readonly property real expandedTextHeight: expandedBodyMeasure.contentHeight || bodyText.contentHeight || 0
+-                readonly property real collapsedBodyHeight: titleLine.height * win.bodyLines
++                readonly property real collapsedBodyHeight: bodyLine.height
+                 readonly property real effectiveCollapsedHeight: (SettingsData.notificationPopupPrivacyMode && !descriptionExpanded) ? win.privacyCollapsedContentHeight : win.collapsedContentHeight
+                 readonly property real extraHeight: (descriptionExpanded && expandedTextHeight > collapsedBodyHeight + 2) ? (expandedTextHeight - collapsedBodyHeight) : 0
+ 
+@@ -858,8 +860,8 @@ PanelWindow {
+                 anchors.left: parent.left
+                 anchors.right: parent.right
+                 anchors.topMargin: cardPadding
+-                anchors.leftMargin: cardPadding
+-                anchors.rightMargin: cardPadding
++                anchors.leftMargin: sidePadding
++                anchors.rightMargin: sidePadding
+                 height: effectiveCollapsedHeight + extraHeight
+                 clip: SettingsData.notificationPopupPrivacyMode && !descriptionExpanded
+ 
+@@ -918,7 +920,8 @@ PanelWindow {
+                 NoteFace {
+                     id: mark
+                     x: 0
+-                    y: (capitals - height) / 2
++                    width: 2 * Math.round(win.em * 0.75)
++                    y: (win.collapsedContentHeight - height) / 2
+                     line: titleText
+                     names: [notificationData?.desktopEntry, notificationData?.appIcon, notificationData?.appName]
+                     sign: notificationData?.urgency === NotificationUrgency.Critical ? "error" : "notifications"
+@@ -929,16 +932,18 @@ PanelWindow {
+                     id: textContainer
+ 
+                     anchors.left: parent.left
+-                    anchors.leftMargin: mark.width + Tokens.pad
++                    anchors.leftMargin: mark.width + Math.round(win.em * 0.9)
+                     anchors.right: parent.right
+-                    y: -mark.above
++                    y: (win.collapsedContentHeight - win.linesHeight) / 2 // the same when it opens to the whole text
++                    spacing: win.lineGap
+ 
+                     StyledText {
+                         id: titleText
+                         text: notificationData ? (notificationData.summary || "") : ""
+                         color: Theme.surfaceText
+-                        font.pixelSize: SettingsData.notificationSummaryFontSize || Tokens.small
+-                        width: parent.width - (closeButton.visible ? parent.width - (closeButton.x - textContainer.x - cardPadding) + (expandButton.visible ? expandButton.width : 0) : 0)
++                        font.pixelSize: win.titleSize
++                        font.weight: Font.Medium
++                        width: closeButton.visible ? (expandButton.visible ? expandButton : closeButton).x - sidePadding - textContainer.x : parent.width
+                         elide: Text.ElideRight
+                         horizontalAlignment: Text.AlignLeft
+                         maximumLineCount: 1
+@@ -949,17 +954,16 @@ PanelWindow {
+                         id: bodyText
+                         property bool hasMoreText: truncated
+ 
+-                        text: notificationData ? (notificationData.htmlBody || "") : ""
++                        text: descriptionExpanded ? (notificationData?.htmlBody || "") : (notificationData?.htmlBody || "").replace(/\s*(<br\s*\/?>|\n)\s*/gi, " ")
+                         textFormat: Text.StyledText
+                         color: Theme.withAlpha(Theme.surfaceText, 0.78)
+-                        font.pixelSize: SettingsData.notificationBodyFontSize || Tokens.small
++                        font.pixelSize: win.bodySize
+                         width: parent.width
+                         elide: descriptionExpanded ? Text.ElideNone : Text.ElideRight
+                         horizontalAlignment: Text.AlignLeft
+-                        maximumLineCount: descriptionExpanded ? -1 : 2
+-                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+-                        visible: text.length > 0
+-                        opacity: (SettingsData.notificationPopupPrivacyMode && !descriptionExpanded) ? 0 : 1
++                        maximumLineCount: descriptionExpanded ? -1 : 1
++                        wrapMode: descriptionExpanded ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
++                        visible: text.length > 0 && (!SettingsData.notificationPopupPrivacyMode || descriptionExpanded)
+                         linkColor: Theme.primary
+                         onLinkActivated: link => Qt.openUrlExternally(link)
+ 
+@@ -993,7 +997,7 @@ PanelWindow {
+                     StyledText {
+                         text: I18n.tr("Message Content", "notification privacy mode placeholder")
+                         color: Theme.surfaceVariantText
+-                        font.pixelSize: Theme.fontSizeSmall
++                        font.pixelSize: win.bodySize
+                         width: parent.width
+                         visible: SettingsData.notificationPopupPrivacyMode && !descriptionExpanded && win.hasExpandableBody
+                     }
+@@ -1005,12 +1009,12 @@ PanelWindow {
+ 
+                 anchors.right: parent.right
+                 anchors.top: parent.top
+-                anchors.topMargin: cardPadding + (mark.capitals - height) / 2 // on the first line, its cross on the card's edge of ink
+-                anchors.rightMargin: cardPadding - (buttonSize - iconSize) / 2
++                anchors.topMargin: cardPadding + textContainer.y + (titleLine.height - height) / 2 // on the first line, its cross on the card's edge of ink
++                anchors.rightMargin: sidePadding - (buttonSize - iconSize) / 2
+                 visible: cardHoverHandler.hovered
+                 iconName: "close"
+-                iconSize: compactMode ? 14 : 16
+-                buttonSize: compactMode ? 20 : 24
++                iconSize: Math.round(win.em * 0.9)
++                buttonSize: 2 * Math.round(win.em * 0.7)
+                 z: 15
+ 
+                 onClicked: {
+@@ -1024,10 +1028,10 @@ PanelWindow {
+                 anchors.right: closeButton.left
+                 anchors.rightMargin: Theme.spacingXS
+                 anchors.top: parent.top
+-                anchors.topMargin: cardPadding + (mark.capitals - height) / 2
++                anchors.topMargin: closeButton.anchors.topMargin
+                 iconName: descriptionExpanded ? "expand_less" : "expand_more"
+-                iconSize: compactMode ? 14 : 16
+-                buttonSize: compactMode ? 20 : 24
++                iconSize: Math.round(win.em * 0.9)
++                buttonSize: 2 * Math.round(win.em * 0.7)
+                 z: 15
+                 visible: cardHoverHandler.hovered && win.hasExpandableBody && (SettingsData.notificationPopupPrivacyMode || win.bodyClickInvokesAction || bodyText.hasMoreText || win.descriptionExpanded)
+ 
+@@ -1041,7 +1045,7 @@ PanelWindow {
+                 visible: cardHoverHandler.hovered
+                 opacity: visible ? 1 : 0
+                 anchors.right: clearButton.visible ? clearButton.left : parent.right
+-                anchors.rightMargin: clearButton.visible ? contentSpacing : cardPadding - Theme.spacingM / 2
++                anchors.rightMargin: clearButton.visible ? contentSpacing : sidePadding - Theme.spacingM / 2
+                 anchors.top: notificationContent.bottom
+                 anchors.topMargin: contentSpacing
+                 spacing: contentSpacing
+diff -ru a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
+--- a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
++++ b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
+@@ -36,7 +36,7 @@ QtObject {
+     readonly property real popupIconSize: compactMode ? Theme.notificationIconSizeCompact : Theme.notificationIconSizeNormal
+     readonly property real actionButtonHeight: compactMode ? 20 : 24
+     readonly property real contentSpacing: compactMode ? Theme.spacingXS : Theme.spacingS
+-    readonly property real popupSpacing: notificationConnectedMode ? 0 : Tokens.pad
++    readonly property real popupSpacing: notificationConnectedMode ? 0 : Math.round(Tokens.text * 0.6) - 8 // .6em between two cards; 8 = the 4 each keeps free around itself
+     readonly property real collapsedContentHeight: Math.max(popupIconSize, Theme.fontSizeSmall * 1.2 + Theme.fontSizeMedium * 1.2 + Theme.fontSizeSmall * 1.2 * (compactMode ? 1 : 2))
+     readonly property int baseNotificationHeight: cardPadding * 2 + collapsedContentHeight + actionButtonHeight + contentSpacing + popupSpacing
+     property var popupWindows: []

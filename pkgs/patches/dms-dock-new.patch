@@ -1,0 +1,77 @@
+Dock: a middle click opens one more window (stock closes one), and so does the + beside the picture; the picture carries its workspace.
+diff -ru a/quickshell/Modules/Dock/DockAppButton.qml b/quickshell/Modules/Dock/DockAppButton.qml
+--- a/quickshell/Modules/Dock/DockAppButton.qml
++++ b/quickshell/Modules/Dock/DockAppButton.qml
+@@ -430,34 +430,7 @@
+                 return;
+ 
+             if (mouse.button === Qt.MiddleButton) {
+-                switch (appData.type) {
+-                case "window":
+-                    appData.toplevel?.close();
+-                    break;
+-                case "grouped":
+-                    const groupedToplevels = getGroupedToplevels();
+-                    if (groupedToplevels.length === 0)
+-                        return;
+-                    const activeIndex = getActiveGroupedToplevelIndex(groupedToplevels);
+-                    const groupedToplevelToClose = groupedToplevels[activeIndex >= 0 ? activeIndex : 0];
+-                    groupedToplevelToClose?.close();
+-                    break;
+-                default:
+-                    if (!appData.appId)
+-                        return;
+-                    const desktopEntry = cachedDesktopEntry;
+-                    if (desktopEntry) {
+-                        AppUsageHistoryData.addAppUsage({
+-                            "id": appData.appId,
+-                            "name": desktopEntry.name || appData.appId,
+-                            "icon": desktopEntry.icon ? String(desktopEntry.icon) : "",
+-                            "exec": desktopEntry.exec || "",
+-                            "comment": desktopEntry.comment || ""
+-                        });
+-                    }
+-                    SessionService.launchDesktopEntry(desktopEntry);
+-                    break;
+-                }
++                newWindow();
+             } else if (mouse.button === Qt.RightButton) {
+                 if (!contextMenu)
+                     return;
+@@ -467,6 +440,14 @@
+         }
+     }
+ 
++    // one more window of this program, also when it runs: a middle click, or the + beside its picture. By its own "new window" if it has one
++    function newWindow() {
++        if (appData?.isCoreApp && appData.coreAppData)
++            return AppSearchService.executeCoreApp(appData.coreAppData);
++        const entry = cachedDesktopEntry, own = Array.from(entry?.actions ?? []).find(a => /^new-?(empty-?)?(window)?$/i.test(a.id));
++        own ? SessionService.launchDesktopAction(entry, own) : SessionService.launchDesktopEntry(entry);
++    }
++
+     property real hoverAnimOffset: 0
+ 
+     Rectangle {
+diff -ru a/quickshell/Modules/Dock/DockPeek.qml b/quickshell/Modules/Dock/DockPeek.qml
+--- a/quickshell/Modules/Dock/DockPeek.qml
++++ b/quickshell/Modules/Dock/DockPeek.qml
+@@ -25,8 +25,8 @@
+         const tops = !b?.appData ? [] : b.appData.type === "window" ? [b.getToplevelObject()] : // an icon per window: that window alone
+             b.appData.type === "grouped" ? b.getGroupedToplevels() : [];
+         return tops.filter(t => t).map(t => {
+-            const size = b.getHyprToplevelForWayland(t)?.lastIpcObject?.size;
+-            return { top: t, title: Desk.named(t.appId, t.title) || b.tooltipText, icon: Paths.getDockIcon(b.appData.appId, b.cachedDesktopEntry, SessionData.isLightMode), shape: size?.[1] > 0 ? size[0] / size[1] : 0 };
++            const h = b.getHyprToplevelForWayland(t), size = h?.lastIpcObject?.size;
++            return { top: t, place: h?.workspace?.name ?? "", title: Desk.named(t.appId, t.title) || b.tooltipText, icon: Paths.getDockIcon(b.appData.appId, b.cachedDesktopEntry, SessionData.isLightMode), shape: size?.[1] > 0 ? size[0] / size[1] : 0 };
+         });
+     }
+     function close() {
+@@ -123,6 +123,7 @@
+                     CompositorService.activateToplevel(t);
+             }
+             onShut: t => t.close()
++            onFresh: { root.shownFor?.newWindow(); root.close(); }
+         }
+     }
+ }

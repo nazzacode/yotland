@@ -3,10 +3,9 @@ Modules/Lock/Parts; the bar as letters alone on a soft shade (BarShade.qml). Mos
 the size. After dms-bar-even, before every patch that changes one of these panels (order: pkgs/dms-shell.nix).
 
 diff --git a/dank-qml-common/DankCommon/Widgets/DankIcon.qml b/dank-qml-common/DankCommon/Widgets/DankIcon.qml
-index 71aa471..a5095ef 100644
 --- a/dank-qml-common/DankCommon/Widgets/DankIcon.qml
 +++ b/dank-qml-common/DankCommon/Widgets/DankIcon.qml
-@@ -6,7 +6,7 @@ Item {
+@@ -6,7 +6,7 @@
      id: root
  
      property string name: ""
@@ -15,7 +14,7 @@ index 71aa471..a5095ef 100644
      property alias size: icon.font.pixelSize
      property alias color: icon.color
      property bool filled: false
-@@ -29,7 +29,7 @@ Item {
+@@ -29,7 +29,7 @@
          anchors.fill: parent
  
          text: root.glyph || root.name
@@ -25,11 +24,9 @@ index 71aa471..a5095ef 100644
          font.weight: root.glyph ? 400 : root.weightStep
          font.hintingPreference: Font.PreferNoHinting
 diff --git a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
-new file mode 100644
-index 0000000..058faa8
 --- /dev/null
 +++ b/quickshell/Common/GlassState.qml
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,116 @@
 +pragma Singleton
 +pragma ComponentBehavior: Bound
 +
@@ -40,8 +37,8 @@ index 0000000..058faa8
 +import qs.Common
 +
 +// Yotland: one line for the glass. p: -1 solid light … 0 clear … 1 solid dark = the level (bin/glass-level) + DMS's own light/dark,
-+// so the Dark switch and M-S-t move p too. While a hand moves it only the shell turns, once as it crosses the middle;
-+// the apps (a theme made again, Hyprland reloaded) follow once, when it rests.
++// so the Dark switch and M-S-t move p too. As a hand crosses the middle the shell turns at once, the apps (a theme made again) a moment
++// later; until they have, they stay clear: light glass that thickens again on the dark side was a flash of white.
 +Singleton {
 +    id: g
 +
@@ -88,31 +85,45 @@ index 0000000..058faa8
 +            return;
 +        from = from ?? light;
 +        SessionData.setLightMode(toLight); // colours of the shell only
++        cross.restart();
++    }
++    function follow() { // the apps turn too
++        const old = from;
++        from = null;
++        if (old === null || old === light)
++            return;
++        turning.restart();
++        Theme.setLightMode(light);
++        rested(light);
 +    }
 +    function apply() {
-+        if (wanted < 0 || run.running)
++        if (wanted < 0)
 +            return;
-+        run.command = [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/glass-level", wanted.toFixed(3)];
-+        wanted = -1;
-+        run.running = true;
++        if (!run.running) {
++            run.running = true; // it asks again once it listens
++            return;
++        }
++        const ahead = from !== null && from !== light || turning.running;
++        run.write((ahead ? 0 : wanted).toFixed(3) + "\n");
++        if (!ahead)
++            wanted = -1;
++        done.restart();
 +    }
 +
-+    Timer { id: later; interval: 60; onTriggered: g.apply() }
++    Timer { id: later; interval: 16; onTriggered: g.apply() }
++    Timer { id: cross; interval: 90; onTriggered: g.follow() }
++    Timer { id: turning; interval: 350; onTriggered: g.apply() } // the apps have the other side's colours by now
++    Timer { id: done; interval: 1000; onTriggered: { if (g.held) restart(); else run.running = false; } }
 +    Timer {
 +        id: rest
 +        interval: 250
 +        onTriggered: {
 +            if (g.level === 0 && g.solved.zero)
 +                g.turn(g.solved.zero === "light");
-+            const old = g.from;
-+            g.from = null;
-+            if (old === null || old === g.light)
-+                return;
-+            Theme.setLightMode(g.light);
-+            g.rested(g.light);
++            g.follow();
 +        }
 +    }
-+    Process { id: run; onExited: g.apply() } // a newer value came while it ran
++    Process { id: run; stdinEnabled: true; command: [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/glass-level", "stream"]; onStarted: g.apply() }
 +    FileView {
 +        path: g.dir + "glass-level"
 +        watchChanges: true
@@ -133,10 +144,9 @@ index 0000000..058faa8
 +    }
 +}
 diff --git a/quickshell/Common/Paths.qml b/quickshell/Common/Paths.qml
-index cf1bab8..6026ef1 100644
 --- a/quickshell/Common/Paths.qml
 +++ b/quickshell/Common/Paths.qml
-@@ -111,6 +111,23 @@ Singleton {
+@@ -111,6 +111,23 @@
          return f ? toFileUrl(f) : "";
      }
  
@@ -161,10 +171,9 @@ index cf1bab8..6026ef1 100644
      function getDockIcon(appId: string, desktopEntry: var): string {
          const f = [desktopEntry?.icon, appId, (appId ?? "").split(".").pop().toLowerCase()].map(n => root.yotIcons[SessionData.isLightMode ? "dock-light" : "dock-dark"]?.[n]).find(x => x); // last: md.obsidian.Obsidian has no matching entry
 diff --git a/quickshell/Common/SettingsData.qml b/quickshell/Common/SettingsData.qml
-index eb553c8..4312a53 100644
 --- a/quickshell/Common/SettingsData.qml
 +++ b/quickshell/Common/SettingsData.qml
-@@ -89,6 +89,7 @@ Singleton {
+@@ -89,6 +89,7 @@
      property bool _hasLoaded: false
      property bool _isReadOnly: false
      property bool _hasUnsavedChanges: false
@@ -172,7 +181,7 @@ index eb553c8..4312a53 100644
      property bool _selfWrite: false
      property var _loadedSettingsSnapshot: null
      property var pluginSettings: ({})
-@@ -875,6 +876,17 @@ Singleton {
+@@ -875,6 +876,17 @@
      property bool matugenTemplateNeovimSetBackground: true
  
      property bool showDock: false
@@ -190,7 +199,7 @@ index eb553c8..4312a53 100644
      property bool dockAutoHide: false
      property bool dockSmartAutoHide: false
      property bool dockUseOverlayLayer: false
-@@ -3500,7 +3512,11 @@ Singleton {
+@@ -3500,7 +3512,11 @@
  
                  _loadedSettingsSnapshot = JSON.stringify(Store.toJson(root));
                  _hasLoaded = true;
@@ -204,10 +213,9 @@ index eb553c8..4312a53 100644
              } catch (e) {
                  _parseError = true;
 diff --git a/quickshell/Common/Theme.qml b/quickshell/Common/Theme.qml
-index 7ff6c40..bec503f 100644
 --- a/quickshell/Common/Theme.qml
 +++ b/quickshell/Common/Theme.qml
-@@ -410,7 +410,9 @@ Singleton {
+@@ -410,7 +410,9 @@
      property color surface: currentThemeData.surface
      property color surfaceText: currentThemeData.surfaceText
      property color surfaceVariant: currentThemeData.surfaceVariant
@@ -218,7 +226,7 @@ index 7ff6c40..bec503f 100644
      property color surfaceTint: surfaceText
      property color background: currentThemeData.background
      property color backgroundText: currentThemeData.backgroundText
-@@ -1128,6 +1130,9 @@ Singleton {
+@@ -1128,6 +1130,9 @@
          return SettingsData.popupTransparency !== undefined ? SettingsData.popupTransparency : 1.0;
      }
  
@@ -228,7 +236,7 @@ index 7ff6c40..bec503f 100644
      function screenTransition() {
          screenTransitionNeeded();
      }
-@@ -1381,18 +1386,33 @@ Singleton {
+@@ -1381,18 +1386,33 @@
          return typeof a === "number" ? Math.max(0.5, Math.min(1, a)) : 1;
      }
  
@@ -265,7 +273,7 @@ index 7ff6c40..bec503f 100644
      property color widgetIconColor: {
          if (typeof SettingsData === "undefined") {
              return surfaceText;
-@@ -1432,7 +1452,7 @@ Singleton {
+@@ -1432,7 +1452,7 @@
          const size = (maximizeIcon ?? false) ? iconSizeLarge : iconSize;
          const s = iconScale !== undefined ? iconScale : 1.0;
  
@@ -274,7 +282,7 @@ index 7ff6c40..bec503f 100644
      }
  
      function barTextSize(barThickness, fontScale, maximizeText) {
-@@ -1638,6 +1658,8 @@ Singleton {
+@@ -1638,6 +1658,8 @@
          const isGreeterMode = (typeof SessionData !== "undefined" && SessionData.isGreeterMode);
          if (!matugenAvailable || isGreeterMode)
              return;
@@ -284,10 +292,9 @@ index 7ff6c40..bec503f 100644
          _lastGenerateMs = Date.now();
          _pendingGenerateParams = true;
 diff --git a/quickshell/DMSShellIPC.qml b/quickshell/DMSShellIPC.qml
-index 29b75da..ff7b064 100644
 --- a/quickshell/DMSShellIPC.qml
 +++ b/quickshell/DMSShellIPC.qml
-@@ -985,12 +985,11 @@ Item {
+@@ -985,12 +985,11 @@
          }
  
          function toggle(): string {
@@ -303,10 +310,9 @@ index 29b75da..ff7b064 100644
  
          function autoHide(): string {
 diff --git a/quickshell/Modals/Clipboard/ClipboardConstants.qml b/quickshell/Modals/Clipboard/ClipboardConstants.qml
-index f796ffe..61bb965 100644
 --- a/quickshell/Modals/Clipboard/ClipboardConstants.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardConstants.qml
-@@ -2,20 +2,25 @@ pragma Singleton
+@@ -2,20 +2,25 @@
  
  import QtQuick
  import Quickshell
@@ -342,7 +348,6 @@ index f796ffe..61bb965 100644
 +    }
  }
 diff --git a/quickshell/Modals/Clipboard/ClipboardContent.qml b/quickshell/Modals/Clipboard/ClipboardContent.qml
-index 653c173..799fd73 100644
 --- a/quickshell/Modals/Clipboard/ClipboardContent.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardContent.qml
 @@ -1,9 +1,11 @@
@@ -357,7 +362,7 @@ index 653c173..799fd73 100644
  Item {
      id: clipboardContent
  
-@@ -11,15 +13,13 @@ Item {
+@@ -11,15 +13,13 @@
      property var transientSurfaceTracker: null
  
      property alias searchField: searchField
@@ -380,7 +385,7 @@ index 653c173..799fd73 100644
  
      function showContextMenu(entry, sceneX, sceneY) {
          const localPos = mapFromItem(null, sceneX, sceneY);
-@@ -42,17 +42,11 @@ Item {
+@@ -42,17 +42,11 @@
      }
  
      function contextEntryAtLocal(localX, localY) {
@@ -401,7 +406,7 @@ index 653c173..799fd73 100644
          if (index < 0 || index >= entries.length)
              return null;
  
-@@ -78,299 +72,133 @@ Item {
+@@ -78,299 +72,133 @@
          transientSurfaceTracker: clipboardContent.transientSurfaceTracker
      }
  
@@ -413,15 +418,7 @@ index 653c173..799fd73 100644
 -        anchors.margins: Theme.spacingM
 -        spacing: Theme.spacingM
 -        focus: false
-+    DankIcon {
-+        id: glass
-+        x: Tokens.pad * 2
-+        anchors.verticalCenter: searchField.verticalCenter
-+        name: clipboardContent.pinned ? "push_pin" : "search"
-+        size: Tokens.icon
-+        color: Theme.surfaceVariantText
-+    }
- 
+-
 -        ClipboardHeader {
 -            id: header
 -            width: parent.width
@@ -435,6 +432,15 @@ index 653c173..799fd73 100644
 -            onTabChanged: tabName => modal.activeTab = tabName
 -            onClearAllClicked: modal.confirmClearAll()
 -            onCloseClicked: modal.hide()
++    DankIcon {
++        id: glass
++        x: Tokens.pad * 2
++        anchors.verticalCenter: searchField.verticalCenter
++        name: clipboardContent.pinned ? "push_pin" : "search"
++        size: Tokens.icon
++        color: Theme.surfaceVariantText
++    }
++
 +    DankTextField {
 +        id: searchField
 +        anchors.left: glass.right
@@ -457,6 +463,11 @@ index 653c173..799fd73 100644
 +            ClipboardService.selectedIndex = 0;
 +            ClipboardService.keyboardNavigationActive = true;
 +            Qt.callLater(() => list.positionViewAtBeginning());
++        }
++
++        Keys.onEscapePressed: event => {
++            modal.hide();
++            event.accepted = true;
          }
  
 -        Item {
@@ -521,10 +532,8 @@ index 653c173..799fd73 100644
 -
 -            Component {
 -                id: filterMenuComponent
-+        Keys.onEscapePressed: event => {
-+            modal.hide();
-+            event.accepted = true;
-+        }
++        Component.onCompleted: Qt.callLater(() => forceActiveFocus())
++    }
  
 -                DankDropdown {
 -                    showTrigger: false
@@ -536,9 +545,7 @@ index 653c173..799fd73 100644
 -                        const idx = clipboardContent.filterValues.indexOf(clipboardContent.modal.activeFilter);
 -                        return idx >= 0 ? clipboardContent.filterOptions[idx] : clipboardContent.filterOptions[0];
 -                    }
-+        Component.onCompleted: Qt.callLater(() => forceActiveFocus())
-+    }
- 
+-
 -                    onValueChanged: value => {
 -                        const idx = clipboardContent.filterOptions.indexOf(value);
 -                        if (idx >= 0) {
@@ -638,7 +645,6 @@ index 653c173..799fd73 100644
 -                onUnpinRequested: targetEntry => clipboardContent.modal.unpinEntry(targetEntry)
 -                onEditRequested: clipboardContent.modal.editEntry(modelData)
 -                onContextMenuRequested: (mouseX, mouseY) => clipboardContent.showContextMenu(modelData, mouseX, mouseY)
--            }
 +        add: null
 +        model: ScriptModel {
 +            values: clipboardContent.entries
@@ -648,6 +654,16 @@ index 653c173..799fd73 100644
 +        onCurrentIndexChanged: {
 +            if (clipboardContent.modal.keyboardNavigationActive && currentIndex >= 0 && currentIndex < count)
 +                positionViewAtIndex(currentIndex, ListView.Contain);
++        }
++
++        Connections { // another list: from its top
++            target: clipboardContent.modal
++            function onActiveFilterChanged() {
++                Qt.callLater(() => list.positionViewAtBeginning());
++            }
++            function onActiveTabChanged() {
++                Qt.callLater(() => list.positionViewAtBeginning());
+             }
          }
  
 -        DankListView {
@@ -680,11 +696,7 @@ index 653c173..799fd73 100644
 -                if (clipboardContent.modal?.keyboardNavigationActive && currentIndex >= 0) {
 -                    ensureVisible(currentIndex);
 -                }
-+        Connections { // another list: from its top
-+            target: clipboardContent.modal
-+            function onActiveFilterChanged() {
-+                Qt.callLater(() => list.positionViewAtBeginning());
-             }
+-            }
 -
 -            StyledText {
 -                text: clipboardContent.modal.clipboardAvailable ? I18n.tr("No saved clipboard entries") : I18n.tr("Connecting to clipboard service...")
@@ -692,11 +704,8 @@ index 653c173..799fd73 100644
 -                font.pixelSize: Theme.fontSizeMedium
 -                color: Theme.surfaceVariantText
 -                visible: clipboardContent.modal.pinnedEntries.length === 0
-+            function onActiveTabChanged() {
-+                Qt.callLater(() => list.positionViewAtBeginning());
-             }
-+        }
- 
+-            }
+-
 -            delegate: ClipboardEntry {
 -                required property int index
 -                required property var modelData
@@ -807,10 +816,9 @@ index 653c173..799fd73 100644
      }
  }
 diff --git a/quickshell/Modals/Clipboard/ClipboardContextMenu.qml b/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
-index a19ce22..bcf85c0 100644
 --- a/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
-@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
+@@ -3,6 +3,7 @@
  import QtQuick
  import Quickshell
  import Quickshell.Wayland
@@ -818,7 +826,7 @@ index a19ce22..bcf85c0 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -79,12 +80,17 @@ Item {
+@@ -79,12 +80,17 @@
              icon: "content_paste",
              text: I18n.tr("Paste"),
              action: pasteEntry
@@ -837,7 +845,7 @@ index a19ce22..bcf85c0 100644
      readonly property real maxMenuWidth: Math.max(0, (targetScreen?.width ?? 500) - menuMargin * 2)
      readonly property real maxMenuHeight: Math.max(0, (targetScreen?.height ?? 600) - menuMargin * 2)
      readonly property string longestMenuText: {
-@@ -96,7 +102,7 @@ Item {
+@@ -96,7 +102,7 @@
          }
          return longest;
      }
@@ -846,7 +854,7 @@ index a19ce22..bcf85c0 100644
      readonly property real effectiveMenuWidth: Math.max(0, Math.min(maxMenuWidth, naturalMenuWidth))
      readonly property real naturalMenuHeight: menuItemsHeight() + Theme.spacingS * 2
      readonly property real effectiveMenuHeight: Math.min(maxMenuHeight, naturalMenuHeight)
-@@ -117,14 +123,14 @@ Item {
+@@ -117,14 +123,14 @@
      TextMetrics {
          id: menuTextMetrics
          text: root.longestMenuText
@@ -863,7 +871,7 @@ index a19ce22..bcf85c0 100644
          }
          if (menuItems.length > 1)
              h += menuItems.length - 1;
-@@ -229,6 +235,11 @@ Item {
+@@ -229,6 +235,11 @@
          hide();
      }
  
@@ -875,7 +883,7 @@ index a19ce22..bcf85c0 100644
      function pasteEntry() {
          if (!entry)
              return;
-@@ -305,17 +316,6 @@ Item {
+@@ -305,17 +316,6 @@
                      }
                  }
  
@@ -893,7 +901,7 @@ index a19ce22..bcf85c0 100644
                  Flickable {
                      id: menuFlickable
                      anchors.fill: parent
-@@ -339,7 +339,7 @@ Item {
+@@ -339,7 +339,7 @@
                                  required property var modelData
  
                                  width: menuColumn.width
@@ -902,7 +910,7 @@ index a19ce22..bcf85c0 100644
  
                                  Rectangle {
                                      visible: menuItemDelegate.modelData.type === "separator"
-@@ -372,14 +372,14 @@ Item {
+@@ -372,14 +372,14 @@
                                          spacing: Theme.spacingS
  
                                          Item {
@@ -920,7 +928,7 @@ index a19ce22..bcf85c0 100644
                                                  color: Theme.surfaceText
                                                  opacity: 0.7
                                                  anchors.verticalCenter: parent.verticalCenter
-@@ -388,12 +388,12 @@ Item {
+@@ -388,12 +388,12 @@
  
                                          StyledText {
                                              text: menuItemDelegate.modelData.text || ""
@@ -936,7 +944,6 @@ index a19ce22..bcf85c0 100644
                                      }
  
 diff --git a/quickshell/Modals/Clipboard/ClipboardEditor.qml b/quickshell/Modals/Clipboard/ClipboardEditor.qml
-index 7cb48d7..bf0c8a6 100644
 --- a/quickshell/Modals/Clipboard/ClipboardEditor.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardEditor.qml
 @@ -1,7 +1,7 @@
@@ -948,7 +955,7 @@ index 7cb48d7..bf0c8a6 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -215,340 +215,55 @@ Item {
+@@ -215,340 +215,55 @@
          });
      }
  
@@ -1007,10 +1014,8 @@ index 7cb48d7..bf0c8a6 100644
 +        borderWidth: 0
 +        focusedBorderWidth: 0
 +        keyForwardTargets: [editorKeyHandler]
-+
-+        onTextEdited: root.editorText = text
  
-         Item {
+-        Item {
 -            id: editorHeader
 -            width: parent.width
 -            height: ClipboardConstants.headerHeight
@@ -1041,7 +1046,8 @@ index 7cb48d7..bf0c8a6 100644
 -                onClicked: modal.mode = "history"
 -            }
 -        }
--
++        onTextEdited: root.editorText = text
+ 
 -        DankTextEdit {
 -            id: editField
 -            width: parent.width
@@ -1142,23 +1148,25 @@ index 7cb48d7..bf0c8a6 100644
 -                    anchors.right: saveArrowArea.left
 -                    anchors.verticalCenter: parent.verticalCenter
 -                }
-+            id: editorKeyHandler
- 
+-
 -                DankIcon {
 -                    name: saveMenu.visible ? "expand_less" : "expand_more"
 -                    size: Theme.iconSizeSmall
 -                    color: Theme.onPrimary
 -                    anchors.centerIn: saveArrowArea
 -                }
-+            Keys.onPressed: function (event) {
-+                const hasCtrl = (event.modifiers & Qt.ControlModifier) !== 0;
-+                const hasShift = (event.modifiers & Qt.ShiftModifier) !== 0;
++        Item {
++            id: editorKeyHandler
  
 -                StateLayer {
 -                    z: 1
 -                    anchors.fill: saveMainArea
 -                    stateColor: Theme.onPrimary
 -                    onClicked: root.saveEntry("history")
++            Keys.onPressed: function (event) {
++                const hasCtrl = (event.modifiers & Qt.ControlModifier) !== 0;
++                const hasShift = (event.modifiers & Qt.ShiftModifier) !== 0;
++
 +                if (hasCtrl && event.key === Qt.Key_S) {
 +                    root.saveEntry(hasShift ? "close" : "history");
 +                    event.accepted = true;
@@ -1325,7 +1333,6 @@ index 7cb48d7..bf0c8a6 100644
      }
  }
 diff --git a/quickshell/Modals/Clipboard/ClipboardEntry.qml b/quickshell/Modals/Clipboard/ClipboardEntry.qml
-index fc18180..1d9b26b 100644
 --- a/quickshell/Modals/Clipboard/ClipboardEntry.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardEntry.qml
 @@ -1,245 +1,147 @@
@@ -1551,13 +1558,11 @@ index fc18180..1d9b26b 100644
 -        // height: contentColumn.implicitHeight
 -        height: ClipboardConstants.itemHeight
 -        clip: true
-+        spacing: Tokens.pad
- 
+-
 -        ClipboardThumbnail {
 -            id: thumbnail
 -            anchors.left: parent.left
-+        StyledText {
-             anchors.verticalCenter: parent.verticalCenter
+-            anchors.verticalCenter: parent.verticalCenter
 -            width: entryType === "image" ? ClipboardConstants.thumbnailSize : Theme.iconSize
 -            height: entryType === "image" ? ClipboardConstants.itemHeight - 4 : Theme.iconSize // 100 - 4 = 96, 96:72 = 4:3
 -            entry: root.entry
@@ -1565,18 +1570,16 @@ index fc18180..1d9b26b 100644
 -            modal: root.modal
 -            listView: root.listView
 -            itemIndex: root.itemIndex
-+            visible: text !== "" && !hover.hovered
-+            text: root.told[1]
-+            font.pixelSize: Tokens.small
-+            color: Theme.surfaceVariantText
-         }
+-        }
++        spacing: Tokens.pad
  
 -        Column {
 -            id: contentColumn
 -            anchors.left: thumbnail.right
 -            anchors.leftMargin: Theme.spacingM
 -            anchors.right: parent.right
--            anchors.verticalCenter: parent.verticalCenter
++        StyledText {
+             anchors.verticalCenter: parent.verticalCenter
 -            spacing: Theme.spacingXS
 -
 -            StyledText {
@@ -1589,6 +1592,12 @@ index fc18180..1d9b26b 100644
 -                    default:
 -                        return I18n.tr("Text");
 -                    }
++            visible: text !== "" && !hover.hovered
++            text: root.told[1]
++            font.pixelSize: Tokens.small
++            color: Theme.surfaceVariantText
++        }
++
 +        Repeater {
 +            model: [
 +                {
@@ -1680,10 +1689,9 @@ index fc18180..1d9b26b 100644
          }
      }
 diff --git a/quickshell/Modals/Clipboard/ClipboardHistoryContent.qml b/quickshell/Modals/Clipboard/ClipboardHistoryContent.qml
-index 8e76bf9..28c16ee 100644
 --- a/quickshell/Modals/Clipboard/ClipboardHistoryContent.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardHistoryContent.qml
-@@ -29,6 +29,8 @@ FocusScope {
+@@ -29,6 +29,8 @@
      readonly property var unpinnedEntries: ClipboardService.unpinnedEntries
      readonly property int selectedIndex: ClipboardService.selectedIndex
      readonly property bool keyboardNavigationActive: ClipboardService.keyboardNavigationActive
@@ -1692,7 +1700,7 @@ index 8e76bf9..28c16ee 100644
      readonly property bool clearsFilteredOnly: activeTab === "recents" && ClipboardService.filterActive
  
      readonly property var modalFocusScope: root
-@@ -221,11 +223,19 @@ FocusScope {
+@@ -221,11 +223,19 @@
          });
      }
  
@@ -1714,7 +1722,6 @@ index 8e76bf9..28c16ee 100644
          ClipboardService.reset();
          keyboardController.reset();
 diff --git a/quickshell/Modals/Clipboard/ClipboardHistoryModal.qml b/quickshell/Modals/Clipboard/ClipboardHistoryModal.qml
-index 0967865..83fa744 100644
 --- a/quickshell/Modals/Clipboard/ClipboardHistoryModal.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardHistoryModal.qml
 @@ -1,6 +1,7 @@
@@ -1725,7 +1732,7 @@ index 0967865..83fa744 100644
  import qs.Common
  import qs.Modals.Clipboard
  import qs.Modals.Common
-@@ -66,25 +67,60 @@ DankModal {
+@@ -66,25 +67,60 @@
      onDialogClosed: {
          if (contentLoader.item) {
              contentLoader.item.resetState();
@@ -1791,10 +1798,9 @@ index 0967865..83fa744 100644
          }
      }
 diff --git a/quickshell/Modals/Clipboard/ClipboardHistoryPopout.qml b/quickshell/Modals/Clipboard/ClipboardHistoryPopout.qml
-index 54cf75d..bb650d0 100644
 --- a/quickshell/Modals/Clipboard/ClipboardHistoryPopout.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardHistoryPopout.qml
-@@ -52,8 +52,8 @@ DankPopout {
+@@ -52,8 +52,8 @@
          ClipboardService.clearAll();
      }
  
@@ -1806,10 +1812,9 @@ index 54cf75d..bb650d0 100644
      positioning: ""
      screen: triggerScreen
 diff --git a/quickshell/Modals/Clipboard/ClipboardKeyboardController.qml b/quickshell/Modals/Clipboard/ClipboardKeyboardController.qml
-index 02c3bbc..a69513d 100644
 --- a/quickshell/Modals/Clipboard/ClipboardKeyboardController.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardKeyboardController.qml
-@@ -104,8 +104,7 @@ QtObject {
+@@ -104,8 +104,7 @@
          case Qt.Key_Down:
          case Qt.Key_Tab:
              if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ControlModifier)) {
@@ -1819,7 +1824,7 @@ index 02c3bbc..a69513d 100644
                  event.accepted = true;
                  return;
              }
-@@ -120,8 +119,7 @@ QtObject {
+@@ -120,8 +119,7 @@
          case Qt.Key_Up:
          case Qt.Key_Backtab:
              if (event.key === Qt.Key_Backtab && (event.modifiers & Qt.ControlModifier)) {
@@ -1829,7 +1834,7 @@ index 02c3bbc..a69513d 100644
                  event.accepted = true;
                  return;
              }
-@@ -139,6 +137,13 @@ QtObject {
+@@ -139,6 +137,13 @@
              return;
          }
  
@@ -1843,7 +1848,7 @@ index 02c3bbc..a69513d 100644
          if (event.modifiers & Qt.ControlModifier) {
              switch (event.key) {
              case Qt.Key_N:
-@@ -173,6 +178,10 @@ QtObject {
+@@ -173,6 +178,10 @@
                      event.accepted = true;
                  }
                  return;
@@ -1855,7 +1860,6 @@ index 02c3bbc..a69513d 100644
                  editSelected();
                  event.accepted = true;
 diff --git a/quickshell/Modals/Clipboard/ClipboardKeyboardHints.qml b/quickshell/Modals/Clipboard/ClipboardKeyboardHints.qml
-index b0800c1..3da6018 100644
 --- a/quickshell/Modals/Clipboard/ClipboardKeyboardHints.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardKeyboardHints.qml
 @@ -1,56 +1,32 @@
@@ -1939,7 +1943,6 @@ index b0800c1..3da6018 100644
      }
  }
 diff --git a/quickshell/Modals/Clipboard/ClipboardThumbnail.qml b/quickshell/Modals/Clipboard/ClipboardThumbnail.qml
-index f975d81..7c9bad9 100644
 --- a/quickshell/Modals/Clipboard/ClipboardThumbnail.qml
 +++ b/quickshell/Modals/Clipboard/ClipboardThumbnail.qml
 @@ -1,5 +1,6 @@
@@ -1949,7 +1952,7 @@ index f975d81..7c9bad9 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -15,7 +16,7 @@ ClippingRectangle {
+@@ -15,7 +16,7 @@
      required property int itemIndex
      property bool disposed: false
  
@@ -1958,7 +1961,7 @@ index f975d81..7c9bad9 100644
      color: "transparent"
      antialiasing: true
  
-@@ -242,18 +243,9 @@ ClippingRectangle {
+@@ -242,18 +243,9 @@
  
      DankIcon {
          visible: !(entryType === "image" && thumbnailImage.status === Image.Ready && thumbnailImage.source != "")
@@ -1981,10 +1984,9 @@ index f975d81..7c9bad9 100644
      }
  }
 diff --git a/quickshell/Modals/Common/DankModal.qml b/quickshell/Modals/Common/DankModal.qml
-index cdb8ba6..a667dcf 100644
 --- a/quickshell/Modals/Common/DankModal.qml
 +++ b/quickshell/Modals/Common/DankModal.qml
-@@ -26,7 +26,7 @@ Item {
+@@ -26,7 +26,7 @@
      property real animationOffset: Theme.spacingL
      property list<real> animationEnterCurve: Theme.expressiveCurves.expressiveDefaultSpatial
      property list<real> animationExitCurve: Theme.expressiveCurves.emphasized
@@ -1994,10 +1996,9 @@ index cdb8ba6..a667dcf 100644
      property real borderWidth: 0
      property real cornerRadius: Theme.cornerRadius
 diff --git a/quickshell/Modals/Common/DankModalStandalone.qml b/quickshell/Modals/Common/DankModalStandalone.qml
-index 34af4ef..75a2c9b 100644
 --- a/quickshell/Modals/Common/DankModalStandalone.qml
 +++ b/quickshell/Modals/Common/DankModalStandalone.qml
-@@ -35,7 +35,7 @@ Item {
+@@ -35,7 +35,7 @@
      property real animationOffset: Theme.spacingL
      property list<real> animationEnterCurve: Theme.expressiveCurves.expressiveDefaultSpatial
      property list<real> animationExitCurve: Theme.expressiveCurves.emphasized
@@ -2007,10 +2008,9 @@ index 34af4ef..75a2c9b 100644
      property real borderWidth: 0
      property real cornerRadius: Theme.cornerRadius
 diff --git a/quickshell/Modals/DankColorPickerModal.qml b/quickshell/Modals/DankColorPickerModal.qml
-index 8df9a78..36888b7 100644
 --- a/quickshell/Modals/DankColorPickerModal.qml
 +++ b/quickshell/Modals/DankColorPickerModal.qml
-@@ -46,7 +46,7 @@ DankModal {
+@@ -46,7 +46,7 @@
  
      modalWidth: 680
      modalHeight: contentLoader?.item ? contentLoader.item.implicitHeight : 680
@@ -2020,10 +2020,9 @@ index 8df9a78..36888b7 100644
      borderColor: Theme.outlineMedium
      borderWidth: 1
 diff --git a/quickshell/Modals/DankLauncherV2/Controller.qml b/quickshell/Modals/DankLauncherV2/Controller.qml
-index ad537b7..b49153c 100644
 --- a/quickshell/Modals/DankLauncherV2/Controller.qml
 +++ b/quickshell/Modals/DankLauncherV2/Controller.qml
-@@ -926,6 +926,12 @@ Item {
+@@ -926,6 +926,12 @@
              allItems.push(apps[i]);
          }
  
@@ -2036,7 +2035,7 @@ index ad537b7..b49153c 100644
          if (searchMode === "all") {
              appendSharedAllResults(allItems, searchQuery);
              if (searchQuery && searchQuery.length >= 2) {
-@@ -1291,7 +1297,7 @@ Item {
+@@ -1291,7 +1297,7 @@
  
          if (builtInLauncherVisibleInAll("dms_settings_search")) {
              var settingsItems = AppSearchService.getBuiltInLauncherItems("dms_settings_search", query);
@@ -2045,7 +2044,7 @@ index ad537b7..b49153c 100644
              for (var i = 0; i < settingsLimit; i++) {
                  settingsItems[i]._preScored = 890 - i;
                  allItems.push(transformBuiltInSearchItem(settingsItems[i], "dms_settings_search"));
-@@ -1392,6 +1398,8 @@ Item {
+@@ -1392,6 +1398,8 @@
                  });
          }
          for (var id in builtInLaunchers) {
@@ -2054,7 +2053,7 @@ index ad537b7..b49153c 100644
              if (SettingsData.getPluginAllowWithoutTrigger(id))
                  all.push({
                      id: id,
-@@ -2048,6 +2056,10 @@ Item {
+@@ -2048,6 +2056,10 @@
          case "file":
              openFile(item.data?.path);
              break;
@@ -2066,10 +2065,9 @@ index ad537b7..b49153c 100644
              return;
          }
 diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
-index 04d6aef..bd1e9ab 100644
 --- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
 +++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
-@@ -2,6 +2,7 @@ import QtQuick
+@@ -2,6 +2,7 @@
  import Quickshell
  import Quickshell.Wayland
  import Quickshell.Hyprland
@@ -2077,7 +2075,7 @@ index 04d6aef..bd1e9ab 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -57,7 +58,7 @@ Item {
+@@ -57,7 +58,7 @@
      }
  
      // Fixed 680px width, centered horizontally (respecting frame insets)
@@ -2086,7 +2084,7 @@ index 04d6aef..bd1e9ab 100644
      readonly property real modalX: {
          const insetL = _frameEdgeInset("left");
          const insetR = _frameEdgeInset("right");
-@@ -98,7 +99,7 @@ Item {
+@@ -98,7 +99,7 @@
      readonly property real windowWidth: alignedWidth + contentX + shadowPad
      readonly property real windowHeight: _animatedContentH + contentY + shadowPad + _animHeadroom
  
@@ -2096,10 +2094,9 @@ index 04d6aef..bd1e9ab 100644
  
      readonly property color borderColor: {
 diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
-index 1cb40ee..4516819 100644
 --- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
 +++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalStandalone.qml
-@@ -88,7 +88,7 @@ Item {
+@@ -88,7 +88,7 @@
      onAlignedHeightChanged: _kickBlurCommit()
      onContentVisibleChanged: _kickBlurCommit()
  
@@ -2109,7 +2106,6 @@ index 1cb40ee..4516819 100644
      readonly property bool useSingleWindow: CompositorService.isHyprland || useBackgroundDarken
      readonly property bool usesOverlayLayer: useBackgroundDarken || SettingsData.launcherUseOverlayLayer || triggerUsesOverlayLayer
 diff --git a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
-index 0369f4c..1699f2e 100644
 --- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
 +++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
 @@ -1,6 +1,7 @@
@@ -2120,7 +2116,7 @@ index 0369f4c..1699f2e 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -8,6 +9,12 @@ import qs.Widgets
+@@ -8,6 +9,12 @@
  FocusScope {
      id: root
  
@@ -2133,7 +2129,7 @@ index 0369f4c..1699f2e 100644
      property var parentModal: null
      property alias searchField: searchInput
      property var controllerOverride: null
-@@ -19,13 +26,14 @@ FocusScope {
+@@ -19,13 +26,14 @@
      property real maxResultsHeight: 0
  
      readonly property bool _hasQuery: root.showResultsWithoutQuery || searchInput.text.length > 0
@@ -2152,7 +2148,7 @@ index 0369f4c..1699f2e 100644
      readonly property var _resultRows: _buildRows()
      readonly property real _resultsContentH: _resultRows.length > 0 ? _resultRows.length * _rowH + resultsList.bottomInset : _statusH
      readonly property real _resultsH: _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
-@@ -48,7 +56,7 @@ FocusScope {
+@@ -48,7 +56,7 @@
          return Theme.surfaceContainer;
      }
  
@@ -2161,7 +2157,7 @@ index 0369f4c..1699f2e 100644
  
      property bool _animateResize: false
  
-@@ -161,20 +169,34 @@ FocusScope {
+@@ -161,20 +169,34 @@
              root.controller.selectPageUp(7);
              event.accepted = true;
              return;
@@ -2198,7 +2194,7 @@ index 0369f4c..1699f2e 100644
          case Qt.Key_Tab:
              if (hasCtrl) {
                  actionPanel.hide();
-@@ -317,7 +339,7 @@ FocusScope {
+@@ -317,7 +339,7 @@
              id: searchBarSurface
              anchors.fill: parent
              radius: Theme.cornerRadius
@@ -2207,7 +2203,7 @@ index 0369f4c..1699f2e 100644
  
              Behavior on color {
                  ColorAnimation {
-@@ -328,19 +350,18 @@ FocusScope {
+@@ -328,19 +350,18 @@
  
              Rectangle {
                  id: leadingWell
@@ -2233,7 +2229,7 @@ index 0369f4c..1699f2e 100644
                  }
              }
  
-@@ -353,7 +374,7 @@ FocusScope {
+@@ -353,7 +374,7 @@
  
                  Row {
                      id: categoryRow
@@ -2242,7 +2238,7 @@ index 0369f4c..1699f2e 100644
                      spacing: Theme.spacingXS
                      anchors.verticalCenter: parent.verticalCenter
  
-@@ -409,7 +430,7 @@ FocusScope {
+@@ -409,7 +430,7 @@
                      anchors.verticalCenter: parent.verticalCenter
                      iconName: "close"
                      iconSize: 16
@@ -2251,7 +2247,7 @@ index 0369f4c..1699f2e 100644
                      onClicked: {
                          searchInput.text = "";
                          root._focusSearch();
-@@ -423,9 +444,9 @@ FocusScope {
+@@ -423,9 +444,9 @@
                  anchors.right: rightControls.left
                  anchors.top: parent.top
                  anchors.bottom: parent.bottom
@@ -2264,7 +2260,7 @@ index 0369f4c..1699f2e 100644
                  hidePlaceholderOnFocus: false
                  backgroundColor: "transparent"
                  borderWidth: 0
-@@ -433,6 +454,8 @@ FocusScope {
+@@ -433,6 +454,8 @@
                  keyForwardTargets: [searchKeyHandler]
  
                  onTextChanged: {
@@ -2273,7 +2269,7 @@ index 0369f4c..1699f2e 100644
                      if (root.suspendSearchUpdates)
                          return;
                      actionPanel.hide();
-@@ -482,9 +505,40 @@ FocusScope {
+@@ -482,9 +505,40 @@
          }
      }
  
@@ -2316,7 +2312,6 @@ index 0369f4c..1699f2e 100644
          anchors.right: parent.right
          selectedItem: root.controller.selectedItem
 diff --git a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
-index 0b020ca..6e96673 100644
 --- a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
 +++ b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
 @@ -1,6 +1,8 @@
@@ -2328,7 +2323,7 @@ index 0b020ca..6e96673 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -15,7 +17,7 @@ Rectangle {
+@@ -15,7 +17,7 @@
      property bool isSelected: false
      property var controller: null
      property int flatIndex: -1
@@ -2337,7 +2332,7 @@ index 0b020ca..6e96673 100644
  
      signal clicked
      signal rightClicked(real mouseX, real mouseY)
-@@ -73,8 +75,8 @@ Rectangle {
+@@ -73,8 +75,8 @@
      }
  
      width: parent?.width ?? 200
@@ -2348,7 +2343,7 @@ index 0b020ca..6e96673 100644
      color: root.isSelected ? Theme.rowSelected : root.isHovered ? Theme.rowHover : Theme.withAlpha(Theme.rowHover, 0)
  
      Behavior on color {
-@@ -94,7 +96,7 @@ Rectangle {
+@@ -94,7 +96,7 @@
          id: itemArea
          z: 2
          anchors.fill: parent
@@ -2357,7 +2352,7 @@ index 0b020ca..6e96673 100644
          acceptedButtons: Qt.LeftButton | Qt.RightButton
          hoverEnabled: true
          cursorShape: Qt.PointingHandCursor
-@@ -119,157 +121,67 @@ Rectangle {
+@@ -119,157 +121,67 @@
          }
      }
  
@@ -2557,10 +2552,9 @@ index 0b020ca..6e96673 100644
          anchors.right: metaRow.left
          anchors.rightMargin: metaRow.visible ? Theme.spacingS : 0
 diff --git a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
-index dc3f609..984cb8a 100644
 --- a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
 +++ b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
-@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
+@@ -2,6 +2,7 @@
  
  import QtQuick
  import Quickshell
@@ -2568,7 +2562,7 @@ index dc3f609..984cb8a 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -12,7 +13,7 @@ Item {
+@@ -12,7 +13,7 @@
      property var controller: null
      property bool hasQuery: false
      property var rows: []
@@ -2577,7 +2571,7 @@ index dc3f609..984cb8a 100644
  
      signal itemRightClicked(int index, var item, real mouseX, real mouseY)
  
-@@ -63,7 +64,7 @@ Item {
+@@ -63,7 +64,7 @@
          visible: root.rows.length > 0
          add: null
  
@@ -2586,7 +2580,7 @@ index dc3f609..984cb8a 100644
  
          model: ScriptModel {
              values: root.rows
-@@ -80,10 +81,8 @@ Item {
+@@ -80,10 +81,8 @@
  
              SpotlightResultRow {
                  anchors.fill: parent
@@ -2599,7 +2593,7 @@ index dc3f609..984cb8a 100644
                  item: delegateRoot.modelData?.item ?? null
                  sectionTitle: delegateRoot.modelData?.sectionTitle ?? ""
                  sectionIcon: delegateRoot.modelData?.sectionIcon ?? ""
-@@ -111,78 +110,12 @@ Item {
+@@ -111,78 +110,12 @@
          anchors.bottomMargin: root.bottomInset
          visible: root.hasQuery && root.rows.length === 0
  
@@ -2685,10 +2679,9 @@ index dc3f609..984cb8a 100644
      }
  }
 diff --git a/quickshell/Modals/FileBrowser/FileBrowserSurfaceModal.qml b/quickshell/Modals/FileBrowser/FileBrowserSurfaceModal.qml
-index 21515dc..8e9fb4f 100644
 --- a/quickshell/Modals/FileBrowser/FileBrowserSurfaceModal.qml
 +++ b/quickshell/Modals/FileBrowser/FileBrowserSurfaceModal.qml
-@@ -22,7 +22,7 @@ DankModal {
+@@ -22,7 +22,7 @@
      layerNamespace: "dms:filebrowser"
      modalWidth: 800
      modalHeight: 600
@@ -2698,10 +2691,9 @@ index 21515dc..8e9fb4f 100644
      closeOnBackgroundClick: true
      allowStacking: true
 diff --git a/quickshell/Modals/MuxModal.qml b/quickshell/Modals/MuxModal.qml
-index f0a33c3..d5a2672 100644
 --- a/quickshell/Modals/MuxModal.qml
 +++ b/quickshell/Modals/MuxModal.qml
-@@ -130,7 +130,7 @@ DankModal {
+@@ -130,7 +130,7 @@
      visible: false
      modalWidth: 600
      modalHeight: 600
@@ -2711,10 +2703,9 @@ index f0a33c3..d5a2672 100644
      borderColor: Theme.outlineMedium
      borderWidth: 1
 diff --git a/quickshell/Modals/NotificationModal.qml b/quickshell/Modals/NotificationModal.qml
-index 5526f99..7b3a951 100644
 --- a/quickshell/Modals/NotificationModal.qml
 +++ b/quickshell/Modals/NotificationModal.qml
-@@ -70,7 +70,7 @@ DankModal {
+@@ -70,7 +70,7 @@
  
      modalWidth: Math.min(500, screenWidth - 48)
      modalHeight: Math.min(700, screenHeight * 0.85)
@@ -2723,7 +2714,7 @@ index 5526f99..7b3a951 100644
      visible: false
      onBackgroundClicked: hide()
      onOpened: () => {
-@@ -139,6 +139,14 @@ DankModal {
+@@ -139,6 +139,14 @@
          function toggle(): string {
              if (PopoutService.routeToIsland("notificationcenter", null, true))
                  return "NOTIFICATION_ISLAND_TOGGLE_SUCCESS";
@@ -2739,10 +2730,9 @@ index 5526f99..7b3a951 100644
              return "NOTIFICATION_MODAL_TOGGLE_SUCCESS";
          }
 diff --git a/quickshell/Modals/PolkitAuthSurfaceModal.qml b/quickshell/Modals/PolkitAuthSurfaceModal.qml
-index dd25fd5..b4d3225 100644
 --- a/quickshell/Modals/PolkitAuthSurfaceModal.qml
 +++ b/quickshell/Modals/PolkitAuthSurfaceModal.qml
-@@ -12,7 +12,7 @@ DankModal {
+@@ -12,7 +12,7 @@
      layerNamespace: "dms:polkit-auth-surface"
      modalWidth: 460
      modalHeight: 220
@@ -2752,7 +2742,6 @@ index dd25fd5..b4d3225 100644
      closeOnBackgroundClick: false
      allowStacking: true
 diff --git a/quickshell/Modules/ControlCenter/ControlCenterContent.qml b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
-index 81b7d25..c4306ab 100644
 --- a/quickshell/Modules/ControlCenter/ControlCenterContent.qml
 +++ b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
 @@ -1,9 +1,13 @@
@@ -2770,7 +2759,7 @@ index 81b7d25..c4306ab 100644
  import qs.Modules.ControlCenter.Details
  import qs.Widgets
  
-@@ -15,11 +19,79 @@ Rectangle {
+@@ -15,11 +19,79 @@
      LayoutMirroring.enabled: I18n.isRtl
      LayoutMirroring.childrenInherit: true
  
@@ -2855,7 +2844,7 @@ index 81b7d25..c4306ab 100644
      }
      property alias bluetoothCodecSelector: bluetoothCodecSelector
      property alias audioPortSelector: audioPortSelector
-@@ -28,10 +100,6 @@ Rectangle {
+@@ -28,10 +100,6 @@
      color: "transparent"
      clip: true
  
@@ -2866,23 +2855,13 @@ index 81b7d25..c4306ab 100644
      Rectangle {
          anchors.fill: parent
          color: Qt.rgba(0, 0, 0, 0.6)
-@@ -49,109 +117,153 @@ Rectangle {
+@@ -49,109 +117,153 @@
          }
      }
  
 -    DankFlickable {
 -        id: contentFlickable
-+    Column {
-+        id: list
-+        enabled: !root.open
-+        opacity: root.open ? 0 : 1
-+        visible: opacity > 0
-+        x: Tokens.pad - (root.open ? Tokens.pad * 2 : 0)
-+        Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
-+        Behavior on x { NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
-+        y: Tokens.pad
-+        width: parent.width - Tokens.pad * 2
- 
+-
 -        anchors.fill: parent
 -        clip: true
 -        contentWidth: width
@@ -2914,8 +2893,17 @@ index 81b7d25..c4306ab 100644
 -                        const bounds = Qt.rect(root.host.alignedX, root.host.alignedY, root.host.popupWidth, root.host.popupHeight);
 -                        loader.item.openFromControlCenter(bounds, root.host.screen);
 -                    }
--                }
--                onLockRequested: {
++    Column {
++        id: list
++        enabled: !root.open
++        opacity: root.open ? 0 : 1
++        visible: opacity > 0
++        x: Tokens.pad - (root.open ? Tokens.pad * 2 : 0)
++        Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
++        Behavior on x { NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
++        y: Tokens.pad
++        width: parent.width - Tokens.pad * 2
++
 +        ListRow {
 +            icon: root.wired ? "settings_ethernet" : NetworkService.wifiSignalIcon
 +            text: root.wired ? "Cable" : NetworkService.currentWifiSSID || "Wi-Fi"
@@ -3015,9 +3003,17 @@ index 81b7d25..c4306ab 100644
 +                word: "Settings"
 +                icon: "settings"
 +                onClicked: {
-                     root.host.close();
--                    root.host.lockRequested();
++                    root.host.close();
 +                    PopoutService.focusOrToggleSettings();
+                 }
+-                onLockRequested: {
++            }
++            Leave {
++                word: "Lock"
++                icon: "lock"
++                onClicked: {
+                     root.host.close();
+                     root.host.lockRequested();
                  }
 -                onSettingsButtonClicked: root.host.close()
              }
@@ -3051,19 +3047,13 @@ index 81b7d25..c4306ab 100644
 -                    } else {
 -                        root.host.toggleSection(widgetData.id);
 -                    }
-+            Leave {
-+                word: "Lock"
-+                icon: "lock"
-+                onClicked: {
-+                    root.host.close();
-+                    root.host.lockRequested();
-                 }
+-                }
 -                onRemoveWidget: index => widgetModel.removeWidget(index)
 -                onMoveWidget: (fromIndex, toIndex) => widgetModel.moveWidget(fromIndex, toIndex)
 -                onToggleWidgetSize: index => widgetModel.toggleWidgetSize(index)
 -                onCollapseRequested: root.host.collapseAll()
 -                onConfigRequested: (idx, data, anchor) => widgetConfigOverlay.open(idx, data, anchor)
-             }
+-            }
 -
 -            EditControls {
 -                id: editControls
@@ -3113,7 +3103,7 @@ index 81b7d25..c4306ab 100644
      BluetoothCodecSelector {
          id: bluetoothCodecSelector
  
-@@ -165,10 +277,4 @@ Rectangle {
+@@ -165,10 +277,4 @@
          anchors.fill: parent
          z: 10000
      }
@@ -3125,7 +3115,6 @@ index 81b7d25..c4306ab 100644
 -    }
  }
 diff --git a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
-index 75fe161..b72fe8d 100644
 --- a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
 +++ b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
 @@ -1,5 +1,6 @@
@@ -3135,7 +3124,7 @@ index 75fe161..b72fe8d 100644
  import qs.Common
  import qs.Modules.ControlCenter.Details
  import qs.Services
-@@ -19,6 +20,13 @@ DankPopout {
+@@ -19,6 +20,13 @@
      property var expandedWidgetData: null
      property bool powerMenuOpen: powerMenuModalLoader?.item?.shouldBeVisible ?? false
      property real targetPopupHeight: 400
@@ -3149,7 +3138,7 @@ index 75fe161..b72fe8d 100644
      property bool _heightUpdatePending: false
  
      signal lockRequested
-@@ -34,7 +42,7 @@ DankPopout {
+@@ -34,7 +42,7 @@
              return 400;
          // The content now reports its own insets, so no popout-side padding.
          const naturalHeight = item.targetImplicitHeight !== undefined ? item.targetImplicitHeight : item.implicitHeight;
@@ -3158,7 +3147,7 @@ index 75fe161..b72fe8d 100644
      }
  
      function updateTargetPopupHeight() {
-@@ -90,7 +98,7 @@ DankPopout {
+@@ -90,7 +98,7 @@
          StateUtils.toggleSection(root, section);
      }
  
@@ -3167,7 +3156,7 @@ index 75fe161..b72fe8d 100644
      popupHeight: targetPopupHeight
      triggerWidth: 80
      positioning: ""
-@@ -167,38 +175,6 @@ DankPopout {
+@@ -167,38 +175,6 @@
          }
      }
  
@@ -3207,8 +3196,6 @@ index 75fe161..b72fe8d 100644
      property var powerMenuModalLoader: null
  }
 diff --git a/quickshell/Modules/ControlCenter/Details/BatteryList.qml b/quickshell/Modules/ControlCenter/Details/BatteryList.qml
-new file mode 100644
-index 0000000..b108f57
 --- /dev/null
 +++ b/quickshell/Modules/ControlCenter/Details/BatteryList.qml
 @@ -0,0 +1,28 @@
@@ -3241,8 +3228,6 @@ index 0000000..b108f57
 +    }
 +}
 diff --git a/quickshell/Modules/ControlCenter/Details/BluetoothList.qml b/quickshell/Modules/ControlCenter/Details/BluetoothList.qml
-new file mode 100644
-index 0000000..cd47f6d
 --- /dev/null
 +++ b/quickshell/Modules/ControlCenter/Details/BluetoothList.qml
 @@ -0,0 +1,85 @@
@@ -3332,8 +3317,6 @@ index 0000000..cd47f6d
 +    }
 +}
 diff --git a/quickshell/Modules/ControlCenter/Details/SoundList.qml b/quickshell/Modules/ControlCenter/Details/SoundList.qml
-new file mode 100644
-index 0000000..a9d017d
 --- /dev/null
 +++ b/quickshell/Modules/ControlCenter/Details/SoundList.qml
 @@ -0,0 +1,61 @@
@@ -3399,8 +3382,6 @@ index 0000000..a9d017d
 +    }
 +}
 diff --git a/quickshell/Modules/ControlCenter/Details/WifiList.qml b/quickshell/Modules/ControlCenter/Details/WifiList.qml
-new file mode 100644
-index 0000000..2a0c8e1
 --- /dev/null
 +++ b/quickshell/Modules/ControlCenter/Details/WifiList.qml
 @@ -0,0 +1,119 @@
@@ -3524,8 +3505,6 @@ index 0000000..2a0c8e1
 +    }
 +}
 diff --git a/quickshell/Modules/DankBar/BarShade.qml b/quickshell/Modules/DankBar/BarShade.qml
-new file mode 100644
-index 0000000..b653496
 --- /dev/null
 +++ b/quickshell/Modules/DankBar/BarShade.qml
 @@ -0,0 +1,75 @@
@@ -3605,10 +3584,9 @@ index 0000000..b653496
 +    }
 +}
 diff --git a/quickshell/Modules/DankBar/DankBarContent.qml b/quickshell/Modules/DankBar/DankBarContent.qml
-index b53d99b..b683272 100644
 --- a/quickshell/Modules/DankBar/DankBarContent.qml
 +++ b/quickshell/Modules/DankBar/DankBarContent.qml
-@@ -1199,7 +1199,8 @@ Item {
+@@ -1199,7 +1199,8 @@
          Media {
              id: mediaWidget
              axis: barWindow.axis
@@ -3618,7 +3596,7 @@ index b53d99b..b683272 100644
              barThickness: barWindow.effectiveBarThickness
              widgetThickness: barWindow.widgetThickness
              section: topBarContent.getWidgetSection(parent) || "center"
-@@ -1397,6 +1398,12 @@ Item {
+@@ -1397,6 +1398,12 @@
  
          NotificationCenterButton {
              id: notificationButton
@@ -3632,7 +3610,6 @@ index b53d99b..b683272 100644
              isActive: PopoutService.notificationCenterLoader?.item ? PopoutService.notificationCenterLoader?.item.shouldBeVisible : false
              widgetThickness: barWindow.widgetThickness
 diff --git a/quickshell/Modules/DankBar/DankBarWindow.qml b/quickshell/Modules/DankBar/DankBarWindow.qml
-index 1bdb05a..28cdb16 100644
 --- a/quickshell/Modules/DankBar/DankBarWindow.qml
 +++ b/quickshell/Modules/DankBar/DankBarWindow.qml
 @@ -1,6 +1,7 @@
@@ -3643,7 +3620,7 @@ index 1bdb05a..28cdb16 100644
  import qs.Common
  import qs.Services
  
-@@ -135,30 +136,9 @@ PanelWindow {
+@@ -135,30 +136,9 @@
          }
      }
  
@@ -3677,101 +3654,10 @@ index 1bdb05a..28cdb16 100644
      }
  
      DankBarBody {
-diff --git a/quickshell/Modules/DankBar/Widgets/Battery.qml b/quickshell/Modules/DankBar/Widgets/Battery.qml
-index e90f0e4..a3c74a9 100644
---- a/quickshell/Modules/DankBar/Widgets/Battery.qml
-+++ b/quickshell/Modules/DankBar/Widgets/Battery.qml
-@@ -1,4 +1,5 @@
- import QtQuick
-+import qs.DankCommon.Common
- import qs.Common
- import qs.Modules.Plugins
- import qs.Services
-@@ -6,6 +7,8 @@ import qs.Widgets
- 
- BasePill {
-     id: battery
-+    visible: present
-+    present: BatteryService.batteryAvailable
-     readonly property var log: Log.scoped("Battery")
- 
-     property bool batteryPopupVisible: false
-@@ -124,7 +127,6 @@ BasePill {
- 
-     signal toggleBatteryPopup
- 
--    visible: true
- 
-     content: Component {
-         Item {
-@@ -143,7 +145,7 @@ BasePill {
-                     size: Theme.barIconSize(battery.barThickness, undefined, battery.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
-                     color: {
-                         if (!BatteryService.batteryAvailable) {
--                            return Theme.widgetIconColor;
-+                            return Theme.barInk(battery.section, Theme.widgetIconColor);
-                         }
- 
-                         if (battery.levelColors) {
-@@ -158,7 +160,7 @@ BasePill {
-                             return Theme.primary;
-                         }
- 
--                        return Theme.widgetIconColor;
-+                        return Theme.barInk(battery.section, Theme.widgetIconColor);
-                     }
-                     anchors.horizontalCenter: parent.horizontalCenter
-                 }
-@@ -177,7 +179,7 @@ BasePill {
-                 StyledText {
-                     text: battery.verticalDisplayText
-                     font.pixelSize: Theme.barTextSize(battery.barThickness, battery.barConfig?.fontScale, battery.barConfig?.maximizeWidgetText)
--                    color: Theme.widgetTextColor
-+                    color: Theme.barInk(battery.section, Theme.widgetTextColor)
-                     horizontalAlignment: Text.AlignHCenter
-                     anchors.horizontalCenter: parent.horizontalCenter
-                     visible: BatteryService.batteryAvailable && battery.verticalDisplayText !== ""
-@@ -191,11 +193,11 @@ BasePill {
-                 spacing: 5
- 
-                 BatteryGlyph {
--                    visible: !battery.pillStyle
--                    height: 2 * Math.round(battery.iconBox * 0.3)
-+                    visible: !battery.pillStyle && BatteryService.isCharging
-+                    height: 2 * Math.round(battery.iconBox * 0.26)
-                     level: BatteryService.batteryLevel / 100
-                     charging: BatteryService.isCharging
--                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.error : Theme.widgetIconColor
-+                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.warning : Theme.barInk(battery.section, Theme.widgetIconColor)
-                     anchors.verticalCenter: parent.verticalCenter
-                 }
- 
-@@ -211,15 +213,16 @@ BasePill {
-                 }
- 
-                 NumericText {
-+                    readonly property string said: battery.pillStyle ? battery.horizontalSideText : `${BatteryService.batteryLevel}`
-                     isMonospace: false
--                    text: battery.horizontalSideText
--                    reserveText: battery.horizontalSideText.replace(/\d/g, "0")
-+                    text: said
-+                    reserveText: said.replace(/\d/g, "0")
-                     width: Math.ceil(Math.max(implicitWidth, reservedWidth))
-                     horizontalAlignment: Text.AlignHCenter
-                     font.pixelSize: Theme.barTextSize(battery.barThickness, battery.barConfig?.fontScale, battery.barConfig?.maximizeWidgetText)
--                    color: Theme.widgetTextColor
-+                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.warning : Theme.barInk(battery.section, Theme.widgetTextColor)
-                     anchors.verticalCenter: parent.verticalCenter
--                    visible: BatteryService.batteryAvailable && battery.horizontalSideText !== ""
-+                    visible: BatteryService.batteryAvailable && said !== ""
-                 }
-             }
-         }
 diff --git a/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml b/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml
-index df405ad..8a245b5 100644
 --- a/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml
 +++ b/quickshell/Modules/DankBar/Widgets/BatteryGlyph.qml
-@@ -2,7 +2,6 @@ import QtQuick
+@@ -2,7 +2,6 @@
  import QtQuick.Shapes
  
  // Yotland: battery drawn to the real level (icon fonts have five steps); charging = a bolt instead of the level.
@@ -3779,7 +3665,7 @@ index df405ad..8a245b5 100644
  Item {
      id: root
      property real level: 1
-@@ -17,19 +16,15 @@ Item {
+@@ -17,19 +16,15 @@
          width: Math.round(root.height * 1.85)
          height: root.height
          radius: height * 0.28
@@ -3804,11 +3690,99 @@ index df405ad..8a245b5 100644
              color: root.color
              antialiasing: true
          }
+diff --git a/quickshell/Modules/DankBar/Widgets/Battery.qml b/quickshell/Modules/DankBar/Widgets/Battery.qml
+--- a/quickshell/Modules/DankBar/Widgets/Battery.qml
++++ b/quickshell/Modules/DankBar/Widgets/Battery.qml
+@@ -1,4 +1,5 @@
+ import QtQuick
++import qs.DankCommon.Common
+ import qs.Common
+ import qs.Modules.Plugins
+ import qs.Services
+@@ -6,6 +7,8 @@
+ 
+ BasePill {
+     id: battery
++    visible: present
++    present: BatteryService.batteryAvailable
+     readonly property var log: Log.scoped("Battery")
+ 
+     property bool batteryPopupVisible: false
+@@ -124,7 +127,6 @@
+ 
+     signal toggleBatteryPopup
+ 
+-    visible: true
+ 
+     content: Component {
+         Item {
+@@ -143,7 +145,7 @@
+                     size: Theme.barIconSize(battery.barThickness, undefined, battery.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
+                     color: {
+                         if (!BatteryService.batteryAvailable) {
+-                            return Theme.widgetIconColor;
++                            return Theme.barInk(battery.section, Theme.widgetIconColor);
+                         }
+ 
+                         if (battery.levelColors) {
+@@ -158,7 +160,7 @@
+                             return Theme.primary;
+                         }
+ 
+-                        return Theme.widgetIconColor;
++                        return Theme.barInk(battery.section, Theme.widgetIconColor);
+                     }
+                     anchors.horizontalCenter: parent.horizontalCenter
+                 }
+@@ -177,7 +179,7 @@
+                 StyledText {
+                     text: battery.verticalDisplayText
+                     font.pixelSize: Theme.barTextSize(battery.barThickness, battery.barConfig?.fontScale, battery.barConfig?.maximizeWidgetText)
+-                    color: Theme.widgetTextColor
++                    color: Theme.barInk(battery.section, Theme.widgetTextColor)
+                     horizontalAlignment: Text.AlignHCenter
+                     anchors.horizontalCenter: parent.horizontalCenter
+                     visible: BatteryService.batteryAvailable && battery.verticalDisplayText !== ""
+@@ -191,11 +193,11 @@
+                 spacing: 5
+ 
+                 BatteryGlyph {
+-                    visible: !battery.pillStyle
+-                    height: 2 * Math.round(battery.iconBox * 0.3)
++                    visible: !battery.pillStyle && BatteryService.isCharging
++                    height: 2 * Math.round(battery.iconBox * 0.26)
+                     level: BatteryService.batteryLevel / 100
+                     charging: BatteryService.isCharging
+-                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.error : Theme.widgetIconColor
++                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.warning : Theme.barInk(battery.section, Theme.widgetIconColor)
+                     anchors.verticalCenter: parent.verticalCenter
+                 }
+ 
+@@ -211,15 +213,16 @@
+                 }
+ 
+                 NumericText {
++                    readonly property string said: battery.pillStyle ? battery.horizontalSideText : `${BatteryService.batteryLevel}%`
+                     isMonospace: false
+-                    text: battery.horizontalSideText
+-                    reserveText: battery.horizontalSideText.replace(/\d/g, "0")
++                    text: said
++                    reserveText: said.replace(/\d/g, "0")
+                     width: Math.ceil(Math.max(implicitWidth, reservedWidth))
+                     horizontalAlignment: Text.AlignHCenter
+                     font.pixelSize: Theme.barTextSize(battery.barThickness, battery.barConfig?.fontScale, battery.barConfig?.maximizeWidgetText)
+-                    color: Theme.widgetTextColor
++                    color: BatteryService.isLowBattery && !BatteryService.isCharging ? Theme.warning : Theme.barInk(battery.section, Theme.widgetTextColor)
+                     anchors.verticalCenter: parent.verticalCenter
+-                    visible: BatteryService.batteryAvailable && battery.horizontalSideText !== ""
++                    visible: BatteryService.batteryAvailable && said !== ""
+                 }
+             }
+         }
 diff --git a/quickshell/Modules/DankBar/Widgets/Clock.qml b/quickshell/Modules/DankBar/Widgets/Clock.qml
-index 4b081af..582c248 100644
 --- a/quickshell/Modules/DankBar/Widgets/Clock.qml
 +++ b/quickshell/Modules/DankBar/Widgets/Clock.qml
-@@ -41,7 +41,7 @@ BasePill {
+@@ -41,7 +41,7 @@
                              return String(display).padStart(2, '0').charAt(0);
                          }
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3817,7 +3791,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -56,7 +56,7 @@ BasePill {
+@@ -56,7 +56,7 @@
                              return String(display).padStart(2, '0').charAt(1);
                          }
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3826,7 +3800,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -70,7 +70,7 @@ BasePill {
+@@ -70,7 +70,7 @@
                      StyledText {
                          text: String(systemClock?.date?.getMinutes()).padStart(2, '0').charAt(0)
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3835,7 +3809,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -79,7 +79,7 @@ BasePill {
+@@ -79,7 +79,7 @@
                      StyledText {
                          text: String(systemClock?.date?.getMinutes()).padStart(2, '0').charAt(1)
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3844,7 +3818,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -94,7 +94,7 @@ BasePill {
+@@ -94,7 +94,7 @@
                      StyledText {
                          text: String(systemClock?.date?.getSeconds()).padStart(2, '0').charAt(0)
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3853,7 +3827,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -103,7 +103,7 @@ BasePill {
+@@ -103,7 +103,7 @@
                      StyledText {
                          text: String(systemClock?.date?.getSeconds()).padStart(2, '0').charAt(1)
                          font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -3862,7 +3836,7 @@ index 4b081af..582c248 100644
                          width: Math.round(font.pixelSize * 0.6)
                          horizontalAlignment: Text.AlignHCenter
                          verticalAlignment: Text.AlignBottom
-@@ -232,18 +232,11 @@ BasePill {
+@@ -232,18 +232,11 @@
                  // Yotland: small round dot — same divider as joined pill groups
                  Item {
                      id: middleDot
@@ -3882,7 +3856,7 @@ index 4b081af..582c248 100644
                  }
  
                  Loader {
-@@ -263,7 +256,7 @@ BasePill {
+@@ -263,7 +256,7 @@
                              visible: clockRow.hoursStr.length > 1
                              text: clockRow.hoursStr.charAt(0)
                              font.pixelSize: clockRow.fontSize
@@ -3891,7 +3865,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -271,7 +264,7 @@ BasePill {
+@@ -271,7 +264,7 @@
                          StyledText {
                              text: clockRow.hoursStr.length > 1 ? clockRow.hoursStr.charAt(1) : clockRow.hoursStr.charAt(0)
                              font.pixelSize: clockRow.fontSize
@@ -3900,7 +3874,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -279,7 +272,7 @@ BasePill {
+@@ -279,7 +272,7 @@
                          StyledText {
                              text: ":"
                              font.pixelSize: clockRow.fontSize
@@ -3909,7 +3883,7 @@ index 4b081af..582c248 100644
                              width: Math.ceil(implicitWidth)
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -287,7 +280,7 @@ BasePill {
+@@ -287,7 +280,7 @@
                          StyledText {
                              text: clockRow.minutesStr.charAt(0)
                              font.pixelSize: clockRow.fontSize
@@ -3918,7 +3892,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -295,7 +288,7 @@ BasePill {
+@@ -295,7 +288,7 @@
                          StyledText {
                              text: clockRow.minutesStr.charAt(1)
                              font.pixelSize: clockRow.fontSize
@@ -3927,7 +3901,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -304,7 +297,7 @@ BasePill {
+@@ -304,7 +297,7 @@
                              visible: SettingsData.showSeconds
                              text: ":"
                              font.pixelSize: clockRow.fontSize
@@ -3936,7 +3910,7 @@ index 4b081af..582c248 100644
                              width: Math.ceil(implicitWidth)
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -313,7 +306,7 @@ BasePill {
+@@ -313,7 +306,7 @@
                              visible: SettingsData.showSeconds
                              text: clockRow.secondsStr.charAt(0)
                              font.pixelSize: clockRow.fontSize
@@ -3945,7 +3919,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -322,7 +315,7 @@ BasePill {
+@@ -322,7 +315,7 @@
                              visible: SettingsData.showSeconds
                              text: clockRow.secondsStr.charAt(1)
                              font.pixelSize: clockRow.fontSize
@@ -3954,7 +3928,7 @@ index 4b081af..582c248 100644
                              width: clockRow.digitWidth
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -331,7 +324,7 @@ BasePill {
+@@ -331,7 +324,7 @@
                              visible: !SettingsData.use24HourClock
                              text: clockRow.ampmStr
                              font.pixelSize: clockRow.fontSize
@@ -3963,7 +3937,7 @@ index 4b081af..582c248 100644
                              width: Math.ceil(implicitWidth)
                              horizontalAlignment: Text.AlignHCenter
                          }
-@@ -350,7 +343,7 @@ BasePill {
+@@ -350,7 +343,7 @@
                              return systemClock?.date?.toLocaleDateString(I18n.locale(), "ddd d");
                          }
                          font.pixelSize: clockRow.fontSize
@@ -3973,10 +3947,9 @@ index 4b081af..582c248 100644
                          horizontalAlignment: Text.AlignHCenter
                          anchors.verticalCenter: parent.verticalCenter
 diff --git a/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml b/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
-index 65ce4e2..e1f4a83 100644
 --- a/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
 +++ b/quickshell/Modules/DankBar/Widgets/ControlCenterButton.qml
-@@ -137,7 +137,7 @@ BasePill {
+@@ -137,7 +137,7 @@
              return Theme.primary;
          if (NetworkService.isConnecting && !NetworkService.ethernetConnected)
              return Theme.primary;
@@ -3985,7 +3958,7 @@ index 65ce4e2..e1f4a83 100644
      }
  
      function getIconBlinking(id) {
-@@ -158,16 +158,16 @@ BasePill {
+@@ -158,16 +158,16 @@
  
      function getMicIconColor() {
          if (!AudioService.source?.audio)
@@ -4006,7 +3979,7 @@ index 65ce4e2..e1f4a83 100644
      }
  
      function getBrightnessIconName() {
-@@ -280,12 +280,12 @@ BasePill {
+@@ -280,12 +280,12 @@
  
      function getBatteryIconColor() {
          if (!BatteryService.batteryAvailable)
@@ -4021,7 +3994,7 @@ index 65ce4e2..e1f4a83 100644
      }
  
      function hasPrintJobs() {
-@@ -520,13 +520,13 @@ BasePill {
+@@ -520,13 +520,13 @@
                              color: {
                                  switch (verticalGroupItem.modelData.id) {
                                  case "screenSharing":
@@ -4038,7 +4011,7 @@ index 65ce4e2..e1f4a83 100644
                                  case "battery":
                                      return root.getBatteryIconColor();
                                  case "printer":
-@@ -536,7 +536,7 @@ BasePill {
+@@ -536,7 +536,7 @@
                                  case "doNotDisturb":
                                      return Theme.primary;
                                  default:
@@ -4047,7 +4020,7 @@ index 65ce4e2..e1f4a83 100644
                                  }
                              }
  
-@@ -562,7 +562,7 @@ BasePill {
+@@ -562,7 +562,7 @@
                              text: Math.round((AudioService.sink?.audio?.volume ?? 0) * 100) + "%"
                              reserveText: "100%"
                              font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4056,7 +4029,7 @@ index 65ce4e2..e1f4a83 100644
                              anchors.horizontalCenter: parent.horizontalCenter
                              anchors.top: audioIconV.bottom
                              anchors.topMargin: 2
-@@ -584,7 +584,7 @@ BasePill {
+@@ -584,7 +584,7 @@
                              text: Math.round((AudioService.source?.audio?.volume ?? 0) * 100) + "%"
                              reserveText: "100%"
                              font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4065,7 +4038,7 @@ index 65ce4e2..e1f4a83 100644
                              anchors.horizontalCenter: parent.horizontalCenter
                              anchors.top: micIconV.bottom
                              anchors.topMargin: 2
-@@ -595,7 +595,7 @@ BasePill {
+@@ -595,7 +595,7 @@
                              visible: verticalGroupItem.modelData.id === "brightness"
                              name: root.getBrightnessIconName()
                              size: root.vIconSize
@@ -4074,7 +4047,7 @@ index 65ce4e2..e1f4a83 100644
                              anchors.horizontalCenter: parent.horizontalCenter
                              anchors.top: parent.top
                          }
-@@ -606,7 +606,7 @@ BasePill {
+@@ -606,7 +606,7 @@
                              text: Math.round(getBrightness() * 100) + "%"
                              reserveText: "100%"
                              font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4083,7 +4056,7 @@ index 65ce4e2..e1f4a83 100644
                              anchors.horizontalCenter: parent.horizontalCenter
                              anchors.top: brightnessIconV.bottom
                              anchors.topMargin: 2
-@@ -622,7 +622,7 @@ BasePill {
+@@ -622,7 +622,7 @@
                      DankIcon {
                          name: "settings"
                          size: root.vIconSize
@@ -4092,7 +4065,7 @@ index 65ce4e2..e1f4a83 100644
                          anchors.centerIn: parent
                      }
                  }
-@@ -705,13 +705,13 @@ BasePill {
+@@ -705,13 +705,13 @@
                              color: {
                                  switch (horizontalGroupItem.modelData.id) {
                                  case "screenSharing":
@@ -4109,7 +4082,7 @@ index 65ce4e2..e1f4a83 100644
                                  case "battery":
                                      return root.getBatteryIconColor();
                                  case "printer":
-@@ -721,7 +721,7 @@ BasePill {
+@@ -721,7 +721,7 @@
                                  case "doNotDisturb":
                                      return Theme.primary;
                                  default:
@@ -4118,7 +4091,7 @@ index 65ce4e2..e1f4a83 100644
                                  }
                              }
  
-@@ -760,7 +760,7 @@ BasePill {
+@@ -760,7 +760,7 @@
                                      text: Math.round((AudioService.sink?.audio?.volume ?? 0) * 100) + "%"
                                      reserveText: "100%"
                                      font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4127,7 +4100,7 @@ index 65ce4e2..e1f4a83 100644
                                      anchors.verticalCenter: parent.verticalCenter
                                      width: visible ? implicitWidth : 0
                                  }
-@@ -797,7 +797,7 @@ BasePill {
+@@ -797,7 +797,7 @@
                                      text: Math.round((AudioService.source?.audio?.volume ?? 0) * 100) + "%"
                                      reserveText: "100%"
                                      font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4136,7 +4109,7 @@ index 65ce4e2..e1f4a83 100644
                                      anchors.verticalCenter: parent.verticalCenter
                                      width: visible ? implicitWidth : 0
                                  }
-@@ -824,7 +824,7 @@ BasePill {
+@@ -824,7 +824,7 @@
                                      id: brightnessIcon
                                      name: root.getBrightnessIconName()
                                      size: root.getControlCenterIconSize()
@@ -4145,7 +4118,7 @@ index 65ce4e2..e1f4a83 100644
                                      anchors.verticalCenter: parent.verticalCenter
                                  }
  
-@@ -834,7 +834,7 @@ BasePill {
+@@ -834,7 +834,7 @@
                                      text: Math.round(getBrightness() * 100) + "%"
                                      reserveText: "100%"
                                      font.pixelSize: Theme.barTextSize(root.barThickness, root.barConfig?.fontScale, root.barConfig?.maximizeWidgetText)
@@ -4154,7 +4127,7 @@ index 65ce4e2..e1f4a83 100644
                                      anchors.verticalCenter: parent.verticalCenter
                                      width: visible ? implicitWidth : 0
                                  }
-@@ -846,7 +846,7 @@ BasePill {
+@@ -846,7 +846,7 @@
                  DankIcon {
                      name: "settings"
                      size: root.getControlCenterIconSize()
@@ -4164,10 +4137,9 @@ index 65ce4e2..e1f4a83 100644
                      visible: root.hasNoVisibleIcons()
                  }
 diff --git a/quickshell/Modules/DankBar/Widgets/LauncherButton.qml b/quickshell/Modules/DankBar/Widgets/LauncherButton.qml
-index 892c4b4..92de4e5 100644
 --- a/quickshell/Modules/DankBar/Widgets/LauncherButton.qml
 +++ b/quickshell/Modules/DankBar/Widgets/LauncherButton.qml
-@@ -20,7 +20,7 @@ BasePill {
+@@ -20,7 +20,7 @@
                  mode: SettingsData.launcherLogoMode
                  size: Theme.barIconSize(root.barThickness, SettingsData.launcherLogoSizeOffset, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
                  appsIconSize: Theme.barIconSize(root.barThickness, -4, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
@@ -4177,7 +4149,6 @@ index 892c4b4..92de4e5 100644
                  brightness: SettingsData.launcherLogoBrightness
                  contrast: SettingsData.launcherLogoContrast
 diff --git a/quickshell/Modules/DankBar/Widgets/Media.qml b/quickshell/Modules/DankBar/Widgets/Media.qml
-index 103ff51..cce4088 100644
 --- a/quickshell/Modules/DankBar/Widgets/Media.qml
 +++ b/quickshell/Modules/DankBar/Widgets/Media.qml
 @@ -1,5 +1,6 @@
@@ -4187,7 +4158,7 @@ index 103ff51..cce4088 100644
  import qs.Common
  import qs.Modules.Plugins
  import qs.Services
-@@ -20,7 +21,8 @@ BasePill {
+@@ -20,7 +21,8 @@
          return id.includes("chrome") || id.includes("chromium");
      }
      readonly property bool usePlayerVolume: activePlayer && activePlayer.volumeSupported && !__isChromeBrowser
@@ -4197,10 +4168,32 @@ index 103ff51..cce4088 100644
      property var widgetData: null
      readonly property bool adaptiveWidthEnabled: SettingsData.mediaAdaptiveWidthEnabled
      readonly property int maxTextWidth: {
-@@ -118,306 +120,176 @@ BasePill {
+@@ -118,306 +120,176 @@
          }
      }
  
+-    content: Component {
+-        Item {
+-            id: contentRoot
+-            readonly property real measuredTextWidth: {
+-                if (!root.playerAvailable || root.maxTextWidth <= 0)
+-                    return 0;
+-                // Preserve the fixed-width text slot even if metadata is briefly empty.
+-                if (!root.adaptiveWidthEnabled)
+-                    return root.maxTextWidth;
+-                if (textContainer.displayText.length === 0)
+-                    return 0;
+-                const rawWidth = mediaText.implicitTextWidth;
+-                if (!isFinite(rawWidth) || rawWidth <= 0)
+-                    return 0;
+-                return Math.min(root.maxTextWidth, Math.ceil(rawWidth));
+-            }
+-            readonly property int horizontalContentWidth: {
+-                const controlsWidth = 20 + Theme.spacingXS + 24 + Theme.spacingXS + 20;
+-                const audioVizWidth = 20;
+-                const baseWidth = audioVizWidth + Theme.spacingXS + controlsWidth;
+-                return baseWidth + (measuredTextWidth > 0 ? measuredTextWidth + Theme.spacingXS : 0);
+-            }
 +    // Yotland: a note, one square like every other icon. Pointer on it: name, back, pause, on. Press = pause, right = the player,
 +    // wheel = volume
 +    readonly property string title: MprisController.stableTitle
@@ -4214,10 +4207,27 @@ index 103ff51..cce4088 100644
 +    }
 +    onCentreEndChanged: measure()
 +    onPresentChanged: Qt.callLater(measure)
-+
+ 
+-            implicitWidth: root.playerAvailable ? (root.isVerticalOrientation ? root.currentContentWidth : horizontalContentWidth) : 0
+-            implicitHeight: root.playerAvailable ? root.currentContentHeight : 0
+-            opacity: root.playerAvailable ? 1 : 0
+-
+-            Behavior on opacity {
+-                NumberAnimation {
+-                    duration: Theme.shortDuration
+-                    easing.type: Theme.standardEasing
+-                }
+-            }
 +    visible: present
 +    present: _isPlaying || _isPaused
-+
+ 
+-            Behavior on implicitWidth {
+-                NumberAnimation {
+-                    duration: Theme.mediumDuration
+-                    easing.type: Easing.BezierSpline
+-                    easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+-                }
+-            }
 +    component Key: Canvas { // Lucide's shapes, filled: its font has only the outlines
 +        property string name
 +        property real size
@@ -4244,39 +4254,14 @@ index 103ff51..cce4088 100644
 +            g.stroke();
 +        }
 +    }
-+
-     content: Component {
-         Item {
--            id: contentRoot
--            readonly property real measuredTextWidth: {
--                if (!root.playerAvailable || root.maxTextWidth <= 0)
--                    return 0;
--                // Preserve the fixed-width text slot even if metadata is briefly empty.
--                if (!root.adaptiveWidthEnabled)
--                    return root.maxTextWidth;
--                if (textContainer.displayText.length === 0)
--                    return 0;
--                const rawWidth = mediaText.implicitTextWidth;
--                if (!isFinite(rawWidth) || rawWidth <= 0)
--                    return 0;
--                return Math.min(root.maxTextWidth, Math.ceil(rawWidth));
--            }
--            readonly property int horizontalContentWidth: {
--                const controlsWidth = 20 + Theme.spacingXS + 24 + Theme.spacingXS + 20;
--                const audioVizWidth = 20;
--                const baseWidth = audioVizWidth + Theme.spacingXS + controlsWidth;
--                return baseWidth + (measuredTextWidth > 0 ? measuredTextWidth + Theme.spacingXS : 0);
--            }
--
--            implicitWidth: root.playerAvailable ? (root.isVerticalOrientation ? root.currentContentWidth : horizontalContentWidth) : 0
--            implicitHeight: root.playerAvailable ? root.currentContentHeight : 0
--            opacity: root.playerAvailable ? 1 : 0
--
--            Behavior on opacity {
+ 
+-            Behavior on implicitHeight {
 -                NumberAnimation {
 -                    duration: Theme.shortDuration
 -                    easing.type: Theme.standardEasing
 -                }
++    content: Component {
++        Item {
 +            id: body
 +            readonly property bool pointed: hover.hovered
 +            onPointedChanged: root.measure()
@@ -4290,21 +4275,7 @@ index 103ff51..cce4088 100644
 +            HoverHandler {
 +                id: hover
 +                margin: Theme.spacingXS
-             }
--
--            Behavior on implicitWidth {
--                NumberAnimation {
--                    duration: Theme.mediumDuration
--                    easing.type: Easing.BezierSpline
--                    easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
--                }
--            }
--
--            Behavior on implicitHeight {
--                NumberAnimation {
--                    duration: Theme.shortDuration
--                    easing.type: Theme.standardEasing
--                }
++            }
 +            MouseArea {
 +                anchors.fill: parent
 +                anchors.margins: -Theme.spacingXS
@@ -4335,20 +4306,7 @@ index 103ff51..cce4088 100644
 -                        size: 20
 -                        color: Theme.widgetIconColor
 -                        visible: !CavaService.cavaAvailable || !SettingsData.audioVisualizerEnabled
-+            Item { // comes out from behind the note, goes back in
-+                id: name
-+                readonly property real full: Math.ceil(words.width + body.em * 0.7)
-+                width: body.named && root.title && body.room > body.em * 3 ? full : 0
-+                height: root.widgetThickness
-+                anchors.verticalCenter: parent.verticalCenter
-+                clip: width < full
-+                opacity: body.named ? 1 : 0
-+                visible: width > 0
-+                Behavior on width {
-+                    NumberAnimation {
-+                        duration: Tokens.calm
-+                        easing.type: Easing.OutCubic
-                     }
+-                    }
 -
 -                    MouseArea {
 -                        anchors.fill: parent
@@ -4366,12 +4324,8 @@ index 103ff51..cce4088 100644
 -                            }
 -                            root.clicked();
 -                        }
-+                }
-+                Behavior on opacity {
-+                    NumberAnimation {
-+                        duration: Tokens.calm
-                     }
-                 }
+-                    }
+-                }
 -
 -                Rectangle {
 -                    width: 24
@@ -4387,19 +4341,7 @@ index 103ff51..cce4088 100644
 -                        name: root._isPlaying ? "pause" : "play_arrow"
 -                        size: 14
 -                        color: Theme.widgetTextColor
-+                Row {
-+                    id: words
-+                    spacing: body.em * 0.55
-+                    anchors.verticalCenter: parent.verticalCenter
-+                    StyledText {
-+                        id: song
-+                        width: Math.min(implicitWidth, body.room)
-+                        elide: Text.ElideRight
-+                        wrapMode: Text.NoWrap
-+                        text: root.title
-+                        font.pixelSize: body.em
-+                        color: Theme.barInk(root.section, Theme.widgetTextColor)
-                     }
+-                    }
 -
 -                    MouseArea {
 -                        anchors.fill: parent
@@ -4417,30 +4359,40 @@ index 103ff51..cce4088 100644
 -                                MprisController.next();
 -                            }
 -                        }
-+                    StyledText {
-+                        readonly property real rest: body.room - song.width - words.spacing
-+                        visible: root.artist !== "" && rest >= Math.min(implicitWidth, body.em * 6) // whole, or enough of it to know who
-+                        width: Math.min(implicitWidth, rest)
-+                        elide: Text.ElideRight
-+                        wrapMode: Text.NoWrap
-+                        text: root.artist
-+                        font.pixelSize: body.em
-+                        color: Theme.barInk(root.section, Theme.widgetTextColor)
-+                        opacity: 0.62
++            Item { // comes out from behind the note, goes back in
++                id: name
++                readonly property real full: Math.ceil(words.width + body.em * 0.7)
++                width: body.named && root.title && body.room > body.em * 3 ? full : 0
++                height: root.widgetThickness
++                anchors.verticalCenter: parent.verticalCenter
++                clip: width < full
++                opacity: body.named ? 1 : 0
++                visible: width > 0
++                Behavior on width {
++                    NumberAnimation {
++                        duration: Tokens.calm
++                        easing.type: Easing.OutCubic
++                    }
++                }
++                Behavior on opacity {
++                    NumberAnimation {
++                        duration: Tokens.calm
                      }
                  }
-             }
- 
+-            }
+-
 -            Row {
 -                id: mediaRow
 -                visible: !root.isVerticalOrientation
 -                anchors.centerIn: parent
 -                spacing: Theme.spacingXS
 -
--                Row {
+                 Row {
 -                    id: mediaInfo
 -                    spacing: Theme.spacingXS
--                    anchors.verticalCenter: parent.verticalCenter
++                    id: words
++                    spacing: body.em * 0.55
+                     anchors.verticalCenter: parent.verticalCenter
 -
 -                    Item {
 -                        width: 20
@@ -4459,21 +4411,29 @@ index 103ff51..cce4088 100644
 -                            color: Theme.widgetIconColor
 -                            visible: !CavaService.cavaAvailable || !SettingsData.audioVisualizerEnabled
 -                        }
-+            Item {
-+                id: keys
-+                anchors.left: name.right
-+                width: body.pointed ? row.width + body.em * 0.7 : 0
-+                height: root.widgetThickness
-+                anchors.verticalCenter: parent.verticalCenter
-+                clip: true
-+                opacity: body.pointed ? 1 : 0
-+                visible: width > 0
-+                Behavior on width {
-+                    NumberAnimation {
-+                        duration: Tokens.quick
-+                        easing.type: Easing.OutCubic
++                    StyledText {
++                        id: song
++                        width: Math.min(implicitWidth, body.room)
++                        elide: Text.ElideRight
++                        wrapMode: Text.NoWrap
++                        text: root.title
++                        font.pixelSize: body.em
++                        color: Theme.barInk(root.section, Theme.widgetTextColor)
++                    }
++                    StyledText {
++                        readonly property real rest: body.room - song.width - words.spacing
++                        visible: root.artist !== "" && rest >= Math.min(implicitWidth, body.em * 6) // whole, or enough of it to know who
++                        width: Math.min(implicitWidth, rest)
++                        elide: Text.ElideRight
++                        wrapMode: Text.NoWrap
++                        text: root.artist
++                        font.pixelSize: body.em
++                        color: Theme.barInk(root.section, Theme.widgetTextColor)
++                        opacity: 0.62
                      }
--
++                }
++            }
+ 
 -                    Rectangle {
 -                        id: textContainer
 -                        readonly property string cachedIdentity: activePlayer ? (activePlayer.identity || "") : ""
@@ -4529,6 +4489,20 @@ index 103ff51..cce4088 100644
 -                                root.clicked();
 -                            }
 -                        }
++            Item {
++                id: keys
++                anchors.left: name.right
++                width: body.pointed ? row.width + body.em * 0.7 : 0
++                height: root.widgetThickness
++                anchors.verticalCenter: parent.verticalCenter
++                clip: true
++                opacity: body.pointed ? 1 : 0
++                visible: width > 0
++                Behavior on width {
++                    NumberAnimation {
++                        duration: Tokens.quick
++                        easing.type: Easing.OutCubic
++                    }
 +                }
 +                Behavior on opacity {
 +                    NumberAnimation {
@@ -4653,10 +4627,9 @@ index 103ff51..cce4088 100644
                  }
              }
 diff --git a/quickshell/Modules/DankBar/Widgets/NotificationCenterButton.qml b/quickshell/Modules/DankBar/Widgets/NotificationCenterButton.qml
-index a7a41d1..4224ceb 100644
 --- a/quickshell/Modules/DankBar/Widgets/NotificationCenterButton.qml
 +++ b/quickshell/Modules/DankBar/Widgets/NotificationCenterButton.qml
-@@ -20,14 +20,14 @@ BasePill {
+@@ -20,14 +20,14 @@
                  anchors.centerIn: parent
                  name: SessionData.doNotDisturb ? "notifications_off" : "notifications"
                  size: Theme.barIconSize(root.barThickness, -4, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
@@ -4674,10 +4647,9 @@ index a7a41d1..4224ceb 100644
                  anchors.top: notifIcon.top
                  visible: root.hasUnread
 diff --git a/quickshell/Modules/DankBar/Widgets/PrivacyIndicator.qml b/quickshell/Modules/DankBar/Widgets/PrivacyIndicator.qml
-index a09aa55..7f1ecf7 100644
 --- a/quickshell/Modules/DankBar/Widgets/PrivacyIndicator.qml
 +++ b/quickshell/Modules/DankBar/Widgets/PrivacyIndicator.qml
-@@ -4,243 +4,32 @@ import qs.Modules.Plugins
+@@ -4,243 +4,32 @@
  import qs.Services
  import qs.Widgets
  
@@ -4827,10 +4799,7 @@ index a09aa55..7f1ecf7 100644
 -                    visible: root.showMicIcon || PrivacyService.microphoneActive
 -                    anchors.verticalCenter: parent.verticalCenter
 -
-+                spacing: root.seamGap
-+                Repeater {
-+                    model: root.on
-                     DankIcon {
+-                    DankIcon {
 -                        name: {
 -                            const sourceAudio = AudioService.source?.audio;
 -                            const muted = !sourceAudio || sourceAudio.muted || sourceAudio.volume === 0.0;
@@ -4842,12 +4811,8 @@ index a09aa55..7f1ecf7 100644
 -                        color: PrivacyService.microphoneActive ? Theme.error : Theme.surfaceText
 -                        filled: PrivacyService.microphoneActive
 -                        anchors.centerIn: parent
-+                        required property string modelData
-+                        name: modelData
-+                        size: root.iconBox
-+                        color: Theme.barInk(root.section, Theme.widgetIconColor)
-                     }
-                 }
+-                    }
+-                }
 -
 -                Item {
 -                    width: 18
@@ -4873,8 +4838,16 @@ index a09aa55..7f1ecf7 100644
 -                        anchors.rightMargin: -2
 -                        anchors.topMargin: -1
 -                        visible: PrivacyService.cameraActive
--                    }
--                }
++                spacing: root.seamGap
++                Repeater {
++                    model: root.on
++                    DankIcon {
++                        required property string modelData
++                        name: modelData
++                        size: root.iconBox
++                        color: Theme.barInk(root.section, Theme.widgetIconColor)
+                     }
+                 }
 -
 -                Item {
 -                    width: 18
@@ -4938,10 +4911,9 @@ index a09aa55..7f1ecf7 100644
          }
      }
 diff --git a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
-index f46f467..7516dfb 100644
 --- a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
 +++ b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
-@@ -32,11 +32,10 @@ BasePill {
+@@ -32,11 +32,10 @@
          return envValue ? envValue.split(",").map(id => id.trim().toLowerCase()) : [];
      }
      readonly property var allTrayItems: {
@@ -4955,7 +4927,7 @@ index f46f467..7516dfb 100644
              return !hiddenTrayIds.includes(itemId.toLowerCase());
          });
      }
-@@ -49,7 +48,12 @@ BasePill {
+@@ -49,7 +48,12 @@
          return `${id}::${tooltipTitle}`;
      }
  
@@ -4968,7 +4940,7 @@ index f46f467..7516dfb 100644
          let icon = trayItem && trayItem.icon;
          if (typeof icon === 'string' || icon instanceof String) {
              if (icon === "")
-@@ -415,6 +419,10 @@ BasePill {
+@@ -415,6 +419,10 @@
          }
      }
  
@@ -4979,7 +4951,7 @@ index f46f467..7516dfb 100644
      readonly property real trayItemSize: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale) + (seamless ? iconBox - Theme.barIconSize(barThickness, undefined, barConfig?.maximizeWidgetIcons, barConfig?.iconScale) : 6)
  
      readonly property real minTooltipY: {
-@@ -536,20 +544,27 @@ BasePill {
+@@ -536,20 +544,27 @@
                          IconImage {
                              id: iconImg
                              anchors.centerIn: parent
@@ -5010,7 +4982,7 @@ index f46f467..7516dfb 100644
  
                          StyledText {
                              anchors.centerIn: parent
-@@ -561,7 +576,7 @@ BasePill {
+@@ -561,7 +576,7 @@
                                  return itemId.charAt(0).toUpperCase();
                              }
                              font.pixelSize: 10
@@ -5019,7 +4991,7 @@ index f46f467..7516dfb 100644
                          }
  
                          DankRipple {
-@@ -666,7 +681,7 @@ BasePill {
+@@ -666,7 +681,7 @@
                          anchors.centerIn: parent
                          name: root.toggleIconName()
                          size: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
@@ -5028,7 +5000,7 @@ index f46f467..7516dfb 100644
                      }
  
                      DankRipple {
-@@ -746,20 +761,27 @@ BasePill {
+@@ -746,20 +761,27 @@
                  IconImage {
                      id: inlineIconImg
                      anchors.centerIn: parent
@@ -5059,7 +5031,7 @@ index f46f467..7516dfb 100644
  
                  StyledText {
                      anchors.centerIn: parent
-@@ -771,7 +793,7 @@ BasePill {
+@@ -771,7 +793,7 @@
                          return itemId.charAt(0).toUpperCase();
                      }
                      font.pixelSize: 10
@@ -5068,7 +5040,7 @@ index f46f467..7516dfb 100644
                  }
  
                  DankRipple {
-@@ -868,20 +890,27 @@ BasePill {
+@@ -868,20 +890,27 @@
                  IconImage {
                      id: iconImg
                      anchors.centerIn: parent
@@ -5099,7 +5071,7 @@ index f46f467..7516dfb 100644
  
                  StyledText {
                      anchors.centerIn: parent
-@@ -893,7 +922,7 @@ BasePill {
+@@ -893,7 +922,7 @@
                          return itemId.charAt(0).toUpperCase();
                      }
                      font.pixelSize: 10
@@ -5108,7 +5080,7 @@ index f46f467..7516dfb 100644
                  }
  
                  DankRipple {
-@@ -1015,7 +1044,7 @@ BasePill {
+@@ -1015,7 +1044,7 @@
                          anchors.centerIn: parent
                          name: root.toggleIconName()
                          size: Theme.barIconSize(root.barThickness, undefined, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
@@ -5117,7 +5089,7 @@ index f46f467..7516dfb 100644
                      }
  
                      DankRipple {
-@@ -1411,20 +1440,27 @@ BasePill {
+@@ -1411,20 +1440,27 @@
                              IconImage {
                                  id: menuIconImg
                                  anchors.centerIn: parent
@@ -5148,7 +5120,7 @@ index f46f467..7516dfb 100644
  
                              StyledText {
                                  anchors.centerIn: parent
-@@ -1436,7 +1472,7 @@ BasePill {
+@@ -1436,7 +1472,7 @@
                                      return itemId.charAt(0).toUpperCase();
                                  }
                                  font.pixelSize: 10
@@ -5157,7 +5129,7 @@ index f46f467..7516dfb 100644
                              }
  
                              MouseArea {
-@@ -1915,7 +1951,7 @@ BasePill {
+@@ -1915,7 +1951,7 @@
                                          return root.isManualHiddenTrayItem(menuRoot.trayItem) ? "visibility" : "visibility_off";
                                      }
                                      size: Theme.iconSizeSmall
@@ -5166,7 +5138,7 @@ index f46f467..7516dfb 100644
                                  }
  
                                  MouseArea {
-@@ -1962,14 +1998,14 @@ BasePill {
+@@ -1962,14 +1998,14 @@
                                      DankIcon {
                                          name: "arrow_back"
                                          size: Theme.iconSizeSmall
@@ -5183,7 +5155,7 @@ index f46f467..7516dfb 100644
                                          anchors.verticalCenter: parent.verticalCenter
                                      }
                                  }
-@@ -2103,7 +2139,7 @@ BasePill {
+@@ -2103,7 +2139,7 @@
                                                  anchors.centerIn: parent
                                                  name: "chevron_right"
                                                  size: Theme.iconSizeSmall - 2
@@ -5193,8 +5165,6 @@ index f46f467..7516dfb 100644
                                          }
                                      }
 diff --git a/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml b/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml
-new file mode 100644
-index 0000000..2d61349
 --- /dev/null
 +++ b/quickshell/Modules/DankBar/Widgets/WorkspaceOutlines.qml
 @@ -0,0 +1,140 @@
@@ -5339,10 +5309,9 @@ index 0000000..2d61349
 +    }
 +}
 diff --git a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
-index c73ca7f..fe1bfdf 100644
 --- a/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
 +++ b/quickshell/Modules/DankBar/Widgets/WorkspaceSwitcher.qml
-@@ -643,7 +643,8 @@ Item {
+@@ -643,7 +643,8 @@
  
      readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
      readonly property real padding: (root.barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap((root.barConfig?.widgetPadding ?? 12) * (widgetHeight / 30), dpr)
@@ -5352,7 +5321,7 @@ index c73ca7f..fe1bfdf 100644
      readonly property real visualHeight: isVertical ? (workspaceRow.implicitHeight + padding * 2) : widgetHeight
      readonly property real appIconSize: Theme.barIconSize(barThickness, -6 + SettingsData.workspaceAppIconSizeOffset, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
  
-@@ -977,6 +978,10 @@ Item {
+@@ -977,6 +978,10 @@
                  }
                  break;
              case Qt.LeftButton:
@@ -5363,7 +5332,7 @@ index c73ca7f..fe1bfdf 100644
                  const idx = root.findClosestWorkspaceIndex(rootPos.x, rootPos.y);
                  if (idx >= 0)
                      root.switchToWorkspaceByModelData(root.workspaceList[idx]);
-@@ -1032,6 +1037,19 @@ Item {
+@@ -1032,6 +1037,19 @@
          }
      }
  
@@ -5383,7 +5352,7 @@ index c73ca7f..fe1bfdf 100644
      Flow {
          id: workspaceRow
  
-@@ -1090,7 +1108,7 @@ Item {
+@@ -1090,7 +1108,7 @@
          Repeater {
              id: workspaceRepeater
              model: ScriptModel {
@@ -5393,7 +5362,6 @@ index c73ca7f..fe1bfdf 100644
  
              Item {
 diff --git a/quickshell/Modules/DankDash/DankDashPopout.qml b/quickshell/Modules/DankDash/DankDashPopout.qml
-index b262848..4496dcb 100644
 --- a/quickshell/Modules/DankDash/DankDashPopout.qml
 +++ b/quickshell/Modules/DankDash/DankDashPopout.qml
 @@ -1,4 +1,5 @@
@@ -5402,7 +5370,7 @@ index b262848..4496dcb 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -66,7 +67,7 @@ DankPopout {
+@@ -66,7 +67,7 @@
          }
      }
  
@@ -5411,7 +5379,7 @@ index b262848..4496dcb 100644
      popupHeight: contentLoader.item ? contentLoader.item.implicitHeight : 500
      triggerWidth: 80
      screen: triggerScreen
-@@ -213,7 +214,7 @@ DankPopout {
+@@ -213,7 +214,7 @@
                  onClicked: root.__hideDropdowns()
              }
  
@@ -5420,7 +5388,7 @@ index b262848..4496dcb 100644
              implicitHeight: contentColumn.height + Theme.spacingM * 2
              color: "transparent"
              focus: true
-@@ -294,7 +295,7 @@ DankPopout {
+@@ -294,7 +295,7 @@
                      // height on `visible` collapses the bar between opens and resizes the surface
                      // mid-animation. Gate on data only. The bar also hides entirely when the
                      // current view's tab isn't in the visible set (e.g. IPC-opened hidden tab).
@@ -5430,7 +5398,6 @@ index b262848..4496dcb 100644
                      height: showTabs ? 48 : 0
                      visible: showTabs
 diff --git a/quickshell/Modules/DankDash/OverviewTab.qml b/quickshell/Modules/DankDash/OverviewTab.qml
-index 7304e7b..08a3aec 100644
 --- a/quickshell/Modules/DankDash/OverviewTab.qml
 +++ b/quickshell/Modules/DankDash/OverviewTab.qml
 @@ -1,99 +1,161 @@
@@ -5481,11 +5448,22 @@ index 7304e7b..08a3aec 100644
 +        const n = {};
 +        for (let i = 0; i < 42; i++) new Set(on(plus(start, i)).map(e => e.title)).forEach(t => n[t] = (n[t] ?? 0) + 1);
 +        return n;
-     }
++    }
 +    function special(d) { return on(d).some(e => usual[e.title] <= 10); }
 +    function load() { if (!CalendarService.calendarAvailable) CalendarService.recheck(); if (CalendarService.calendarAvailable) CalendarService.loadEvents(plus(start, -7), plus(start, 56)); }
 +    onStartChanged: load()
 +    Component.onCompleted: load()
++
++    function handleKeyEvent(e) {
++        const step = { [Qt.Key_H]: -1, [Qt.Key_Left]: -1, [Qt.Key_L]: 1, [Qt.Key_Right]: 1, [Qt.Key_K]: -7, [Qt.Key_Up]: -7, [Qt.Key_J]: 7, [Qt.Key_Down]: 7 }[e.key];
++        if (step) day = plus(day, step);
++        else if (e.key === Qt.Key_PageUp) month(-1);
++        else if (e.key === Qt.Key_PageDown) month(1);
++        else if (e.key === Qt.Key_T) day = new Date();
++        else if (e.key === Qt.Key_Space) agenda = !agenda;
++        else return false;
++        return true;
+     }
  
 -    Item {
 -        anchors.fill: parent
@@ -5497,17 +5475,7 @@ index 7304e7b..08a3aec 100644
 -            height: 180
 -            live: root.live
 -        }
-+    function handleKeyEvent(e) {
-+        const step = { [Qt.Key_H]: -1, [Qt.Key_Left]: -1, [Qt.Key_L]: 1, [Qt.Key_Right]: 1, [Qt.Key_K]: -7, [Qt.Key_Up]: -7, [Qt.Key_J]: 7, [Qt.Key_Down]: 7 }[e.key];
-+        if (step) day = plus(day, step);
-+        else if (e.key === Qt.Key_PageUp) month(-1);
-+        else if (e.key === Qt.Key_PageDown) month(1);
-+        else if (e.key === Qt.Key_T) day = new Date();
-+        else if (e.key === Qt.Key_Space) agenda = !agenda;
-+        else return false;
-+        return true;
-+    }
- 
+-
 -        // Weather - top middle-left (narrower)
 -        WeatherOverviewCard {
 -            x: SettingsData.weatherEnabled ? parent.width * 0.2 - Theme.spacingM : 0
@@ -5516,9 +5484,18 @@ index 7304e7b..08a3aec 100644
 -            height: 100
 -            visible: SettingsData.weatherEnabled
 -            live: root.live
+-
+-            onClicked: root.switchToWeatherTab()
+-        }
 +    SystemClock { id: clock; precision: SystemClock.Minutes }
  
--            onClicked: root.switchToWeatherTab()
+-        // UserInfo - top middle-right (extend when weather disabled)
+-        UserInfoCard {
+-            x: SettingsData.weatherEnabled ? parent.width * 0.5 : parent.width * 0.2 - Theme.spacingM
+-            y: 0
+-            width: SettingsData.weatherEnabled ? parent.width * 0.5 : parent.width * 0.8 + Theme.spacingM
+-            height: 100
+-            live: root.live
 -        }
 +    component Say: StyledText { font.pixelSize: Tokens.text; color: Theme.surfaceText }
 +    component Hint: StyledText { font.pixelSize: Tokens.small; color: Theme.surfaceVariantText }
@@ -5539,18 +5516,6 @@ index 7304e7b..08a3aec 100644
 +        Say { anchors.left: at.right; anchors.right: parent.right; anchors.rightMargin: Tokens.pad; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; text: ev.entry.title }
 +    }
  
--        // UserInfo - top middle-right (extend when weather disabled)
--        UserInfoCard {
--            x: SettingsData.weatherEnabled ? parent.width * 0.5 : parent.width * 0.2 - Theme.spacingM
--            y: 0
--            width: SettingsData.weatherEnabled ? parent.width * 0.5 : parent.width * 0.8 + Theme.spacingM
--            height: 100
--            live: root.live
--        }
-+    Column {
-+        id: col
-+        width: parent.width
- 
 -        // SystemMonitor - middle left (narrow and shorter)
 -        SystemMonitorCard {
 -            x: 0
@@ -5558,6 +5523,10 @@ index 7304e7b..08a3aec 100644
 -            width: parent.width * 0.2 - Theme.spacingM * 2
 -            height: 220
 -            live: root.live
++    Column {
++        id: col
++        width: parent.width
++
 +        Item {
 +            width: parent.width
 +            height: Tokens.row
@@ -5586,19 +5555,13 @@ index 7304e7b..08a3aec 100644
 -                CalendarOverviewCard {
 -                    onCloseDash: root.closeDash()
 -                    onNavFocusRequested: root.navFocusRequested()
--                }
 +        Grid {
 +            visible: !root.agenda
 +            columns: 7
 +            Repeater {
 +                model: 7
 +                Hint { required property int index; width: root.cell; height: root.cell * 0.8; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: Qt.locale().dayName((root.first + index) % 7, Locale.NarrowFormat) }
-             }
--
--            DankSpinner {
--                anchors.centerIn: parent
--                size: 32
--                visible: calendarLoader.status === Loader.Loading
++            }
 +            Repeater {
 +                model: 42
 +                Item {
@@ -5620,22 +5583,18 @@ index 7304e7b..08a3aec 100644
 +                        Rectangle { visible: root.special(c.d); width: 3; height: 3; radius: 2; color: parent.today ? Theme.surfaceContainer : Theme.surfaceText; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3 }
 +                    }
 +                    MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.day = c.d }
-+                }
+                 }
              }
-         }
++        }
  
--        // Media - bottom right (narrow and taller)
--        MediaOverviewCard {
--            x: parent.width * 0.8
--            y: 100 + Theme.spacingM
--            width: parent.width * 0.2
--            height: 300
--            live: root.live
+-            DankSpinner {
+-                anchors.centerIn: parent
+-                size: 32
+-                visible: calendarLoader.status === Loader.Loading
 +        Item { width: 1; height: Tokens.pad; visible: !root.agenda }
 +        Rectangle { visible: !root.agenda; x: Tokens.pad; width: parent.width - 2 * Tokens.pad; height: 1; color: Theme.withAlpha(Theme.surfaceText, 0.1) }
 +        Item { width: 1; height: Tokens.pad / 2; visible: !root.agenda }
- 
--            onClicked: root.switchToMediaTab()
++
 +        Repeater { model: root.agenda ? [] : root.on(root.day); Event { required property var modelData; entry: modelData } }
 +        Repeater {
 +            model: root.agenda ? 14 : 0
@@ -5648,8 +5607,18 @@ index 7304e7b..08a3aec 100644
 +                width: col.width
 +                Hint { leftPadding: Tokens.pad; topPadding: Tokens.pad; text: ahead.index === 0 ? "Today" : ahead.index === 1 ? "Tomorrow" : ahead.d.toLocaleDateString(Qt.locale(), "dddd d") }
 +                Repeater { model: ahead.events; Event { required property var modelData; entry: modelData } }
-+            }
-+        }
+             }
+         }
+-
+-        // Media - bottom right (narrow and taller)
+-        MediaOverviewCard {
+-            x: parent.width * 0.8
+-            y: 100 + Theme.spacingM
+-            width: parent.width * 0.2
+-            height: 300
+-            live: root.live
+-
+-            onClicked: root.switchToMediaTab()
 +        Hint {
 +            visible: !CalendarService.calendarAvailable || (!root.agenda && root.on(root.day).length === 0)
 +            x: Tokens.pad
@@ -5667,10 +5636,9 @@ index 7304e7b..08a3aec 100644
      }
  }
 diff --git a/quickshell/Modules/Dock/DockAppButton.qml b/quickshell/Modules/Dock/DockAppButton.qml
-index eb214c0..2ffeeb9 100644
 --- a/quickshell/Modules/Dock/DockAppButton.qml
 +++ b/quickshell/Modules/Dock/DockAppButton.qml
-@@ -43,7 +43,7 @@ Item {
+@@ -43,7 +43,7 @@
      readonly property bool coreIconHasCustomColor: coreIconColorOverride !== "" && coreIconColorOverride !== "primary" && coreIconColorOverride !== "surface"
      readonly property color effectiveCoreIconColor: {
          if (coreIconColorOverride === "primary")
@@ -5679,7 +5647,7 @@ index eb214c0..2ffeeb9 100644
          if (coreIconColorOverride === "surface")
              return Theme.surfaceText;
          if (coreIconColorOverride !== "")
-@@ -638,7 +638,7 @@ Item {
+@@ -638,7 +638,7 @@
  
                          if (appData.type !== "grouped" || appData.windowCount === 1) {
                              if (isWindowFocused) {
@@ -5688,7 +5656,7 @@ index eb214c0..2ffeeb9 100644
                              }
                              return Theme.surfaceTextSecondary;
                          }
-@@ -646,7 +646,7 @@ Item {
+@@ -646,7 +646,7 @@
                          if (appData.type === "grouped" && appData.windowCount > 1) {
                              const groupToplevels = getGroupedToplevels();
                              if (index < groupToplevels.length && groupToplevels[index].activated) {
@@ -5697,7 +5665,7 @@ index eb214c0..2ffeeb9 100644
                              }
                          }
  
-@@ -698,7 +698,7 @@ Item {
+@@ -698,7 +698,7 @@
  
                          if (appData.type !== "grouped" || appData.windowCount === 1) {
                              if (isWindowFocused) {
@@ -5706,7 +5674,7 @@ index eb214c0..2ffeeb9 100644
                              }
                              return Theme.surfaceTextSecondary;
                          }
-@@ -706,7 +706,7 @@ Item {
+@@ -706,7 +706,7 @@
                          if (appData.type === "grouped" && appData.windowCount > 1) {
                              const groupToplevels = getGroupedToplevels();
                              if (index < groupToplevels.length && groupToplevels[index].activated) {
@@ -5716,7 +5684,6 @@ index eb214c0..2ffeeb9 100644
                          }
  
 diff --git a/quickshell/Modules/Dock/DockBody.qml b/quickshell/Modules/Dock/DockBody.qml
-index f4cce8a..acfb06a 100644
 --- a/quickshell/Modules/Dock/DockBody.qml
 +++ b/quickshell/Modules/Dock/DockBody.qml
 @@ -1,5 +1,6 @@
@@ -5726,7 +5693,7 @@ index f4cce8a..acfb06a 100644
  import QtQuick.Shapes
  import Quickshell.Hyprland
  import qs.Common
-@@ -375,11 +376,12 @@ Item {
+@@ -375,11 +376,12 @@
          if (hiddenForFullscreen || !SettingsData.showDock)
              return false;
  
@@ -5743,7 +5710,7 @@ index f4cce8a..acfb06a 100644
  
      onContextMenuOpenChanged: {
          if (!contextMenuOpen && autoHide && !dockMouseArea.containsMouse) {
-@@ -388,14 +390,21 @@ Item {
+@@ -388,14 +390,21 @@
          }
      }
  
@@ -5767,7 +5734,7 @@ index f4cce8a..acfb06a 100644
      onWidthChanged: dock._syncDockChromeState()
      onHeightChanged: dock._syncDockChromeState()
      onVisibleChanged: dock._syncDockChromeState()
-@@ -446,8 +455,8 @@ Item {
+@@ -446,8 +455,8 @@
  
      readonly property real blurX: dockBackground.x + dockContainer.x + dockMouseArea.x + dockCore.x + dockSlide.x
      readonly property real blurY: dockBackground.y + dockContainer.y + dockMouseArea.y + dockCore.y + dockSlide.y
@@ -5778,7 +5745,7 @@ index f4cce8a..acfb06a 100644
      readonly property real blurRadius: dock.usesConnectedFrameChrome ? Theme.connectedCornerRadius : dock.surfaceRadius
  
      Item {
-@@ -731,30 +740,47 @@ Item {
+@@ -731,30 +740,47 @@
                      height: implicitHeight
  
                      // Avoid an offscreen texture seam where the connected dock meets the frame.
@@ -5847,7 +5814,6 @@ index f4cce8a..acfb06a 100644
  
                      // Sync dockBackground geometry to ConnectedModeState
 diff --git a/quickshell/Modules/Lock/LockScreenContent.qml b/quickshell/Modules/Lock/LockScreenContent.qml
-index bf8b896..266c03d 100644
 --- a/quickshell/Modules/Lock/LockScreenContent.qml
 +++ b/quickshell/Modules/Lock/LockScreenContent.qml
 @@ -1,17 +1,17 @@
@@ -5870,7 +5836,7 @@ index bf8b896..266c03d 100644
  import qs.DankCommon.Session
  import "../../DankCommon/Common/LayoutCodes.js" as LayoutCodes
  import "../../Common/KeyUtils.js" as KeyUtils
-@@ -20,12 +20,6 @@ Item {
+@@ -20,12 +20,6 @@
      id: root
      readonly property var log: Log.scoped("LockScreenContent")
  
@@ -5883,20 +5849,19 @@ index bf8b896..266c03d 100644
      property string passwordBuffer: ""
      property bool demoMode: false
      property var pam: demoPam
-@@ -38,15 +32,38 @@ Item {
+@@ -38,15 +32,42 @@
      property bool lockerReadySent: false
      property bool lockerReadyArmed: false
      property var sessionLock: null
 -    readonly property bool hasCustomWallpaper: SettingsData.lockScreenWallpaperPath !== ""
 -    readonly property string lockFontFamily: SettingsData.lockScreenFontFamily
--
+ 
 -    component ClockDigitText: StyledText {
 -        font.pixelSize: 96
 -        font.weight: Font.Medium
 -        color: "white"
 -        horizontalAlignment: Text.AlignHCenter
 -        font.family: root.lockFontFamily !== "" ? root.lockFontFamily : resolvedFontFamily
-+
 +    // for the parts: a hundredth of the screen, sizes in it (never under his text size), the layout, what lies where
 +    readonly property real u: Math.min(width, height * 16 / 9) / 100
 +    readonly property string layout: {
@@ -5906,7 +5871,11 @@ index bf8b896..266c03d 100644
 +    }
 +    readonly property Item pictureItem: picturePart
 +    readonly property Item passwordItem: passwordBox
-+    readonly property real boxTop: Math.round(height - Math.max(u * 5.4, (keyboardController.keyboard?.height ?? 0) + u) - passwordBox.height)
++    // Sizes and places after GNOME's login (gnome-size): clock 6.25 % of the
++    // width, its digits from 29.4 % of the height; the field's middle at 58.7 %, higher only to clear the on-screen keyboard
++    readonly property int px: size(0.98) // the field's letters
++    readonly property int gap: Math.round(px * 0.85) // edge to lock, the lock itself, lock to letters
++    readonly property real boxTop: Math.round(Math.min(height * 0.587 - passwordBox.height / 2, height - (keyboardController.keyboard?.height ?? 0) - u - passwordBox.height))
 +    readonly property bool wrong: pamState === "fail" && !(pam?.lockMessage?.length > 0) // said in the box, where the word stood
 +
 +    function size(k) {
@@ -5931,7 +5900,7 @@ index bf8b896..266c03d 100644
      }
  
      signal unlockRequested
-@@ -80,8 +97,6 @@ Item {
+@@ -80,8 +101,6 @@
              return I18n.tr("Authentication error - try again");
          if (root.pamState === "max")
              return I18n.tr("Too many attempts - locked out");
@@ -5940,7 +5909,7 @@ index bf8b896..266c03d 100644
          if (pam.fprintState === "error")
              return I18n.tr("Fingerprint error");
          if (pam.fprintState === "max")
-@@ -111,7 +126,6 @@ Item {
+@@ -111,7 +130,6 @@
      }
  
      Component.onCompleted: {
@@ -5948,7 +5917,7 @@ index bf8b896..266c03d 100644
          UserInfoService.getUserInfo();
  
          if (CompositorService.isHyprland)
-@@ -120,10 +134,6 @@ Item {
+@@ -120,10 +138,6 @@
          lockerReadyArmed = true;
      }
  
@@ -5959,12 +5928,13 @@ index bf8b896..266c03d 100644
      function sendLockerReadyOnce() {
          if (root.demoMode)
              return;
-@@ -230,598 +240,26 @@ Item {
+@@ -230,598 +244,26 @@
          }
      }
  
 -    Rectangle {
--        anchors.fill: parent
++    Rectangle { // no picture, still a ground the letters read on
+         anchors.fill: parent
 -        color: SettingsData.effectiveWallpaperBackgroundColor
 -    }
 -
@@ -6025,8 +5995,9 @@ index bf8b896..266c03d 100644
 -            cache: true
 -            asynchronous: false
 -        }
--    }
--
++        color: "#1c1c1e"
+     }
+ 
 -    Component {
 -        id: scrollWallpaperComp
 -        Item {
@@ -6049,7 +6020,12 @@ index bf8b896..266c03d 100644
 -
 -            ShaderEffect {
 -                anchors.fill: parent
--
++    Part { id: picturePart; file: "Parts/LockPicture.qml" }
++    Part { file: "Parts/LockClock.qml" }
++    Part { file: "Parts/LockCorner.qml" }
++    Part { file: "Parts/LockStatus.qml" }
++    Part { file: "Parts/LockGlass.qml" }
+ 
 -                readonly property var scrollPos: SessionData.getMonitorScrollPosition(screenName)
 -
 -                property variant source1: scrollSrc
@@ -6073,7 +6049,7 @@ index bf8b896..266c03d 100644
 -
 -    // the picture stays; it only darkens where text lies
 -    Rectangle {
-+    Rectangle { // no picture, still a ground the letters read on
++    Item {
          anchors.fill: parent
 -        gradient: Gradient {
 -            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.42) }
@@ -6082,23 +6058,16 @@ index bf8b896..266c03d 100644
 -            GradientStop { position: 0.75; color: Qt.rgba(0, 0, 0, 0.16) }
 -            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.4) }
 -        }
-+        color: "#1c1c1e"
-     }
- 
+-    }
+-
 -    SystemClock {
 -        id: systemClock
 -
 -        precision: SystemClock.Seconds
 -    }
-+    Part { id: picturePart; file: "Parts/LockPicture.qml" }
-+    Part { file: "Parts/LockClock.qml" }
-+    Part { file: "Parts/LockCorner.qml" }
-+    Part { file: "Parts/LockStatus.qml" }
-+    Part { file: "Parts/LockGlass.qml" }
- 
+-
 -    Rectangle {
-+    Item {
-         anchors.fill: parent
+-        anchors.fill: parent
 -        color: "transparent"
 -        layer.enabled: true
 -        layer.effect: MultiEffect { // soft halo, as on the plain bar
@@ -6564,11 +6533,11 @@ index bf8b896..266c03d 100644
 +            y: root.boxTop // what is said below never moves it
              spacing: Theme.spacingM
 -            width: 260
-+            width: root.size(0.72) * 17
++            width: Math.round(root.px * 19.4)
  
              RowLayout {
                  spacing: Theme.spacingL
-@@ -833,10 +271,10 @@ Item {
+@@ -833,20 +275,20 @@
                      property bool showPassword: false
  
                      Layout.fillWidth: true
@@ -6576,23 +6545,36 @@ index bf8b896..266c03d 100644
 -                    radius: Theme.cornerRadius
 -                    color: Qt.rgba(0, 0, 0, 0.42)
 -                    border.color: Qt.rgba(1, 1, 1, passwordField.activeFocus ? 0.45 : 0.22)
-+                    Layout.preferredHeight: Math.round(root.size(0.72) * 2.35)
++                    Layout.preferredHeight: Math.round(root.px * 2.55)
 +                    radius: Ds.Tokens.radius
 +                    color: Qt.rgba(0.11, 0.11, 0.118, picturePart.item?.ground ?? 0.66)
 +                    border.color: root.wrong ? "#99f0a092" : Qt.rgba(1, 1, 1, 0.13)
                      border.width: 1
                      visible: SettingsData.lockScreenShowPasswordField || root.passwordBuffer.length > 0
  
-@@ -863,7 +301,7 @@ Item {
+                     Item {
+                         id: lockIconContainer
+                         anchors.left: parent.left
+-                        anchors.leftMargin: Theme.spacingM
++                        anchors.leftMargin: root.gap
+                         anchors.verticalCenter: parent.verticalCenter
+-                        width: 20
+-                        height: 20
++                        width: root.gap
++                        height: root.gap
+ 
+                         DankIcon {
+                             id: lockIcon
+@@ -863,7 +305,7 @@
                                      return "passkey";
                                  return "lock";
                              }
 -                            size: 17
-+                            size: Math.round(root.size(0.72) * 1.15)
++                            size: root.gap
                              color: {
                                  if (pam.fprint.tries >= SettingsData.maxFprintTries)
                                      return "#f0b8ab";
-@@ -871,7 +309,7 @@ Item {
+@@ -871,7 +313,7 @@
                                      return Theme.tertiary;
                                  return passwordField.activeFocus ? "#f2f2f5" : Qt.rgba(1, 1, 1, 0.8);
                              }
@@ -6601,7 +6583,16 @@ index bf8b896..266c03d 100644
  
                              Behavior on opacity {
                                  NumberAnimation {
-@@ -974,8 +412,8 @@ Item {
+@@ -962,7 +404,7 @@
+                         }
+ 
+                         anchors.fill: parent
+-                        anchors.leftMargin: lockIconContainer.width + Theme.spacingM * 2
++                        anchors.leftMargin: root.gap * 3
+                         anchors.rightMargin: {
+                             let margin = Theme.spacingM;
+                             if (loadingSpinner.visible) {
+@@ -974,8 +416,8 @@
                              if (securityKeyButton.visible) {
                                  margin += securityKeyButton.width;
                              }
@@ -6612,16 +6603,18 @@ index bf8b896..266c03d 100644
                              }
                              if (revealButton.visible) {
                                  margin += revealButton.width;
-@@ -1187,7 +625,7 @@ Item {
+@@ -1186,8 +628,8 @@
+                         id: placeholder
  
                          anchors.left: lockIconContainer.right
-                         anchors.leftMargin: Theme.spacingM
+-                        anchors.leftMargin: Theme.spacingM
 -                        anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
++                        anchors.leftMargin: root.gap
 +                        anchors.right: (revealButton.visible ? revealButton.left : (capsHint.visible ? capsHint.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
                          anchors.rightMargin: 2
                          anchors.verticalCenter: parent.verticalCenter
                          text: {
-@@ -1205,10 +643,12 @@ Item {
+@@ -1205,10 +647,12 @@
                              if (pam.passwd.active) {
                                  return "Checking";
                              }
@@ -6633,30 +6626,32 @@ index bf8b896..266c03d 100644
 -                        color: root.unlocking ? "#f2f2f5" : (pam.passwd.active ? "#f2f2f5" : Qt.rgba(1, 1, 1, 0.7))
 -                        font.pixelSize: Theme.fontSizeMedium
 +                        color: root.wrong ? "#f0a092" : (root.unlocking || pam.passwd.active || DMSService.capsLockState ? "#f2f2f5" : Qt.rgba(1, 1, 1, 0.7))
-+                        font.pixelSize: root.size(0.72)
++                        font.pixelSize: root.px
                          opacity: (demoMode || root.passwordBuffer.length === 0) ? 1 : 0
  
                          Behavior on opacity {
-@@ -1252,7 +692,7 @@ Item {
+@@ -1251,8 +695,8 @@
+                         }
  
                          anchors.left: lockIconContainer.right
-                         anchors.leftMargin: Theme.spacingM
+-                        anchors.leftMargin: Theme.spacingM
 -                        anchors.right: (revealButton.visible ? revealButton.left : (virtualKeyboardButton.visible ? virtualKeyboardButton.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
++                        anchors.leftMargin: root.gap
 +                        anchors.right: (revealButton.visible ? revealButton.left : (capsHint.visible ? capsHint.left : (securityKeyButton.visible ? securityKeyButton.left : (enterButton.visible ? enterButton.left : (loadingSpinner.visible ? loadingSpinner.left : parent.right)))))
                          anchors.rightMargin: 2
                          anchors.top: parent.top
                          anchors.bottom: parent.bottom
-@@ -1285,7 +725,8 @@ Item {
+@@ -1285,7 +729,8 @@
                              color: "#f2f2f5"
                              font.family: Theme.fontFamily
                              font.weight: Theme.fontWeight
 -                            font.pixelSize: passwordBox.showPassword ? Theme.fontSizeMedium : Theme.fontSizeLarge
-+                            font.pixelSize: Math.round(root.size(0.72) * (passwordBox.showPassword ? 1 : 1.15))
-+                            font.letterSpacing: passwordBox.showPassword ? 0 : root.size(0.72) * 0.22
++                            font.pixelSize: Math.round(root.px * (passwordBox.showPassword ? 1 : 1.15))
++                            font.letterSpacing: passwordBox.showPassword ? 0 : root.px * 0.22
                              opacity: (demoMode || root.passwordBuffer.length > 0) ? 1 : 0
  
                              onTextChanged: cursorPosition = passwordField.cursorPosition
-@@ -1307,7 +748,7 @@ Item {
+@@ -1307,7 +752,7 @@
                              x: passwordDisplay.x + passwordDisplay.cursorRectangle.x
                              y: passwordDisplay.y + passwordDisplay.cursorRectangle.y
                              height: passwordDisplay.cursorRectangle.height
@@ -6665,7 +6660,7 @@ index bf8b896..266c03d 100644
  
                              Connections {
                                  target: passwordField
-@@ -1327,12 +768,12 @@ Item {
+@@ -1327,12 +772,12 @@
                      DankActionButton {
                          id: revealButton
  
@@ -6680,7 +6675,7 @@ index bf8b896..266c03d 100644
                          enabled: visible
                          onClicked: parent.showPassword = !parent.showPassword
                      }
-@@ -1349,22 +790,21 @@ Item {
+@@ -1349,22 +794,21 @@
                          tooltipText: SettingsData.lockScreenSecurityKeyShortcutEnabled ? I18n.tr("Security key (%1)", "lock screen security key button tooltip with shortcut").arg(SettingsData.lockScreenSecurityKeyShortcut) : I18n.tr("Security key", "lock screen security key button tooltip")
                          onClicked: root.triggerSecurityKeyUnlock()
                      }
@@ -6709,21 +6704,21 @@ index bf8b896..266c03d 100644
 +                        DankIcon {
 +                            anchors.centerIn: parent
 +                            name: "shift_lock"
-+                            size: Math.round(root.size(0.72) * 1.15)
++                            size: Math.round(root.px * 1.15)
 +                            color: "#f2f2f5"
                          }
                      }
  
-@@ -1383,7 +823,7 @@ Item {
+@@ -1383,7 +827,7 @@
                          DankIcon {
                              anchors.centerIn: parent
                              name: "check_circle"
 -                            size: 17
-+                            size: Math.round(root.size(0.72) * 1.15)
++                            size: Math.round(root.px * 1.15)
                              color: "#f2f2f5"
                              visible: root.unlocking
  
-@@ -1407,48 +847,6 @@ Item {
+@@ -1407,48 +851,6 @@
                                  }
                              }
                          }
@@ -6772,14 +6767,23 @@ index bf8b896..266c03d 100644
                      }
  
                      DankActionButton {
-@@ -1491,14 +889,21 @@ Item {
+@@ -1460,7 +862,7 @@
+                         iconName: "keyboard_return"
+                         buttonSize: 30
+                         iconColor: "#f2f2f5"
+-                        visible: (demoMode || (!pam.passwd.active && !root.unlocking && !pam.u2fPending))
++                        visible: tools.awake && (demoMode || (!pam.passwd.active && !root.unlocking && !pam.u2fPending)) // for the mouse
+                         enabled: !demoMode
+                         onClicked: {
+                             if (!demoMode && !root.unlocking && !pam.u2fPending) {
+@@ -1491,14 +893,21 @@
                  Layout.fillWidth: true
                  Layout.preferredHeight: text.length > 0 ? Math.min(implicitHeight, Math.ceil(Theme.fontSizeSmall * 4.5)) : 0
                  text: root.currentAuthFeedbackText()
 -                color: root.authFeedbackIsHint() ? Qt.rgba(1, 1, 1, 0.7) : "#f0b8ab"
 -                font.pixelSize: Theme.fontSizeSmall
 +                color: root.authFeedbackIsHint() ? "#f2f2f5" : "#f0a092"
-+                font.pixelSize: Math.round(root.size(0.72) * 0.86)
++                font.pixelSize: Math.round(root.px * 0.86)
                  horizontalAlignment: Text.AlignHCenter
                  wrapMode: Text.WordWrap
                  maximumLineCount: 3
@@ -6796,7 +6800,7 @@ index bf8b896..266c03d 100644
                  Behavior on opacity {
                      NumberAnimation {
                          duration: Theme.shortDuration
-@@ -1508,35 +913,6 @@ Item {
+@@ -1508,35 +917,6 @@
              }
          }
  
@@ -6832,7 +6836,7 @@ index bf8b896..266c03d 100644
          StyledText {
              anchors.top: parent.top
              anchors.left: parent.left
-@@ -1548,503 +924,54 @@ Item {
+@@ -1548,503 +928,54 @@
              visible: demoMode
          }
  
@@ -7088,7 +7092,8 @@ index bf8b896..266c03d 100644
 -                    }
 -                }
 -            }
--
++            id: tools
+ 
 -            Rectangle {
 -                width: 1
 -                height: 24
@@ -7108,7 +7113,9 @@ index bf8b896..266c03d 100644
 -                    color: "white"
 -                    anchors.verticalCenter: parent.verticalCenter
 -                }
--
++            property bool awake: false
++            property point rest: Qt.point(-1, -1)
+ 
 -                StyledText {
 -                    text: (SettingsData.useFahrenheit ? WeatherService.weather.tempF : WeatherService.weather.temp) + "°"
 -                    font.pixelSize: Theme.fontSizeLarge
@@ -7116,31 +7123,25 @@ index bf8b896..266c03d 100644
 -                    color: "white"
 -                    anchors.verticalCenter: parent.verticalCenter
 -                }
-+            id: tools
-+
-+            property bool awake: false
-+            property point rest: Qt.point(-1, -1)
-+
+-            }
 +            anchors { right: parent.right; bottom: parent.bottom; rightMargin: root.u * 3; bottomMargin: root.u * 2.8 }
 +            spacing: Ds.Tokens.gap
 +            opacity: awake ? 1 : 0
 +            visible: opacity > 0
 +            Behavior on opacity { NumberAnimation { duration: 150 } }
-+
-+            component Tool: DankActionButton {
-+                buttonSize: Ds.Tokens.control + 4
-+                iconColor: "#f2f2f5"
-+                backgroundColor: Qt.rgba(0.11, 0.11, 0.118, 0.6)
-+                activeFocusOnTab: false
-             }
--
+ 
 -            Rectangle {
 -                width: 1
 -                height: 24
 -                color: Qt.rgba(255, 255, 255, 0.2)
 -                anchors.verticalCenter: parent.verticalCenter
 -                visible: SettingsData.lockScreenShowWeather && WeatherService.weather.available && (NetworkService.networkStatus !== "disconnected" || BluetoothService.enabled || (AudioService.sink && AudioService.sink.audio) || BatteryService.batteryAvailable)
--            }
++            component Tool: DankActionButton {
++                buttonSize: Ds.Tokens.control + 4
++                iconColor: "#f2f2f5"
++                backgroundColor: Qt.rgba(0.11, 0.11, 0.118, 0.6)
++                activeFocusOnTab: false
+             }
 -
 -            Row {
 -                spacing: Theme.spacingM
@@ -7376,7 +7377,7 @@ index bf8b896..266c03d 100644
  
      Pam {
          id: demoPam
-@@ -2084,6 +1011,22 @@ Item {
+@@ -2084,6 +1015,22 @@
          }
      }
  
@@ -7400,8 +7401,6 @@ index bf8b896..266c03d 100644
          id: placeholderDelay
  
 diff --git a/quickshell/Modules/Lock/Parts/Halo.qml b/quickshell/Modules/Lock/Parts/Halo.qml
-new file mode 100644
-index 0000000..13d73db
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/Halo.qml
 @@ -0,0 +1,14 @@
@@ -7420,11 +7419,9 @@ index 0000000..13d73db
 +    shadowVerticalOffset: 0
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockClock.qml b/quickshell/Modules/Lock/Parts/LockClock.qml
-new file mode 100644
-index 0000000..d99c737
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockClock.qml
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,67 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -7433,7 +7430,7 @@ index 0000000..d99c737
 +import qs.DankCommon.Common as Ds
 +import qs.Services
 +
-+// The time, large and light, high in the middle; the day under it. Sizes in hundredths of the screen's width (drawing v10-lock).
++// The time, light, in the middle; the day under it. Sizes and places: see LockScreenContent.
 +Item {
 +    id: root
 +
@@ -7448,7 +7445,7 @@ index 0000000..d99c737
 +    }
 +
 +    component Digits: Text {
-+        font { family: root.family; weight: Font.Light; pixelSize: Math.round(root.u * 14.5); letterSpacing: -root.u * 0.5; features: ({ "tnum": 1 }) }
++        font { family: root.family; weight: Font.Light; pixelSize: Math.round(root.u * 6.25); letterSpacing: -root.u * 0.22; features: ({ "tnum": 1 }) }
 +        textFormat: Text.PlainText
 +        renderType: Text.CurveRendering
 +        color: LockScene.ink("clock")
@@ -7475,31 +7472,27 @@ index 0000000..d99c737
 +        anchors.horizontalCenter: parent.horizontalCenter
 +        // centred by what is seen: a 1 brings more air on its left than a 0
 +        anchors.horizontalCenterOffset: ((last.advanceWidth - last.tightBoundingRect.right) - first.tightBoundingRect.x) / 2
-+        y: root.u * 8.3 - (fm.ascent - fm.capitalHeight) // digits start there, whatever the font keeps above them
++        y: root.height * 0.294 - (fm.ascent - fm.capitalHeight) // digits start there, whatever the font keeps above them
 +        visible: SettingsData.lockScreenShowTime
 +        Digits { id: hours; text: root.time[0] ?? "" }
-+        Digits { text: ":"; y: -root.u * 1.1 }
++        Digits { text: ":" }
 +        Digits { id: minutes; text: root.time.slice(1).join(":") }
 +    }
 +
 +    Text {
 +        anchors.horizontalCenter: parent.horizontalCenter
-+        y: root.u * (SettingsData.lockScreenShowTime ? 21.6 : 8.3)
++        y: root.height * 0.422 - height / 2
 +        visible: SettingsData.lockScreenShowDate
 +        text: clock.date.toLocaleDateString(I18n.locale(), SettingsData.lockDateFormat || "dddd d MMMM")
 +        textFormat: Text.PlainText
-+        font { family: root.family; pixelSize: root.lock?.size(1.2) ?? 20 }
++        font { family: root.family; pixelSize: root.lock?.size(1.25) ?? 20 }
 +        color: LockScene.ink("clock")
-+        layer.enabled: true
-+        layer.effect: Halo { dark: LockScene.dark("clock") }
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockCorner.qml b/quickshell/Modules/Lock/Parts/LockCorner.qml
-new file mode 100644
-index 0000000..13f8b15
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockCorner.qml
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,134 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -7524,6 +7517,7 @@ index 0000000..13f8b15
 +    readonly property bool music: !!player && (playing || heard) && !!player.trackTitle
 +
 +    onPlayingChanged: if (playing) heard = true
++    Binding { target: LockScene; property: "cornered"; value: root.music || !!LockScene.quote }
 +    Component.onCompleted: if (playing) heard = true
 +
 +    component Line: Text {
@@ -7634,8 +7628,6 @@ index 0000000..13f8b15
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockGlass.qml b/quickshell/Modules/Lock/Parts/LockGlass.qml
-new file mode 100644
-index 0000000..1b2f3d0
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockGlass.qml
 @@ -0,0 +1,44 @@
@@ -7684,11 +7676,9 @@ index 0000000..1b2f3d0
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockPicture.qml b/quickshell/Modules/Lock/Parts/LockPicture.qml
-new file mode 100644
-index 0000000..6c7277f
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockPicture.qml
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,84 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -7750,10 +7740,10 @@ index 0000000..6c7277f
 +        id: high
 +        part: "clock"
 +        width: parent.width
-+        height: parent.height * 0.6
++        height: parent.height * 0.7
 +        gradient: Gradient {
 +            GradientStop { position: 0; color: high.at(1) }
-+            GradientStop { position: 0.72; color: high.at(1) } // to under the date
++            GradientStop { position: 0.64; color: high.at(1) } // to under the date
 +            GradientStop { position: 1; color: high.at(0) }
 +        }
 +    }
@@ -7761,6 +7751,8 @@ index 0000000..6c7277f
 +    Veil {
 +        id: low
 +        part: "corner"
++        opacity: LockScene.cornered ? 1 : 0
++        Behavior on opacity { NumberAnimation { duration: 150 } }
 +        width: parent.width
 +        height: parent.height * 0.32
 +        anchors.bottom: parent.bottom
@@ -7772,11 +7764,9 @@ index 0000000..6c7277f
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockScene.qml b/quickshell/Modules/Lock/Parts/LockScene.qml
-new file mode 100644
-index 0000000..304f734
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockScene.qml
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,104 @@
 +pragma Singleton
 +pragma ComponentBehavior: Bound
 +
@@ -7799,6 +7789,7 @@ index 0000000..304f734
 +    property var quotes: []
 +    property var quote: null
 +    property bool lost: false // the still would not open
++    property bool cornered: false // LockCorner shows something: only then a veil under it
 +
 +    readonly property string picture: typeof seen.picture === "string" && !lost ? seen.picture : ""
 +    readonly property bool measured: picture !== "" && SettingsData.lockScreenWallpaperPath === ""
@@ -7881,8 +7872,6 @@ index 0000000..304f734
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/LockStatus.qml b/quickshell/Modules/Lock/Parts/LockStatus.qml
-new file mode 100644
-index 0000000..819d070
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/LockStatus.qml
 @@ -0,0 +1,57 @@
@@ -7944,15 +7933,12 @@ index 0000000..819d070
 +    }
 +}
 diff --git a/quickshell/Modules/Lock/Parts/qmldir b/quickshell/Modules/Lock/Parts/qmldir
-new file mode 100644
-index 0000000..2ae631d
 --- /dev/null
 +++ b/quickshell/Modules/Lock/Parts/qmldir
 @@ -0,0 +1,2 @@
 +singleton LockScene 1.0 LockScene.qml
 +Halo 1.0 Halo.qml
 diff --git a/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml b/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
-index 498e58a..50299fe 100644
 --- a/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
 +++ b/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
 @@ -1,155 +1,210 @@
@@ -8024,17 +8010,16 @@ index 498e58a..50299fe 100644
 -        return Math.max(300, Math.min(baseHeight, maxContentHeight));
 +        return out.map(g => ({ id: g[0].id, all: g, count: g.length, appName: g[0].appName, appIcon: g[0].appIcon, desktopEntry: g[0].desktopEntry, summary: g[0].summary, body: g[0].body, timestamp: g[0].timestamp, sourceNotificationId: g[0].sourceNotificationId }));
      }
--
--    implicitHeight: root.hostOwnsHeight ? height : targetImplicitHeight
--
--    function handleKey(event) {
--        if (event.key === Qt.Key_Escape) {
 +    property int at: -1
 +    property string wide: "" // id of the one shown in full
 +    readonly property real targetImplicitHeight: Tokens.pad * 2 + col.implicitHeight
 +    property var externalKeyboardController: null // DankIsland hands one over
 +    implicitHeight: targetImplicitHeight
-+
+ 
+-    implicitHeight: root.hostOwnsHeight ? height : targetImplicitHeight
+-
+-    function handleKey(event) {
+-        if (event.key === Qt.Key_Escape) {
 +    function live(n) {
 +        return NotificationService.notifications.find(w => String(w?.notification?.id ?? "") === n.sourceNotificationId && n.sourceNotificationId !== "") ?? null;
 +    }
@@ -8046,9 +8031,7 @@ index 498e58a..50299fe 100644
              root.host.close();
 -            event.accepted = true;
 -            return;
-+        } else {
-+            wide = wide === n.id ? "" : n.id;
-         }
+-        }
 -
 -        if (event.key === Qt.Key_Left) {
 -            if (notificationHeader.currentTab > 0) {
@@ -8056,7 +8039,9 @@ index 498e58a..50299fe 100644
 -                event.accepted = true;
 -            }
 -            return;
--        }
++        } else {
++            wide = wide === n.id ? "" : n.id;
+         }
 -
 -        if (event.key === Qt.Key_Right) {
 -            if (notificationHeader.currentTab === 0 && SettingsData.notificationHistoryEnabled) {
@@ -8300,7 +8285,6 @@ index 498e58a..50299fe 100644
 -    }
  }
 diff --git a/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml b/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
-index c7571c9..a631b22 100644
 --- a/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
 +++ b/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
 @@ -1,4 +1,5 @@
@@ -8309,7 +8293,7 @@ index c7571c9..a631b22 100644
  import qs.Common
  import qs.Services
  import qs.Widgets
-@@ -18,12 +19,6 @@ DankPopout {
+@@ -18,12 +19,6 @@
  
      function updateStablePopupHeight() {
          const item = contentLoader.item;
@@ -8322,7 +8306,7 @@ index c7571c9..a631b22 100644
          const target = item ? Theme.px(item.implicitHeight, dpr) : 400;
          if (Math.abs(target - _lastAlignedContentHeight) < 0.5)
              return;
-@@ -41,16 +36,7 @@ DankPopout {
+@@ -41,16 +36,7 @@
          });
      }
  
@@ -8340,7 +8324,7 @@ index c7571c9..a631b22 100644
      popupHeight: stablePopupHeight
      positioning: ""
      suspendShadowWhileResizing: false
-@@ -101,26 +87,6 @@ DankPopout {
+@@ -101,26 +87,6 @@
          }
      }
  
@@ -8367,7 +8351,7 @@ index c7571c9..a631b22 100644
      Connections {
          target: contentLoader
          function onLoaded() {
-@@ -136,8 +102,6 @@ DankPopout {
+@@ -136,8 +102,6 @@
                  });
                  return;
              }
@@ -8376,7 +8360,7 @@ index c7571c9..a631b22 100644
          }
      }
  
-@@ -156,36 +120,17 @@ DankPopout {
+@@ -156,36 +120,17 @@
          if (shouldBeVisible) {
              NotificationService.onOverlayOpen();
              updateStablePopupHeight();
@@ -8413,8 +8397,27 @@ index c7571c9..a631b22 100644
              implicitHeight: body.implicitHeight
              focus: true
  
+diff --git a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
+--- a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
++++ b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
+@@ -1,6 +1,7 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
++import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+ 
+@@ -35,7 +36,7 @@
+     readonly property real popupIconSize: compactMode ? Theme.notificationIconSizeCompact : Theme.notificationIconSizeNormal
+     readonly property real actionButtonHeight: compactMode ? 20 : 24
+     readonly property real contentSpacing: compactMode ? Theme.spacingXS : Theme.spacingS
+-    readonly property real popupSpacing: notificationConnectedMode ? 0 : (compactMode ? 0 : Theme.spacingXS)
++    readonly property real popupSpacing: notificationConnectedMode ? 0 : Tokens.pad
+     readonly property real collapsedContentHeight: Math.max(popupIconSize, Theme.fontSizeSmall * 1.2 + Theme.fontSizeMedium * 1.2 + Theme.fontSizeSmall * 1.2 * (compactMode ? 1 : 2))
+     readonly property int baseNotificationHeight: cardPadding * 2 + collapsedContentHeight + actionButtonHeight + contentSpacing + popupSpacing
+     property var popupWindows: []
 diff --git a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
-index 2f38a09..c6fbc4c 100644
 --- a/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
 +++ b/quickshell/Modules/Notifications/Popup/NotificationPopup.qml
 @@ -1,8 +1,10 @@
@@ -8428,7 +8431,7 @@ index 2f38a09..c6fbc4c 100644
  import qs.Common
  import qs.Modules.Notifications
  import qs.Services
-@@ -42,8 +44,8 @@ PanelWindow {
+@@ -42,8 +44,8 @@
          readonly property real innerH: Math.max(0, content.height - content.cardInset * 2)
          blurX: content.x + content.cardInset + swipeTx.x + tx.x + innerW * (1 - s) * 0.5
          blurY: content.y + content.cardInset + swipeTx.y + tx.y + innerH * (1 - s) * 0.5
@@ -8439,7 +8442,7 @@ index 2f38a09..c6fbc4c 100644
          blurRadius: win.connectedFrameMode ? Theme.connectedSurfaceRadius : Theme.cornerRadius
          // Slide-out translates the card past the surface edge; intersecting with the
          // resting bounds keeps the committed region on the visible content instead of
-@@ -116,15 +118,24 @@ PanelWindow {
+@@ -116,15 +118,24 @@
      }
  
      readonly property bool compactMode: SettingsData.notificationCompactMode
@@ -8470,7 +8473,7 @@ index 2f38a09..c6fbc4c 100644
  
      signal entered
      signal exitStarted
-@@ -196,6 +207,11 @@ PanelWindow {
+@@ -196,6 +207,11 @@
      }
  
      visible: !_finalized
@@ -8482,7 +8485,7 @@ index 2f38a09..c6fbc4c 100644
      WlrLayershell.layer: {
          const shouldUseOverlay = CompositorService.framePeerSurfacesUseOverlayForScreen(win.screen) || (notificationData && (SettingsData.notificationOverlayEnabled || notificationData.urgency === NotificationUrgency.Critical));
          const fallback = shouldUseOverlay ? WlrLayer.Overlay : WlrLayer.Top;
-@@ -204,14 +220,14 @@ PanelWindow {
+@@ -204,14 +220,14 @@
      WlrLayershell.exclusiveZone: -1
      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
      color: "transparent"
@@ -8499,7 +8502,7 @@ index 2f38a09..c6fbc4c 100644
          if (bodyTextHeight > collapsedBodyHeight + 2)
              return basePopupHeight + bodyTextHeight - collapsedBodyHeight;
          return basePopupHeight;
-@@ -301,6 +317,7 @@ PanelWindow {
+@@ -301,6 +317,7 @@
          }
      }
      Component.onCompleted: {
@@ -8507,7 +8510,7 @@ index 2f38a09..c6fbc4c 100644
          heightSpring.snapTo(targetAlignedHeight);
          allocatedAlignedHeight = targetAlignedHeight;
          _inlineGeometryReady = true;
-@@ -364,8 +381,8 @@ PanelWindow {
+@@ -364,8 +381,8 @@
          visible: false
          x: content.x
          y: content.y
@@ -8518,7 +8521,7 @@ index 2f38a09..c6fbc4c 100644
      }
  
      margins {
-@@ -417,7 +434,7 @@ PanelWindow {
+@@ -417,7 +434,7 @@
          if (frameVisibleWithoutConnectedChrome)
              return _frameGapMargin("top") + screenY;
          const barInfo = getBarInfo();
@@ -8527,7 +8530,7 @@ index 2f38a09..c6fbc4c 100644
          return base + screenY;
      }
  
-@@ -469,7 +486,7 @@ PanelWindow {
+@@ -469,7 +486,7 @@
          if (frameVisibleWithoutConnectedChrome)
              return _frameGapMargin("right");
          const barInfo = getBarInfo();
@@ -8536,7 +8539,7 @@ index 2f38a09..c6fbc4c 100644
      }
  
      function getContentX() {
-@@ -612,10 +629,10 @@ PanelWindow {
+@@ -612,10 +629,10 @@
          y: Theme.snap(windowShadowPad + renderedContentOffsetY, dpr)
          width: alignedWidth
          height: alignedHeight
@@ -8549,7 +8552,7 @@ index 2f38a09..c6fbc4c 100644
  
          Behavior on chromeScale {
              NumberAnimation {
-@@ -693,9 +710,9 @@ PanelWindow {
+@@ -693,9 +710,9 @@
              sourceWidth: Math.max(0, content.width - (content.cardInset * 2))
              sourceHeight: Math.max(0, content.height - (content.cardInset * 2))
              targetRadius: win.connectedFrameMode ? Theme.connectedSurfaceRadius : Theme.cornerRadius
@@ -8562,7 +8565,7 @@ index 2f38a09..c6fbc4c 100644
          }
  
          // Keep critical accent outside shadow rendering so connected mode still shows it.
-@@ -705,7 +722,7 @@ PanelWindow {
+@@ -705,7 +722,7 @@
              width: Math.max(0, content.width - content.cardInset * 2)
              height: Math.max(0, content.height - content.cardInset * 2)
              radius: win.connectedFrameMode ? Theme.connectedSurfaceRadius : Theme.cornerRadius
@@ -8571,7 +8574,7 @@ index 2f38a09..c6fbc4c 100644
              opacity: 1
              clip: true
              scale: content.chromeScale
-@@ -819,7 +836,7 @@ PanelWindow {
+@@ -819,7 +836,7 @@
                  id: expandedBodyMeasure
  
                  visible: false
@@ -8580,7 +8583,7 @@ index 2f38a09..c6fbc4c 100644
                  text: notificationData ? (notificationData.htmlBody || "") : ""
                  textFormat: Text.StyledText
                  font.pixelSize: Theme.fontSizeSmall
-@@ -833,7 +850,7 @@ PanelWindow {
+@@ -833,7 +850,7 @@
                  id: notificationContent
  
                  readonly property real expandedTextHeight: expandedBodyMeasure.contentHeight || bodyText.contentHeight || 0
@@ -8589,7 +8592,7 @@ index 2f38a09..c6fbc4c 100644
                  readonly property real effectiveCollapsedHeight: (SettingsData.notificationPopupPrivacyMode && !descriptionExpanded) ? win.privacyCollapsedContentHeight : win.collapsedContentHeight
                  readonly property real extraHeight: (descriptionExpanded && expandedTextHeight > collapsedBodyHeight + 2) ? (expandedTextHeight - collapsedBodyHeight) : 0
  
-@@ -841,8 +858,8 @@ PanelWindow {
+@@ -841,8 +858,8 @@
                  anchors.left: parent.left
                  anchors.right: parent.right
                  anchors.topMargin: cardPadding
@@ -8600,7 +8603,7 @@ index 2f38a09..c6fbc4c 100644
                  height: effectiveCollapsedHeight + extraHeight
                  clip: SettingsData.notificationPopupPrivacyMode && !descriptionExpanded
  
-@@ -858,6 +875,7 @@ PanelWindow {
+@@ -858,6 +875,7 @@
                          return image.startsWith("image://qsimage/") || NotificationService.notificationIconFromImage(image).startsWith("/");
                      }
  
@@ -8608,7 +8611,7 @@ index 2f38a09..c6fbc4c 100644
                      width: popupIconSize
                      height: popupIconSize
                      anchors.left: parent.left
-@@ -868,7 +886,7 @@ PanelWindow {
+@@ -868,7 +886,7 @@
                              return Math.max(0, headerSummary / 2 - popupIconSize / 2);
                          }
                          if (descriptionExpanded)
@@ -8617,7 +8620,7 @@ index 2f38a09..c6fbc4c 100644
                          return Math.max(0, Theme.fontSizeSmall * 1.2 + (textContainer.height - Theme.fontSizeSmall * 1.2) / 2 - popupIconSize / 2);
                      }
  
-@@ -897,55 +915,30 @@ PanelWindow {
+@@ -897,55 +915,30 @@
                      }
                  }
  
@@ -8689,7 +8692,7 @@ index 2f38a09..c6fbc4c 100644
                          elide: Text.ElideRight
                          horizontalAlignment: Text.AlignLeft
                          maximumLineCount: 1
-@@ -958,12 +951,12 @@ PanelWindow {
+@@ -958,12 +951,12 @@
  
                          text: notificationData ? (notificationData.htmlBody || "") : ""
                          textFormat: Text.StyledText
@@ -8705,7 +8708,7 @@ index 2f38a09..c6fbc4c 100644
                          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                          visible: text.length > 0
                          opacity: (SettingsData.notificationPopupPrivacyMode && !descriptionExpanded) ? 0 : 1
-@@ -1012,8 +1005,9 @@ PanelWindow {
+@@ -1012,8 +1005,9 @@
  
                  anchors.right: parent.right
                  anchors.top: parent.top
@@ -8717,7 +8720,7 @@ index 2f38a09..c6fbc4c 100644
                  iconName: "close"
                  iconSize: compactMode ? 14 : 16
                  buttonSize: compactMode ? 20 : 24
-@@ -1030,12 +1024,12 @@ PanelWindow {
+@@ -1030,12 +1024,12 @@
                  anchors.right: closeButton.left
                  anchors.rightMargin: Theme.spacingXS
                  anchors.top: parent.top
@@ -8732,7 +8735,7 @@ index 2f38a09..c6fbc4c 100644
  
                  onClicked: {
                      if (win.hasExpandableBody)
-@@ -1047,7 +1041,7 @@ PanelWindow {
+@@ -1047,7 +1041,7 @@
                  visible: cardHoverHandler.hovered
                  opacity: visible ? 1 : 0
                  anchors.right: clearButton.visible ? clearButton.left : parent.right
@@ -8741,7 +8744,7 @@ index 2f38a09..c6fbc4c 100644
                  anchors.top: notificationContent.bottom
                  anchors.topMargin: contentSpacing
                  spacing: contentSpacing
-@@ -1105,7 +1099,7 @@ PanelWindow {
+@@ -1105,7 +1099,7 @@
                  property bool isHovered: false
                  readonly property int actionCount: notificationData ? (notificationData.actions || []).length : 0
  
@@ -8750,29 +8753,7 @@ index 2f38a09..c6fbc4c 100644
                  opacity: visible ? 1 : 0
                  Behavior on opacity {
                      NumberAnimation {
-diff --git a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
-index 40aa26f..88776a4 100644
---- a/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
-+++ b/quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml
-@@ -1,6 +1,7 @@
- pragma ComponentBehavior: Bound
- 
- import QtQuick
-+import qs.DankCommon.Common
- import qs.Common
- import qs.Services
- 
-@@ -35,7 +36,7 @@ QtObject {
-     readonly property real popupIconSize: compactMode ? Theme.notificationIconSizeCompact : Theme.notificationIconSizeNormal
-     readonly property real actionButtonHeight: compactMode ? 20 : 24
-     readonly property real contentSpacing: compactMode ? Theme.spacingXS : Theme.spacingS
--    readonly property real popupSpacing: notificationConnectedMode ? 0 : (compactMode ? 0 : Theme.spacingXS)
-+    readonly property real popupSpacing: notificationConnectedMode ? 0 : Tokens.pad
-     readonly property real collapsedContentHeight: Math.max(popupIconSize, Theme.fontSizeSmall * 1.2 + Theme.fontSizeMedium * 1.2 + Theme.fontSizeSmall * 1.2 * (compactMode ? 1 : 2))
-     readonly property int baseNotificationHeight: cardPadding * 2 + collapsedContentHeight + actionButtonHeight + contentSpacing + popupSpacing
-     property var popupWindows: []
 diff --git a/quickshell/Modules/OSD/GlassOSD.qml b/quickshell/Modules/OSD/GlassOSD.qml
-index aa57305..69b9e8a 100644
 --- a/quickshell/Modules/OSD/GlassOSD.qml
 +++ b/quickshell/Modules/OSD/GlassOSD.qml
 @@ -1,62 +1,35 @@
@@ -8844,7 +8825,7 @@ index aa57305..69b9e8a 100644
      content: Item {
          anchors.fill: parent
  
-@@ -65,21 +38,23 @@ DankOSD {
+@@ -65,21 +38,23 @@
              onClicked: root.hide()
          }
  
@@ -8884,10 +8865,9 @@ index aa57305..69b9e8a 100644
      }
  }
 diff --git a/quickshell/Modules/Plugins/BasePill.qml b/quickshell/Modules/Plugins/BasePill.qml
-index 92db747..c222b01 100644
 --- a/quickshell/Modules/Plugins/BasePill.qml
 +++ b/quickshell/Modules/Plugins/BasePill.qml
-@@ -30,7 +30,7 @@ Item {
+@@ -30,7 +30,7 @@
      property bool plainSep: false
      readonly property bool plain: barConfig?.noBackground ?? false
      // "none" seams: pill padding gives way to one even gap between contents (seamGap), like a macOS menu bar
@@ -8896,7 +8876,7 @@ index 92db747..c222b01 100644
      // every icon in the bar stands in a box this wide, seamGap apart → centres at one even pitch (Theme.barIconSize(…, -4))
      readonly property real iconBox: Theme.barIconSize(barThickness, -4, barConfig?.maximizeWidgetIcons, barConfig?.iconScale)
      property real seamInset: 0 // transparent margin the content already has at its edges (tray item boxes)
-@@ -49,7 +49,8 @@ Item {
+@@ -49,7 +49,8 @@
      property real crossEdgeExtension: 0
      readonly property real dpr: parentScreen ? CompositorService.getScreenScale(parentScreen) : 1
      readonly property real horizontalPadding: (barConfig?.removeWidgetPadding ?? false) ? 0 : Theme.snap(((barConfig?.widgetPadding ?? 12) + (plain ? 4 : 0)) * (widgetThickness / 30), dpr)
@@ -8906,7 +8886,7 @@ index 92db747..c222b01 100644
      readonly property real visualHeight: Theme.snap(isVerticalOrientation ? (contentLoader.item ? (contentLoader.item.implicitHeight + horizontalPadding * 2) : 0) : widgetThickness, dpr)
      readonly property alias visualContent: visualContent
      readonly property real barEdgeExtension: 1000
-@@ -151,7 +152,7 @@ Item {
+@@ -151,7 +152,7 @@
          }
  
          Rectangle {
@@ -8915,7 +8895,7 @@ index 92db747..c222b01 100644
              x: -root.sectionSpacing / 2 - 1.5
              width: 3
              height: 3
-@@ -175,7 +176,7 @@ Item {
+@@ -175,7 +176,7 @@
          }
  
          Rectangle {
@@ -8925,14 +8905,12 @@ index 92db747..c222b01 100644
              width: Theme.hairline(root.dpr)
              height: Math.round(root.widgetThickness * 0.46)
 diff --git a/quickshell/Modules/Settings/LockScreenTab.qml b/quickshell/Modules/Settings/LockScreenTab.qml
-index 1b5a435..04ed45e 100644
 --- a/quickshell/Modules/Settings/LockScreenTab.qml
 +++ b/quickshell/Modules/Settings/LockScreenTab.qml
-@@ -278,14 +278,6 @@ Item {
-                     onToggled: checked => SettingsData.set("lockScreenShowPowerActions", checked)
+@@ -279,14 +279,6 @@
                  }
  
--                SettingsToggleRow {
+                 SettingsToggleRow {
 -                    settingKey: "lockScreenShowSystemIcons"
 -                    tags: ["lock", "screen", "system", "icons", "status"]
 -                    text: I18n.tr("Show System Icons", "Enable system status icons on the lock screen window")
@@ -8940,10 +8918,11 @@ index 1b5a435..04ed45e 100644
 -                    onToggled: checked => SettingsData.set("lockScreenShowSystemIcons", checked)
 -                }
 -
-                 SettingsToggleRow {
+-                SettingsToggleRow {
                      settingKey: "lockScreenShowTime"
                      tags: ["lock", "screen", "time", "clock", "display"]
-@@ -294,20 +286,6 @@ Item {
+                     text: I18n.tr("Show System Time", "Enable system time display on the lock screen window")
+@@ -294,20 +286,6 @@
                      onToggled: checked => SettingsData.set("lockScreenShowTime", checked)
                  }
  
@@ -8964,11 +8943,10 @@ index 1b5a435..04ed45e 100644
                  SettingsToggleRow {
                      settingKey: "lockScreenShowDate"
                      tags: ["lock", "screen", "date", "calendar", "display"]
-@@ -316,14 +294,6 @@ Item {
-                     onToggled: checked => SettingsData.set("lockScreenShowDate", checked)
+@@ -317,14 +295,6 @@
                  }
  
--                SettingsToggleRow {
+                 SettingsToggleRow {
 -                    settingKey: "lockScreenShowProfileImage"
 -                    tags: ["lock", "screen", "profile", "image", "avatar", "picture"]
 -                    text: I18n.tr("Show Profile Image", "Enable profile image display on the lock screen window")
@@ -8976,10 +8954,11 @@ index 1b5a435..04ed45e 100644
 -                    onToggled: checked => SettingsData.set("lockScreenShowProfileImage", checked)
 -                }
 -
-                 SettingsToggleRow {
+-                SettingsToggleRow {
                      settingKey: "lockScreenShowPasswordField"
                      tags: ["lock", "screen", "password", "field", "input", "visible"]
-@@ -340,29 +310,6 @@ Item {
+                     text: I18n.tr("Show Password Field", "Enable password field display on the lock screen window")
+@@ -340,29 +310,6 @@
                      checked: SettingsData.lockScreenShowMediaPlayer
                      onToggled: checked => SettingsData.set("lockScreenShowMediaPlayer", checked)
                  }
@@ -9010,15 +8989,12 @@ index 1b5a435..04ed45e 100644
  
              SettingsCard {
 diff --git a/quickshell/Modules/Settings/NotificationsTab.qml b/quickshell/Modules/Settings/NotificationsTab.qml
-index f6322d9..755ab0c 100644
 --- a/quickshell/Modules/Settings/NotificationsTab.qml
 +++ b/quickshell/Modules/Settings/NotificationsTab.qml
-@@ -838,28 +838,6 @@ Item {
-                 }
-             }
+@@ -840,28 +840,6 @@
  
--            SettingsCard {
--                width: parent.width
+             SettingsCard {
+                 width: parent.width
 -                iconName: "lock"
 -                title: I18n.tr("Lock Screen", "lock screen notifications settings card")
 -                settingKey: "lockScreenNotifications"
@@ -9039,14 +9015,15 @@ index f6322d9..755ab0c 100644
 -                }
 -            }
 -
-             SettingsCard {
-                 width: parent.width
+-            SettingsCard {
+-                width: parent.width
                  iconName: "timer"
+                 title: I18n.tr("Timeouts")
+                 settingKey: "notificationTimeouts"
 diff --git a/quickshell/Modules/Toast.qml b/quickshell/Modules/Toast.qml
-index a87fe0d..a63be61 100644
 --- a/quickshell/Modules/Toast.qml
 +++ b/quickshell/Modules/Toast.qml
-@@ -99,9 +99,9 @@ PanelWindow {
+@@ -99,9 +99,9 @@
              case ToastService.levelWarn:
                  return Theme.warning;
              case ToastService.levelInfo:
@@ -9059,8 +9036,6 @@ index a87fe0d..a63be61 100644
          }
          radius: Theme.cornerRadius
 diff --git a/quickshell/Services/AskService.qml b/quickshell/Services/AskService.qml
-new file mode 100644
-index 0000000..a070cab
 --- /dev/null
 +++ b/quickshell/Services/AskService.qml
 @@ -0,0 +1,63 @@
@@ -9128,10 +9103,9 @@ index 0000000..a070cab
 +    }
 +}
 diff --git a/quickshell/Services/CalendarService.qml b/quickshell/Services/CalendarService.qml
-index ad40b45..04600b8 100644
 --- a/quickshell/Services/CalendarService.qml
 +++ b/quickshell/Services/CalendarService.qml
-@@ -70,6 +70,8 @@ Singleton {
+@@ -70,6 +70,8 @@
          }
      }
  
@@ -9141,8 +9115,6 @@ index ad40b45..04600b8 100644
          root.lastStartDate = startDate;
          root.lastEndDate = endDate;
 diff --git a/quickshell/Services/Desk.qml b/quickshell/Services/Desk.qml
-new file mode 100644
-index 0000000..050a736
 --- /dev/null
 +++ b/quickshell/Services/Desk.qml
 @@ -0,0 +1,48 @@
@@ -9195,8 +9167,6 @@ index 0000000..050a736
 +    }
 +}
 diff --git a/quickshell/Services/OutlineService.qml b/quickshell/Services/OutlineService.qml
-new file mode 100644
-index 0000000..3ae6522
 --- /dev/null
 +++ b/quickshell/Services/OutlineService.qml
 @@ -0,0 +1,76 @@
@@ -9277,10 +9247,9 @@ index 0000000..3ae6522
 +        settle.restart()
 +}
 diff --git a/quickshell/Services/PopoutService.qml b/quickshell/Services/PopoutService.qml
-index b0d3910..9053d96 100644
 --- a/quickshell/Services/PopoutService.qml
 +++ b/quickshell/Services/PopoutService.qml
-@@ -12,6 +12,7 @@ Singleton {
+@@ -12,6 +12,7 @@
      property var controlCenterPopout: null
      property var controlCenterLoader: null
      property var notificationCenterPopout: null
@@ -9289,10 +9258,9 @@ index b0d3910..9053d96 100644
      property var appDrawerPopout: null
      property var appDrawerLoader: null
 diff --git a/quickshell/Services/PortalService.qml b/quickshell/Services/PortalService.qml
-index b91b727..a09fc96 100644
 --- a/quickshell/Services/PortalService.qml
 +++ b/quickshell/Services/PortalService.qml
-@@ -206,7 +206,16 @@ Singleton {
+@@ -206,7 +206,16 @@
          target: Theme
  
          function onIsLightModeChanged() {
@@ -9310,11 +9278,179 @@ index b91b727..a09fc96 100644
          }
      }
  
+diff --git a/quickshell/translations/settings_search_index.json b/quickshell/translations/settings_search_index.json
+--- a/quickshell/translations/settings_search_index.json
++++ b/quickshell/translations/settings_search_index.json
+@@ -5590,24 +5590,6 @@
+     "description": "Bind lock screen to dbus signals from loginctl. Disable if using an external lock screen"
+   },
+   {
+-    "section": "lockScreenClockStyle",
+-    "label": "Clock Style",
+-    "tabIndex": 11,
+-    "category": "Lock Screen",
+-    "keywords": [
+-      "clock",
+-      "lock",
+-      "login",
+-      "password",
+-      "screen",
+-      "security",
+-      "style",
+-      "time",
+-      "vertical",
+-      "watch"
+-    ]
+-  },
+-  {
+     "section": "lockDisplay",
+     "label": "Display Assignment",
+     "tabIndex": 11,
+@@ -5818,33 +5800,6 @@
+     "description": "Font used for the clock and date on the lock screen"
+   },
+   {
+-    "section": "lockScreenNotificationMode",
+-    "label": "Notification Display",
+-    "tabIndex": 11,
+-    "category": "Lock Screen",
+-    "keywords": [
+-      "alert",
+-      "control",
+-      "display",
+-      "information",
+-      "lock",
+-      "lockscreen",
+-      "login",
+-      "monitor",
+-      "notif",
+-      "notification",
+-      "notifications",
+-      "output",
+-      "password",
+-      "privacy",
+-      "screen",
+-      "security",
+-      "shown",
+-      "what"
+-    ],
+-    "description": "Control what notification information is shown on the lock screen"
+-  },
+-  {
+     "section": "lockScreenPowerOffMonitorsOnLock",
+     "label": "Power off monitors on lock",
+     "tabIndex": 11,
+@@ -6008,24 +5963,6 @@
+     ]
+   },
+   {
+-    "section": "lockScreenShowProfileImage",
+-    "label": "Show Profile Image",
+-    "tabIndex": 11,
+-    "category": "Lock Screen",
+-    "keywords": [
+-      "avatar",
+-      "image",
+-      "lock",
+-      "login",
+-      "password",
+-      "picture",
+-      "profile",
+-      "screen",
+-      "security",
+-      "show"
+-    ]
+-  },
+-  {
+     "section": "lockScreenShowDate",
+     "label": "Show System Date",
+     "tabIndex": 11,
+@@ -6044,23 +5981,6 @@
+     ]
+   },
+   {
+-    "section": "lockScreenShowSystemIcons",
+-    "label": "Show System Icons",
+-    "tabIndex": 11,
+-    "category": "Lock Screen",
+-    "keywords": [
+-      "icons",
+-      "lock",
+-      "login",
+-      "password",
+-      "screen",
+-      "security",
+-      "show",
+-      "status",
+-      "system"
+-    ]
+-  },
+-  {
+     "section": "lockScreenShowTime",
+     "label": "Show System Time",
+     "tabIndex": 11,
+@@ -6119,23 +6039,6 @@
+     "description": "Play a video when the screen locks."
+   },
+   {
+-    "section": "lockScreenShowWeather",
+-    "label": "Weather",
+-    "tabIndex": 11,
+-    "category": "Lock Screen",
+-    "keywords": [
+-      "climate",
+-      "forecast",
+-      "lock",
+-      "login",
+-      "password",
+-      "screen",
+-      "security",
+-      "temperature",
+-      "weather"
+-    ]
+-  },
+-  {
+     "section": "_tab_12",
+     "label": "Plugins",
+     "tabIndex": 12,
+@@ -7450,33 +7353,6 @@
+     "description": "Always use the durations above, even if an app requests a shorter or longer one"
+   },
+   {
+-    "section": "lockScreenNotifications",
+-    "label": "Lock Screen",
+-    "tabIndex": 17,
+-    "category": "Notifications",
+-    "keywords": [
+-      "alert",
+-      "alerts",
+-      "control",
+-      "information",
+-      "lock",
+-      "lockscreen",
+-      "login",
+-      "messages",
+-      "notif",
+-      "notification",
+-      "notifications",
+-      "privacy",
+-      "screen",
+-      "security",
+-      "shown",
+-      "toast",
+-      "what"
+-    ],
+-    "icon": "lock",
+-    "description": "Control what notification information is shown on the lock screen"
+-  },
+-  {
+     "section": "notificationHistorySaveLow",
+     "label": "Low Priority",
+     "tabIndex": 17,
 diff --git a/quickshell/Widgets/DankOSD.qml b/quickshell/Widgets/DankOSD.qml
-index 1128928..b4c013c 100644
 --- a/quickshell/Widgets/DankOSD.qml
 +++ b/quickshell/Widgets/DankOSD.qml
-@@ -287,7 +287,7 @@ PanelWindow {
+@@ -287,7 +287,7 @@
          scale: osdScaleSpring.value
  
          property bool childHovered: false
@@ -9324,10 +9460,9 @@ index 1128928..b4c013c 100644
          Rectangle {
              id: background
 diff --git a/quickshell/Widgets/DankPopoutStandalone.qml b/quickshell/Widgets/DankPopoutStandalone.qml
-index ce1ba47..7891cc7 100644
 --- a/quickshell/Widgets/DankPopoutStandalone.qml
 +++ b/quickshell/Widgets/DankPopoutStandalone.qml
-@@ -872,7 +872,7 @@ Item {
+@@ -872,7 +872,7 @@
                          direction: root.effectiveShadowDirection
                          fallbackOffset: root.shadowFallbackOffset
                          targetRadius: Theme.cornerRadius
@@ -9337,10 +9472,9 @@ index ce1ba47..7891cc7 100644
                      }
  
 diff --git a/quickshell/Widgets/DankSlideout.qml b/quickshell/Widgets/DankSlideout.qml
-index 30f43eb..536eec8 100644
 --- a/quickshell/Widgets/DankSlideout.qml
 +++ b/quickshell/Widgets/DankSlideout.qml
-@@ -200,7 +200,7 @@ PanelWindow {
+@@ -200,7 +200,7 @@
                      return Theme.withAlpha(Theme.surfaceContainer, root.customTransparency);
                  if (Theme.isConnectedEffect)
                      return Theme.connectedSurfaceColor;
@@ -9350,8 +9484,6 @@ index 30f43eb..536eec8 100644
  
              anchors.top: parent.top
 diff --git a/quickshell/Widgets/GlassLine.qml b/quickshell/Widgets/GlassLine.qml
-new file mode 100644
-index 0000000..14855dd
 --- /dev/null
 +++ b/quickshell/Widgets/GlassLine.qml
 @@ -0,0 +1,61 @@
@@ -9417,8 +9549,6 @@ index 0000000..14855dd
 +    Accessible.name: "Glass, light to dark"
 +}
 diff --git a/quickshell/Widgets/InkMark.qml b/quickshell/Widgets/InkMark.qml
-new file mode 100644
-index 0000000..6e23f4a
 --- /dev/null
 +++ b/quickshell/Widgets/InkMark.qml
 @@ -0,0 +1,34 @@
@@ -9457,8 +9587,6 @@ index 0000000..6e23f4a
 +    }
 +}
 diff --git a/quickshell/Widgets/ListRow.qml b/quickshell/Widgets/ListRow.qml
-new file mode 100644
-index 0000000..64052ba
 --- /dev/null
 +++ b/quickshell/Widgets/ListRow.qml
 @@ -0,0 +1,121 @@
@@ -9584,8 +9712,6 @@ index 0000000..64052ba
 +    }
 +}
 diff --git a/quickshell/Widgets/ListRule.qml b/quickshell/Widgets/ListRule.qml
-new file mode 100644
-index 0000000..18562f7
 --- /dev/null
 +++ b/quickshell/Widgets/ListRule.qml
 @@ -0,0 +1,16 @@
@@ -9606,8 +9732,6 @@ index 0000000..18562f7
 +    }
 +}
 diff --git a/quickshell/Widgets/ListScroll.qml b/quickshell/Widgets/ListScroll.qml
-new file mode 100644
-index 0000000..7d7fecc
 --- /dev/null
 +++ b/quickshell/Widgets/ListScroll.qml
 @@ -0,0 +1,18 @@
@@ -9630,8 +9754,6 @@ index 0000000..7d7fecc
 +    }
 +}
 diff --git a/quickshell/Widgets/NoteFace.qml b/quickshell/Widgets/NoteFace.qml
-new file mode 100644
-index 0000000..7824b0e
 --- /dev/null
 +++ b/quickshell/Widgets/NoteFace.qml
 @@ -0,0 +1,41 @@
@@ -9676,173 +9798,3 @@ index 0000000..7824b0e
 +        color: face.ink
 +    }
 +}
-diff --git a/quickshell/translations/settings_search_index.json b/quickshell/translations/settings_search_index.json
-index 13ddbff..d8a5251 100644
---- a/quickshell/translations/settings_search_index.json
-+++ b/quickshell/translations/settings_search_index.json
-@@ -5589,24 +5589,6 @@
-     "icon": "lock",
-     "description": "Bind lock screen to dbus signals from loginctl. Disable if using an external lock screen"
-   },
--  {
--    "section": "lockScreenClockStyle",
--    "label": "Clock Style",
--    "tabIndex": 11,
--    "category": "Lock Screen",
--    "keywords": [
--      "clock",
--      "lock",
--      "login",
--      "password",
--      "screen",
--      "security",
--      "style",
--      "time",
--      "vertical",
--      "watch"
--    ]
--  },
-   {
-     "section": "lockDisplay",
-     "label": "Display Assignment",
-@@ -5817,33 +5799,6 @@
-     ],
-     "description": "Font used for the clock and date on the lock screen"
-   },
--  {
--    "section": "lockScreenNotificationMode",
--    "label": "Notification Display",
--    "tabIndex": 11,
--    "category": "Lock Screen",
--    "keywords": [
--      "alert",
--      "control",
--      "display",
--      "information",
--      "lock",
--      "lockscreen",
--      "login",
--      "monitor",
--      "notif",
--      "notification",
--      "notifications",
--      "output",
--      "password",
--      "privacy",
--      "screen",
--      "security",
--      "shown",
--      "what"
--    ],
--    "description": "Control what notification information is shown on the lock screen"
--  },
-   {
-     "section": "lockScreenPowerOffMonitorsOnLock",
-     "label": "Power off monitors on lock",
-@@ -6007,24 +5962,6 @@
-       "suspend"
-     ]
-   },
--  {
--    "section": "lockScreenShowProfileImage",
--    "label": "Show Profile Image",
--    "tabIndex": 11,
--    "category": "Lock Screen",
--    "keywords": [
--      "avatar",
--      "image",
--      "lock",
--      "login",
--      "password",
--      "picture",
--      "profile",
--      "screen",
--      "security",
--      "show"
--    ]
--  },
-   {
-     "section": "lockScreenShowDate",
-     "label": "Show System Date",
-@@ -6043,23 +5980,6 @@
-       "system"
-     ]
-   },
--  {
--    "section": "lockScreenShowSystemIcons",
--    "label": "Show System Icons",
--    "tabIndex": 11,
--    "category": "Lock Screen",
--    "keywords": [
--      "icons",
--      "lock",
--      "login",
--      "password",
--      "screen",
--      "security",
--      "show",
--      "status",
--      "system"
--    ]
--  },
-   {
-     "section": "lockScreenShowTime",
-     "label": "Show System Time",
-@@ -6118,23 +6038,6 @@
-     "icon": "movie",
-     "description": "Play a video when the screen locks."
-   },
--  {
--    "section": "lockScreenShowWeather",
--    "label": "Weather",
--    "tabIndex": 11,
--    "category": "Lock Screen",
--    "keywords": [
--      "climate",
--      "forecast",
--      "lock",
--      "login",
--      "password",
--      "screen",
--      "security",
--      "temperature",
--      "weather"
--    ]
--  },
-   {
-     "section": "_tab_12",
-     "label": "Plugins",
-@@ -7449,33 +7352,6 @@
-     ],
-     "description": "Always use the durations above, even if an app requests a shorter or longer one"
-   },
--  {
--    "section": "lockScreenNotifications",
--    "label": "Lock Screen",
--    "tabIndex": 17,
--    "category": "Notifications",
--    "keywords": [
--      "alert",
--      "alerts",
--      "control",
--      "information",
--      "lock",
--      "lockscreen",
--      "login",
--      "messages",
--      "notif",
--      "notification",
--      "notifications",
--      "privacy",
--      "screen",
--      "security",
--      "shown",
--      "toast",
--      "what"
--    ],
--    "icon": "lock",
--    "description": "Control what notification information is shown on the lock screen"
--  },
-   {
-     "section": "notificationHistorySaveLow",
-     "label": "Low Priority",

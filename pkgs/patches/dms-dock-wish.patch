@@ -1,0 +1,102 @@
+--- a/quickshell/Common/SettingsData.qml
++++ b/quickshell/Common/SettingsData.qml
+@@ -4,6 +4,7 @@
+ import QtCore
+ import QtQuick
+ import Quickshell
++import Quickshell.Hyprland
+ import Quickshell.Io
+ import qs.DankCommon.Common // first: it has a Paths of its own
+ import qs.Common
+@@ -877,15 +878,31 @@
+     property bool matugenTemplateNeovimSetBackground: true
+ 
+     property bool showDock: false
+-    // Yotland, M-n: 0 = by itself (away once a window is open) · 1 = stay, over the windows · -1 = away. Not saved
+-    property int dockWish: 0
+-    property bool dockSeen: false // what the last dock to change shows
+-    property bool dockAlone: false // what it would do by itself
++    // Yotland, M-n: turns the dock over on the workspace you are on, and there only. Not saved
++    property var dockWishes: ({}) // workspace → true: stay, over the windows · false: away · none: by itself (away once a window is open)
++    property var docks: ({}) // screen → { space, seen, alone }: what each dock shows, and what it would do by itself
++    function dockTells(screen, state) {
++        const now = Object.assign({}, docks);
++        if (state)
++            now[screen] = state;
++        else
++            delete now[screen];
++        docks = now;
++    }
++    function dockHere() {
++        return docks[Hyprland.focusedMonitor?.name] ?? Object.values(docks)[0] ?? null;
++    }
+     function pressDock() {
+         if (!showDock)
+             setShowDock(true);
+-        const want = !dockSeen;
+-        dockWish = want === dockAlone ? 0 : want ? 1 : -1;
++        const here = dockHere();
++        if (!here)
++            return "DOCK_NOT_FOUND";
++        const want = !here.seen, wishes = Object.assign({}, dockWishes);
++        delete wishes[here.space];
++        if (want !== here.alone)
++            wishes[here.space] = want;
++        dockWishes = wishes;
+         return want ? "DOCK_SHOW_SUCCESS" : "DOCK_HIDE_SUCCESS";
+     }
+     // Yotland: the bar on the dock's edge. The dock's window stands on it: out and away it slides behind the bar's line, never over the bar
+--- a/quickshell/DMSShellIPC.qml
++++ b/quickshell/DMSShellIPC.qml
+@@ -989,7 +989,7 @@
+         }
+ 
+         function status(): string {
+-            return SettingsData.dockSeen ? "visible" : "hidden";
++            return SettingsData.dockHere()?.seen ? "visible" : "hidden";
+         }
+ 
+         function autoHide(): string {
+--- a/quickshell/Modules/Dock/DockBody.qml
++++ b/quickshell/Modules/Dock/DockBody.qml
+@@ -369,12 +369,15 @@
+         if (hiddenForFullscreen || !SettingsData.showDock)
+             return false;
+ 
+-        if (SettingsData.dockWish !== 0)
+-            return SettingsData.dockWish > 0;
+-        return byItself || hoverOrActive;
++        return SettingsData.dockWishes[space] ?? (byItself || hoverOrActive);
+     }
+     readonly property bool byItself: SettingsData.dockSmartAutoHide ? !shouldHideForWindows : !autoHide
+-    onByItselfChanged: SettingsData.dockAlone = byItself
++    readonly property string space: String(Hyprland.monitors.values.find(m => m.name === dock._dockScreenName)?.activeWorkspace?.id ?? dock._dockScreenName)
++    function tell() {
++        SettingsData.dockTells(dock._dockScreenName, { space: space, seen: reveal, alone: byItself });
++    }
++    onByItselfChanged: tell()
++    onSpaceChanged: tell()
+ 
+     onContextMenuOpenChanged: {
+         if (contextMenuOpen)
+@@ -387,17 +390,17 @@
+ 
+     Component.onCompleted: {
+         dockChromeSync.schedule();
+-        SettingsData.dockSeen = reveal;
+-        SettingsData.dockAlone = byItself;
++        tell();
+     }
+     Component.onDestruction: {
+         dockChromeSync.cancel();
+         dockSlideSync.cancel();
+         ConnectedModeState.clearDockState(dock._dockScreenName);
++        SettingsData.dockTells(dock._dockScreenName, null);
+     }
+ 
+     onRevealChanged: {
+-        SettingsData.dockSeen = reveal;
++        tell();
+         dock._syncDockChromeState();
+     }
+     onWidthChanged: dock._syncDockChromeState()
