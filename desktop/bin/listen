@@ -40,6 +40,7 @@ hear() {
     if active; then
       [ "$seen" ] || { seen=1; echo on; }
       get preview; [[ $REPLY =~ ([Yy]acht|[Yy]ot|[Yy]ott)\ ?[Ll]and ]] && REPLY=${REPLY/"${BASH_REMATCH[0]}"/Yotland} # the ear knows boats, not this desktop
+      [[ $REPLY =~ (^|[\ ,])(Q|q|Queue|queue)\ (the|some)\  ]] && REPLY=${REPLY/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}cue ${BASH_REMATCH[3]} "} # and letters, not "cue the music"
       if [ "$REPLY" ] && [ "$REPLY" != "$last" ]; then last=$REPLY; still=0; echo "= $last"; fi
       [ $((still += 1)) -gt $((quiet * 10)) ] && break
     elif [ "$seen" ]; then rm -f "$mark"; exit 0 # it ended by itself
