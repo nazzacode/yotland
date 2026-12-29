@@ -1,5 +1,5 @@
 # The smallest machine that runs Yotland. Copy it, then replace the boot and disk part with your hardware-configuration.nix.
-{ pkgs, ... }:
+{ ... }:
 {
   yotland = {
     enable = true;
@@ -13,7 +13,6 @@
     initialPassword = "changeme";
   };
 
-  programs.firefox.enable = true;
   networking.hostName = "yotland";
   system.stateVersion = "26.11";
 

@@ -1,4 +1,4 @@
-# Off until you ask for them: your tasks on the desktop and answers in the search (both ask a service, with your key), dictation
+# Off until you ask for them: your calendars and tasks on the desktop and answers in the search (both ask a service, with your key), dictation
 { config, lib, pkgs, ... }:
 let
   cfg = config.yotland;
@@ -8,9 +8,29 @@ in
 {
   config = lib.mkMerge [
     (lib.mkIf (on != [ ]) { environment.etc."yotland/extras".text = lib.concatStringsSep " " on + "\n"; }) # what the shells look at
+    (lib.mkIf cfg.bar.enable { # calendars for the panel behind Super+[: `yot-calendar add` asks for a private address (iCal). Without one nothing runs
+      environment.systemPackages = [ (pkgs.writeShellScriptBin "yot-calendar" ''exec ${pkgs.python3}/bin/python3 -B ${bin}/yot-calendar "$@"'') ];
+      systemd.user.timers.yotland-calendar = {
+        wantedBy = [ "timers.target" ];
+        unitConfig.ConditionPathExists = "%h/.config/yotland/calendars";
+        timerConfig = { OnStartupSec = "1min"; OnUnitActiveSec = "15min"; };
+      };
+      systemd.user.services.yotland-calendar = {
+        unitConfig.ConditionPathExists = "%h/.config/yotland/calendars";
+        path = [ pkgs.python3 ];
+        serviceConfig = { Type = "oneshot"; Nice = 10; };
+        script = "exec python3 -B ${bin}/yot-calendar";
+      };
+    })
     (lib.mkIf (cfg.ask.model != null) { environment.etc."yotland/ask-model".text = cfg.ask.model + "\n"; })
     (lib.mkIf cfg.todo.enable {
-      environment.systemPackages = [ (pkgs.writeShellScriptBin "yot-todo" ''exec python3 -B ${bin}/yot-todo "$@"'') ];
+      environment.systemPackages = [
+        (pkgs.writeShellScriptBin "yot-todo" ''exec python3 -B ${bin}/yot-todo "$@"'')
+        (pkgs.makeDesktopItem {
+          name = "yotland-todo"; desktopName = "To-dos: hide or show"; genericName = "Widget on the desktop"; comment = "The list on the empty desktop";
+          exec = "${bin}/yot-widgets toggle todo"; icon = "/etc/yotland/root/design/knot.svg"; categories = [ "Utility" ]; keywords = [ "widget" "tasks" "todo" "linear" ];
+        })
+      ];
       # what = Linear, every five minutes and as soon as the key is there; where = measured on each new wallpaper
       systemd.user.timers.yotland-todo = {
         wantedBy = [ "timers.target" ];

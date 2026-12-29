@@ -4,7 +4,6 @@
   imports = [ "${modulesPath}/installer/scan/not-detected.nix" ];
   yotland = { enable = true; user = "you"; host.profile = "light"; help.enable = true; };
   users.users.you = { isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; };
-  programs.firefox.enable = true;
   networking.hostName = "yotland";
   boot.loader.systemd-boot = { enable = true; configurationLimit = 10; };
   boot.loader.efi.canTouchEfiVariables = true;

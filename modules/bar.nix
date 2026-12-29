@@ -3,11 +3,20 @@
 { config, lib, pkgs, yotpkgs, yotland-root, ... }:
 let
   cfg = config.yotland;
+  tool = name: pkgs.writeShellScriptBin name ''exec ${pkgs.python3}/bin/python3 -B /etc/yotland/root/bin/${name} "$@"'';
+  # "Yotland" in Super+D: a terminal with the star and four facts
+  about = pkgs.makeDesktopItem {
+    name = "yotland";
+    desktopName = "Yotland";
+    genericName = "About this computer";
+    comment = "The star, the system, memory, disk";
+    exec = "${cfg.terminal.command} -e ${pkgs.writeShellScript "yotland-about" "yotland; exec \"$SHELL\""}";
+    icon = yotland-root + "/design/knot.svg";
+    categories = [ "System" ];
+    keywords = [ "about" "fastfetch" "neofetch" "system" ];
+  };
+  own = name: "${if cfg.liveDir == null then yotland-root else cfg.liveDir}/dms/plugins/${name}";
   hyprctl = "${cfg.internal.stack.hyprland}/bin/hyprctl";
-  pins = pkgs.writeText "session.json" (builtins.toJSON {
-    pinnedApps = [ "org.gnome.Nautilus" ] ++ lib.optional (cfg.terminal.command == "ghostty") "com.mitchellh.ghostty"
-      ++ lib.optionals cfg.webapps.enable (map (slug: "webapp-${slug}") (lib.attrNames cfg.webapps.apps));
-  });
 in
 {
   config = lib.mkIf cfg.bar.enable {
@@ -17,8 +26,10 @@ in
       quickshell.package = yotpkgs.quickshell;
       systemd.enable = false; # hypr/hyprland.lua starts it, so it never runs inside another desktop
       plugins = {
-        glassLevel.src = yotland-root + "/dms/plugins/glassLevel";
-        yotlandMenu.src = yotland-root + "/dms/plugins/yotlandMenu"; # the mark in the bar: the system menu
+        glassLevel.src = own "glassLevel";
+        heat.src = own "heat"; # a laptop that is too hot, else nothing
+        timer.src = own "timer"; # beside the clock while one runs
+        yotlandMenu.src = own "yotlandMenu"; # the mark in the bar: the system menu
         dankHyprlandWindows.src = "${yotpkgs.dms-plugins}/DankHyprlandWindows";
       };
     };
@@ -33,13 +44,7 @@ in
 
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
-    # who may open the lock screen. The shell is built from an older nixpkgs (flake.nix) and cannot load this system's modules:
-    # without this file every password is wrong. The user's own file (Settings, Lock) goes before it
-    environment.etc."pam.d/dankshell".text = lib.mkDefault ''
-      auth required ${yotpkgs.linux-pam}/lib/security/pam_unix.so nullok
-      account required ${yotpkgs.linux-pam}/lib/security/pam_unix.so
-    '';
-    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos ]; # yot-logos: every app's logo in one style (desktop/logos)
+    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos (tool "yotland") about ]; # yot-logos: every app's logo in one style (desktop/logos)
 
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
     # Reload once more when the colour file lands.
@@ -90,9 +95,7 @@ in
         # an empty file is one the power went off on
         seed() { [ -s "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
         seed ${yotland-root}/dms/settings.json settings.json
-        seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; yotlandMenu.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
-        # the dock starts with files, a terminal and your web apps; right-click an icon to pin or unpin
-        [ -e ${config.xdg.stateHome}/DankMaterialShell/session.json ] || run install -Dm644 ${pins} ${config.xdg.stateHome}/DankMaterialShell/session.json
+        seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; heat.enabled = true; timer.enabled = true; yotlandMenu.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
         seed /dev/null .firstlaunch # no welcome window, no release notes
         seed /dev/null .changelog-${lib.versions.majorMinor yotpkgs.dms-shell.version}
       '';

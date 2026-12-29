@@ -4,6 +4,7 @@ let cfg = config.yotland;
 in
 {
   config = lib.mkIf cfg.zen.enable {
+    environment.etc."yotland/zen-mine.json" = lib.mkIf (cfg.zen.mine != [ ]) { text = builtins.toJSON cfg.zen.mine; };
     services.flatpak.enable = lib.mkDefault true;
     yotland.webapps.browser = lib.mkDefault "zen";
     yotland.browser = lib.mkDefault "flatpak run app.zen_browser.zen";

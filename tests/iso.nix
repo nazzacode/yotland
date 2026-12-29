@@ -25,7 +25,6 @@ in
   yotland.help.enable = true;
   services.getty.autologinUser = lib.mkForce null;
   networking.hostName = lib.mkForce "yotland";
-  programs.firefox.enable = true;
   networking.wireless.enable = lib.mkForce false; # NetworkManager instead
   environment.systemPackages = [ installer pkgs.gparted ];
 

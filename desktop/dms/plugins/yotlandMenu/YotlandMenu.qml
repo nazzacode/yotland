@@ -69,7 +69,7 @@ PluginComponent {
             root.syncState = state;
             root.syncCount = n > 0 ? `${n} ${n === "1" ? "change" : "changes"}` : "";
         }
-        onLoadFailed: if (root.syncState === "") root.sh("systemctl --user start --no-block nix-sync") // no state yet: check now
+        onLoadFailed: if (root.syncState === "") root.sh("systemctl --user -q cat nix-sync > /dev/null 2>&1 && systemctl --user start --no-block nix-sync") // no state yet: check now
     }
 
     Timer { // watch misses a file created after load (fresh login)

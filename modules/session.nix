@@ -55,12 +55,11 @@ in
     environment.sessionVariables.GSETTINGS_SCHEMA_DIR = lib.mkDefault (pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas);
 
     environment.systemPackages = (with pkgs; [
-      nautilus btop playerctl brightnessctl grim slurp wl-clipboard
+      btop playerctl brightnessctl grim slurp wl-clipboard
       glib gsettings-desktop-schemas gtk3 # gsettings (dark/light), gtk-launch
       xrdb adwaita-icon-theme
     ]) ++ [ yotpkgs.yot-config yotpkgs.ws-names-watch ]
-      ++ lib.optional (!cfg.bar.enable) pkgs.fuzzel # Super+D without the shell's launcher
-      ++ lib.optional (cfg.terminal.command == "ghostty") pkgs.ghostty; # Super+Return works with the terminal part off too
+      ++ lib.optional (!cfg.bar.enable) pkgs.fuzzel; # Super+D without the shell's launcher
 
     home-manager.users.${cfg.user} = { config, ... }: {
       xdg.configFile."hypr/hyprland.lua".source = config.lib.file.mkOutOfStoreSymlink "/etc/yotland/root/hypr/init.lua";

@@ -9,7 +9,7 @@ CONF, OUT = HOME / ".config/yotland", HOME / ".local/state/yotland/todo.json"
 CONF.mkdir(parents=True)
 got, reply = [], {}
 day = lambda n: str(datetime.date.today() + datetime.timedelta(days=n))
-task = lambda title, prio=0, kind="unstarted", state="Todo", due=None: {"title": title, "url": "https://linear.app/x", "priority": prio, "sortOrder": 1,
+task = lambda title, prio=0, kind="unstarted", state="Todo", due=None: {"title": title, "url": "https://linear.app/x", "priority": prio, "sortOrder": 1, "prioritySortOrder": prio,
                                                                        "dueDate": due, "state": {"name": state, "type": kind}, "project": None}
 
 
@@ -48,10 +48,12 @@ run("yot-todo"); ok("no key: a line says where it goes, nobody is asked", "linea
 (CONF / "linear.key").write_text("made-up\n"); reply["f"] = lambda b, h: (401, {})
 run("yot-todo"); ok("wrong key: said plainly", "did not take the key" in names("now")[0], todo())
 issues = [task("Later"), task("Started", kind="started"), task("Urgent", 1), task("High", 2), task("Overdue", due=day(-1)), task("Soon", due=day(2)), task("Named", state="Next")]
-reply["f"] = lambda b, h: (200, {"data": {"viewer": {"assignedIssues": {"nodes": issues}}}})
+home = []
+reply["f"] = lambda b, h: (200, {"data": {"home": {"nodes": home}, "viewer": {"assignedIssues": {"nodes": issues}}}})
 run("yot-todo"); ok("now", names("now") == ["Started", "Overdue", "Urgent"], todo()); ok("next", set(names("next")) == {"High", "Soon", "Named"}, todo()); ok("later", names("later") == ["Later"])
 ok("the key goes along, and it only reads", got[-1][1]["Authorization"] == "made-up" and "mutation" not in got[-1][2]["query"])
 ok("the list is private", OUT.stat().st_mode & 0o77 == 0)
+home[:] = [task("By hand", 2), task("First", 1)]; run("yot-todo"); ok("the label home: only those", (names("now"), names("next")) == (["First"], ["By hand"]), todo()); home[:] = []; run("yot-todo")
 was = todo(); r = run("yot-todo", YOTLAND_LINEAR_URL="http://127.0.0.1:9/"); ok("no network: the old list stays", r.returncode == 1 and todo() == was)
 run("yot-todo", "off"); before = len(got); run("yot-todo"); ok("off: empty, and nobody is asked", todo() == {} and len(got) == before)
 run("yot-todo", "on"); ok("on again", names("now")[0] == "Started")

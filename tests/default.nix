@@ -14,8 +14,9 @@ in
     lua arpeggio/tests/tree_test.lua .; cd hypr; for t in tests/*_test.lua; do lua "$t" .; done
   '';
   # the design numbers: every size, every glass level, the letters on made-up skies, workspaces and windows drawn small
-  design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ffmpeg-headless ]) ''
-    export HOME=$TMPDIR; for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
+  design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ffmpeg-headless bash ]) ''
+    export HOME=$TMPDIR; cp -r desktop pkgs $TMPDIR; cd $TMPDIR; chmod -R u+w desktop; patchShebangs desktop/bin
+    for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
     for t in desktop/design/tests/*_test.js; do node "$t"; done
   '';
   # the settings window: every row's command, run with every value; the layout of Exposé
@@ -42,7 +43,9 @@ in
     bash ${self}/desktop/zen/tests/skin_test.sh; for f in ${self}/desktop/zen/{config.js,newtab/home.js,newtab/machine.js,newtab/bridge.sys.mjs}; do node --check "$f"; done
   '';
   # to-dos and answers against a stand-in: no real service, no real key
-  extras = run "yotland-extras" [ pkgs.python3 ] "python3 -B ${self}/desktop/bin/tests/extras_test.py";
+  extras = run "yotland-extras" [ pkgs.python3 ] ''
+    for t in extras mend; do python3 -B desktop/bin/tests/"$t"_test.py; done
+  '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A

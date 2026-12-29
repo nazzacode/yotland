@@ -4,7 +4,6 @@
   imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ./guest.nix ];
   users.users.yotland = { isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; password = "yotland"; };
   networking.hostName = "yotland";
-  programs.firefox.enable = true;
   virtualisation = {
     memorySize = 4096;
     cores = 4;

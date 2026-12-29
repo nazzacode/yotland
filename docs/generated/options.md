@@ -50,7 +50,7 @@ config.yotland.enable
 
 ## yotland.browser
 
-Command for the leader’s browser entry. Installing it is up to you.
+Command for the leader’s browser entry. It must be in ` yotland.programs `, or installed by you.
 
 *Type:*
 string
@@ -324,6 +324,25 @@ boolean
 false
 ```
 
+## yotland.programs
+
+The programs that come with the desktop. Setting it replaces the list; to add to it, use ` environment.systemPackages `.
+
+*Type:*
+list of package
+
+*Default:*
+
+```nix
+with pkgs; [ firefox ghostty nautilus gnome-text-editor loupe papers zathura mpv gnome-calculator ]
+```
+
+*Example:*
+
+```nix
+with pkgs; [ firefox ghostty nautilus libreoffice ]
+```
+
 ## yotland.rescue.enable
 
 Restart on your own config after a crash, rescue keys that work while the compositor hangs, and a log guard.
@@ -508,5 +527,29 @@ boolean
 
 ```nix
 false
+```
+
+## yotland.zen.mine
+
+Your own pages, ` [ name address ] ` each: the folder Projects on Zen’s new tab page. Made once; after that they are bookmarks like any other.
+
+*Type:*
+list of list of string
+
+*Default:*
+
+```nix
+[ ]
+```
+
+*Example:*
+
+```nix
+[
+  [
+    "My site"
+    "https://example.org/"
+  ]
+]
 ```
 

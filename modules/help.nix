@@ -23,6 +23,13 @@ in
     environment.systemPackages = [ tool item ] ++ (with pkgs; [ claude-code git gh pciutils usbutils iw ethtool dnsutils libimobiledevice ]);
     nixpkgs.config.allowUnfreePredicate = p: lib.elem (lib.getName p) [ "claude-code" "b43-firmware" "broadcom-bt-firmware" ];
 
+    # a program died: say so once a day, and offer to have Claude look into it. Nothing leaves this computer before you press
+    systemd.user.services.yotland-mend = {
+      wantedBy = [ "default.target" ];
+      environment.PATH = lib.mkForce "/run/current-system/sw/bin:/etc/profiles/per-user/%u/bin";
+      serviceConfig = { ExecStart = "${pkgs.python3}/bin/python3 -B /etc/yotland/root/bin/yot-mend watch"; Restart = "always"; RestartSec = 10; MemoryMax = "60M"; };
+    };
+
     # older Broadcom chips; the firmware for the others is in linux-firmware
     hardware.enableRedistributableFirmware = lib.mkDefault true;
     hardware.firmware = with pkgs; [ b43Firmware_5_1_138 b43Firmware_6_30_163_46 broadcom-bt-firmware ];

@@ -63,7 +63,7 @@ in
       enable = part "The Yotland themes for Ghostty. The glass level drives its background.";
       command = mkOption { type = types.str; default = "ghostty"; description = "What `Super+Return` runs."; };
     };
-    browser = mkOption { type = types.str; default = "firefox"; description = "Command for the leader's browser entry. Installing it is up to you."; };
+    browser = mkOption { type = types.str; default = "firefox"; description = "Command for the leader's browser entry. It must be in `yotland.programs`, or installed by you."; };
     files = mkOption { type = types.str; default = "nautilus --new-window"; description = "Command for `Super+E`."; };
 
     layout.enable = part "Tabs first, and the Tabstack layout. Off: Hyprland's dwindle layout, no automatic tabs.";
@@ -114,6 +114,13 @@ in
         `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`, then
         `flatpak install --user flathub app.zen_browser.zen`. Open it once, close it, open it again.
       '';
+    };
+
+    zen.mine = mkOption {
+      type = types.listOf (types.listOf types.str);
+      default = [ ];
+      example = [ [ "My site" "https://example.org/" ] ];
+      description = "Your own pages, `[ name address ]` each: the folder Projects on Zen's new tab page. Made once; after that they are bookmarks like any other.";
     };
 
     todo.enable = mkOption {

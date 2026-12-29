@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""yotland          the star, small and in the colours of the wallpaper, the name and four facts beside it
+yotland --dots   the star in characters of small dots: what a terminal without pictures, tmux and ssh get
+yotland --text   no star; also what a pipe and a narrow window get
+
+The star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
+import base64, colorsys, fcntl, hashlib, json, os, struct, subprocess, sys, zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "design"))
+import star as S
+
+HOME = Path.home(); STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "yotland"; CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "yotland"
+SIDE, GAP, ROWS = 3, 4, 6  # as high as the words beside it
+ARMS = list(S.arms(0, 0, 1, arm=S.SMALL)); LEFT, TOP = (min(v[i] for a in ARMS for v in a) for i in (0, 1)); SIZE = max(max(v[i] for a in ARMS for v in a) for i in (0, 1)) - min(LEFT, TOP)
+
+
+def facts():
+    mem = dict(l.split(":") for l in open("/proc/meminfo")); kb = lambda k: int(mem[k].split()[0]); gb = lambda b: f"{b / 2**30:.0f} GB"
+    osr = dict(l.rstrip().replace('"', "").split("=", 1) for l in open("/etc/os-release") if "=" in l)
+    disk = os.statvfs("/"); up = int(float(open("/proc/uptime").read().split()[0])); d, h, m = up // 86400, up // 3600 % 24, up // 60 % 60
+    return [("system", f"{osr.get('NAME', 'Linux')} {osr.get('VERSION_ID', '')} on {os.uname().nodename}"), ("memory", f"{gb((kb('MemTotal') - kb('MemAvailable')) * 1024)} of {gb(kb('MemTotal') * 1024)}"),
+            ("disk", f"{gb(disk.f_bfree * disk.f_frsize)} free"), ("awake", f"{d} days {h} h" if d > 1 else f"{d * 24 + h} h {m} min" if d or h else f"{m} min")]
+
+
+def words(tty):
+    """name and facts, one line each. The colours are the terminal's own, so they follow the wallpaper, light and dark"""
+    ink = lambda c, t: f"\x1b[{c}m{t}\x1b[0m" if tty else t
+    return [ink(1, "Yotland"), ""] + [ink(c, f"{k:<9}") + v for c, (k, v) in zip((33, 31, 35, 34), facts())]
+
+
+def tones(light):
+    """two colours for each arm, along its length: from hue to hue of the wallpaper and back round (bin/glass-level writes them down)"""
+    try: w = json.loads((STATE / "wall.json").read_text()); hues, much = w["hues"][:3], w["colourful"]
+    except (OSError, ValueError, KeyError): hues, much = [], 1
+    hues, much = (hues, max(.75, min(1, much))) if len(hues) > 1 else ([24, 330, 215], 1)
+    steps = 6 / len(hues); out = []
+    for i in range(6):
+        a, t = int(i / steps), i / steps % 1; h, to = hues[a], hues[(a + 1) % len(hues)]; h = (h + ((to - h + 180) % 360 - 180) * t) / 360 % 1
+        out.append([tuple(round(255 * v) for v in colorsys.hls_to_rgb(h, l, s * much)) for l, s in (((.36, .5), (.5, .55)) if light else ((.84, .8), (.62, .5)))])
+    return out
+
+
+def along(arm, x, y): (x0, y0), (x1, y1) = arm[:2]; dx, dy = x1 - x0, y1 - y0; return max(0., min(1., ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+def between(two, t): return tuple(round(a + (b - a) * t) for a, b in zip(*two))
+
+
+def filled(n, fine=4):
+    """n x n → {(x, y): [arm, how much of the pixel]}: each arm row by row, `fine` lines to a pixel"""
+    px = {}
+    for k, arm in enumerate(ARMS):
+        p = [((x - LEFT) / SIZE * n, (y - TOP) / SIZE * n) for x, y in arm]
+        for j in range(n * fine):
+            y = (j + .5) / fine; cuts = sorted(x0 + (y - y0) * (x1 - x0) / (y1 - y0) for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]) if (y0 > y) != (y1 > y))
+            for a, b in zip(cuts[::2], cuts[1::2]):
+                for i in range(max(0, int(a)), min(n, int(b) + 1)): q = px.setdefault((i, j // fine), [k, 0.]); q[1] += (min(b, i + 1) - max(a, i)) / fine
+    return px
+
+
+def png(n, two):
+    px = filled(n); rows = []
+    for y in range(n):
+        row = bytearray(b"\0")
+        for x in range(n):
+            k, much = px.get((x, y), (0, 0)); row += bytes((*between(two[k], along(ARMS[k], (x + .5) / n * SIZE + LEFT, (y + .5) / n * SIZE + TOP)), round(255 * min(1, much)))) if much else b"\0\0\0\0"
+        rows.append(bytes(row))
+    part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(rows))) + part(b"IEND", b"")
+
+
+def picture(high, wide, light):
+    """→ the letters that show the star, and how many columns it takes. high, wide: one cell in pixels"""
+    n = ROWS * high; two = tones(light); f = CACHE / f"star-{hashlib.sha1(repr((n, two, 1)).encode()).hexdigest()[:12]}.png"
+    if not f.exists(): CACHE.mkdir(parents=True, exist_ok=True); [o.unlink(missing_ok=True) for o in sorted(CACHE.glob("star-*.png"), key=os.path.getmtime)[:-8]]; t = f.with_suffix(f".{os.getpid()}"); t.write_bytes(png(n, two)); t.rename(f)
+    d = base64.b64encode(f.read_bytes()).decode(); bits = [d[i:i + 4096] for i in range(0, len(d), 4096)]; cols = -(-n // wide)
+    return "".join(f"\x1b_G{f'a=T,f=100,q=2,C=1,' if i == 0 else ''}m={int(i < len(bits) - 1)};{b}\x1b\\" for i, b in enumerate(bits)), cols
+
+
+def dots(light):
+    n, two = ROWS * 4, tones(light); px = {q: k for q, (k, much) in filled(n).items() if much > .5}; out = []
+    bit = {(0, 0): 1, (0, 1): 2, (0, 2): 4, (1, 0): 8, (1, 1): 16, (1, 2): 32, (0, 3): 64, (1, 3): 128}
+    for r in range(ROWS):
+        line = ""
+        for c in range(n // 2):
+            on = [(b, px[c * 2 + x, r * 4 + y]) for (x, y), b in bit.items() if (c * 2 + x, r * 4 + y) in px]; ks = [k for _, k in on]; k = max(ks, key=ks.count) if ks else 0
+            line += "\x1b[38;2;%d;%d;%dm" % between(two[k], along(ARMS[k], (c * 2 + 1) / n * SIZE + LEFT, (r * 4 + 2) / n * SIZE + TOP)) + chr(0x2800 + sum(b for b, _ in on)) if on else " "
+        out.append(line + "\x1b[0m")
+    return out
+
+
+def main(a):
+    if set(a) - {"--dots", "--text", "--still"}: sys.exit(__doc__)  # --still: from the days when it grew
+    tty = sys.stdout.isatty(); env = os.environ.get; rows, cols, w, h = struct.unpack("HHHH", fcntl.ioctl(1, 0x5413, b"\0" * 8)) if tty else (0, 0, 0, 0)  # TIOCGWINSZ
+    say = words(tty); pad = " " * SIDE
+    if "--text" in a or not tty or env("TERM") == "dumb" or cols < 56 or rows < ROWS + 4: return print("\n" + "\n".join((pad + l).rstrip() for l in say) + "\n")
+    try: light = "light" in subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"], capture_output=True, text=True, timeout=1).stdout
+    except (OSError, subprocess.TimeoutExpired): light = False
+    can = env("TERM") in ("xterm-ghostty", "xterm-kitty") or env("TERM_PROGRAM") in ("ghostty", "WezTerm")
+    if "--dots" in a or not can or env("TMUX") or env("SSH_CONNECTION") or not h: return print("\n" + "\n".join(f"{pad}{l}{'':{GAP}}{r}" for l, r in zip(dots(light), say)) + "\n")
+    star, wide = picture(h // rows, w // cols, light); to = SIDE + wide + GAP + 1
+    print("\n" * (ROWS + 1) + f"\x1b[{ROWS}A\r{pad}{star}\r" + "\n".join(f"\x1b[{to}G{l}" for l in say) + "\n")
+
+
+if __name__ == "__main__":
+    try: main(sys.argv[1:])
+    except BrokenPipeError: os.dup2(os.open(os.devnull, os.O_WRONLY), 1)

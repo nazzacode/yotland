@@ -217,9 +217,8 @@ EOF
   };
   users.users.$1 = { isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; };
 
-  # More programs: search.nixos.org/packages
+  # More programs: search.nixos.org/packages. Instead of those that came with it: yotland.programs = with pkgs; [ firefox ghostty nautilus ];
   environment.systemPackages = with pkgs; [ ];
-  programs.firefox.enable = true;
 
   networking.hostName = "$2";
   time.timeZone = "$4";
