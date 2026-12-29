@@ -2,7 +2,7 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.yotland;
-  on = lib.optional cfg.todo.enable "todo" ++ lib.optional (cfg.ask.model != null) "ask";
+  on = lib.optional cfg.todo.enable "todo" ++ lib.optional (cfg.ask.model != null) "ask" ++ lib.optional cfg.dictation.enable "dictation";
   bin = "/etc/yotland/root/bin";
 in
 {

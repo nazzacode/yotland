@@ -506,7 +506,8 @@ hl.animation({ leaf = "windowsIn",  enabled = true, speed = 3.4, bezier = "settl
 hl.animation({ leaf = "windowsOut", enabled = true, speed = 2, bezier = "settle", style = "popin 95%" })
 hl.animation({ leaf = "border",     enabled = true, speed = 1,   bezier = "easeOutQuint" })
 hl.animation({ leaf = "fade",       enabled = true, speed = 2.6, bezier = "settle" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 3.2, bezier = "settle", style = "slide" }) -- side to side
+local function slide_workspaces() hl.animation({ leaf = "workspaces", enabled = true, speed = 3.2, bezier = "settle", style = "slide" }) end -- side to side
+slide_workspaces()
 
 -- live gaps per workspace, split per axis: v = top/bottom, h = left/right; inner (between windows) tracks outer at half rate.
 -- zoom keys touch the focused ws only → hl.workspace_rule gaps (merges into that ws's rule); the rest keep base.
@@ -1050,6 +1051,37 @@ local taps = require("taps").new({
   once = function() pressed("M"); if apgo then apgo.open() end end,
   twice = function() pressed("M M"); expose(); hl.dispatch(hl.dsp.submap("reset")) end, -- in this order: the shell sees that the open menu closed it
 })
+
+-- to a workspace. bin/yot-switch step: the shell steps the screen back and over (Stride.qml) and calls yotland_land when its pictures cover
+-- the desktop; not there within 0.4 s, or the other one is on another screen → Hyprland switches as always
+yotland_land = function(id) -- global: Stride.qml. No slide of its own below the pictures
+  local ws = hl.get_active_workspace(); if ws and ws.id == id then return end
+  hl.animation({ leaf = "workspaces", enabled = false })
+  hl.dispatch(hl.dsp.focus({ workspace = id }))
+  hl.timer(slide_workspaces, { timeout = 60, type = "oneshot" })
+end
+local heading -- where the last step goes: quick keys count from there
+local function go_ws(target)
+  local plain = hl.dsp.focus({ workspace = target })
+  return function()
+    local f = io.open((os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")) .. "/yotland/switch", "r")
+    local how = f and f:read("l"); if f then f:close() end
+    local here = hl.get_active_workspace()
+    if how ~= "step" or type(target) ~= "number" or not here or here.id < 1 then return hl.dispatch(plain) end
+    local from = heading or here.id
+    if from == target then return end
+    local there = hl.get_workspace(target)
+    if there and there.monitor and here.monitor and there.monitor.name ~= here.monitor.name then return hl.dispatch(plain) end
+    heading = target
+    gestures.say(("step %d %d"):format(from, target))
+    hl.timer(function()
+      if heading ~= target then return end
+      heading = nil
+      local now = hl.get_active_workspace(); if now and now.id ~= target then hl.dispatch(plain) end
+    end, { timeout = 400, type = "oneshot" })
+  end
+end
+
 local function wheel(ws)
   return function() taps.used(); hl.dispatch(hl.dsp.focus({ workspace = ws })) end
 end
@@ -1115,7 +1147,7 @@ local function keymap(K)
 
     -- workspaces
     -- hex: key k → id k+1 (label k); send = movetoworkspacesilent, one tab only (send())
-    core("ws", "workspace", many("Workspaces", "M-" .. K.span(".."), "workspace " .. K.span("–"), "M-", K.hex, function(n) return hl.dsp.focus({ workspace = n }) end)),
+    core("ws", "workspace", many("Workspaces", "M-" .. K.span(".."), "workspace " .. K.span("–"), "M-", K.hex, go_ws)),
     core("ws", "send", many("Workspaces", "M-S-" .. K.span(".."), "send (stay)", "M-S-", K.hex, function(n) return send({ workspace = n }) end)),
     core("ws", "name workspace", one("Workspaces", "M-S-n", "name workspace (empty = clear)", name_ws), { "name ws" }),
     core("ws", "overview", one("Workspaces", "M-o", "overview: zoom out to every workspace · " .. K.span("-") .. " or arrows + RET go · / find a window · r name · drag windows", overview)),
@@ -1322,6 +1354,7 @@ hl.window_rule({ name = "files-glass", match = { class = "^org\\.gnome\\.Nautilu
 -- PDF pages on glass (pdf/zathurarc): the same
 hl.window_rule({ name = "pdf-glass", match = { class = "^org\\.pwmt\\.zathura$" }, opacity = "1.0 override 1.0 override" })
 hl.window_rule({ name = "float-dialogs", match = { class = "^(org.gnome.Nautilus)$", title = "^(Properties|.*Preferences.*)$" }, float = true })
+hl.window_rule({ name = "settings", match = { class = "^com\\.danklinux\\.dms$", title = "^Settings$" }, float = true, center = true, opacity = "1.0 override 1.0 override" }) -- the one settings window (desktop/design/settings)
 -- Compositor glass, opt-in (Electron has no alpha bg); light = less see-through. An app that paints its own glass: a rule in your user.lua
 -- "active inactive fullscreen": 2 values → fullscreen falls back to decoration.fullscreen_opacity = 1 → solid when fullscreen
 local glass_apps = {

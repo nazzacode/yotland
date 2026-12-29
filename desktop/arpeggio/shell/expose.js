@@ -43,13 +43,29 @@ function split(ar, n) {
     return fits(hi);
 }
 
-// all workspaces as a grid, n cells as square as can be; a last row that is not full stands in the middle → { cols, rows, at: [{ c, r }] }
-function grid(n) {
-    const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), short = n - cols * (rows - 1);
-    return { cols, rows, at: Array.from({ length: n }, (_, i) => { const r = Math.floor(i / cols); return { r, c: i % cols + (r === rows - 1 ? (cols - short) / 2 : 0) }; }) };
+// the overview: workspaces in use as large as they can be, the empty ones small in a row at the foot. Reading order, as step() wants them
+// a = { x, y, w, h, gap, cap (room for a name), ratio (w / h of the screen) } → [{ id, x, y, w, h, row, small }]
+function plan(busy, idle, a) {
+    const n = idle.length, sg = a.gap * 0.6, sw = n ? Math.min(a.w * 0.085, (a.w - (n - 1) * sg) / n) : 0, sh = sw / a.ratio;
+    const foot = n ? sh + a.cap + a.gap * 1.6 : 0, H = a.h - foot, m = busy.length;
+    let best = null;
+    for (let cols = 1; cols <= m; cols++) {
+        const rows = Math.ceil(m / cols);
+        const w = Math.min((a.w - (cols - 1) * a.gap) / cols, ((H - rows * a.cap - (rows - 1) * a.gap) / rows) * a.ratio);
+        if (!best || w > best.w + 0.5) best = { w, cols, rows };
+    }
+    const out = [];
+    if (best) {
+        const { w, cols, rows } = best, h = w / a.ratio, top = a.y + (H - rows * (h + a.cap) - (rows - 1) * a.gap) / 2;
+        busy.forEach((id, i) => {
+            const row = Math.floor(i / cols), k = row === rows - 1 ? m - cols * row : cols;
+            out.push({ id, x: a.x + (a.w - k * w - (k - 1) * a.gap) / 2 + (i % cols) * (w + a.gap), y: top + row * (h + a.cap + a.gap), w, h, row, small: false });
+        });
+    }
+    const x0 = a.x + (a.w - n * sw - (n - 1) * sg) / 2;
+    idle.forEach((id, i) => out.push({ id, x: x0 + i * (sw + sg), y: a.y + a.h - sh - a.cap, w: sw, h: sh, row: best ? best.rows : 0, small: true }));
+    return out;
 }
-// the same cells as step() wants them
-function cells(g) { return g.at.map(a => ({ x: a.c, w: 0, row: a.r })); }
 
 // arrows: left and right walk in reading order, up and down go to the nearest one in the next row. All wrap
 function step(slots, at, dir) {

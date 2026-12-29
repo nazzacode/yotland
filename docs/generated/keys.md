@@ -222,12 +222,10 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `w i` | window: tab into left | `M-i` |
 | `w o` | window: pop out of tabs |  |
 | `, s` | settings: all settings | `M-p` |
-| `, ,` | settings: the shell's own settings |  |
 | `, b p` | settings: bar: pills |  |
 | `, b t` | settings: bar: plain text |  |
 | `, b e` | settings: bar: at the top |  |
 | `, b E` | settings: bar: at the bottom |  |
-| `, b w` | settings: bar: widgets |  |
 | `, b s` | settings: bar: to the next screen |  |
 | `, b d w` | settings: bar: dock: an icon per window |  |
 | `, b d a` | settings: bar: dock: an icon per program |  |

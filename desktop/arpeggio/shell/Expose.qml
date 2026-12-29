@@ -2,7 +2,6 @@
 // They fly from where they stand to their place and back (o.p). Everything else is Overview's: search, pictures, drag, sending, the strip's cells.
 // Letters find (Enter goes) · arrows / hjkl move · 0–9 workspace · esc back. h j k l also start a word: "li" within a moment is a search.
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Widgets
@@ -62,20 +61,7 @@ Item {
     }
 
     // behind -----------------------------------------------------------------
-    // the wallpaper out of focus: blurred once on a small copy and stretched, so it costs nothing per frame
-    Item {
-        anchors.fill: parent
-        opacity: Math.min(1, e.o.p * 1.5)
-        scale: 1.08 // the blur darkens its own edge: outside the screen
-        Item {
-            width: 384; height: Math.max(1, Math.round(384 * e.height / Math.max(1, e.width)))
-            transform: Scale { xScale: e.width / 384; yScale: e.height / Math.max(1, Math.round(384 * e.height / Math.max(1, e.width))) }
-            Image { id: small; anchors.fill: parent; visible: false; source: e.o.wall; sourceSize.width: 384; fillMode: Image.PreserveAspectCrop; asynchronous: true }
-            MultiEffect { anchors.fill: parent; source: small; blurEnabled: true; blur: 1; blurMax: 24; autoPaddingEnabled: false; layer.enabled: true; layer.smooth: true }
-        }
-        Rectangle { anchors.fill: parent; color: Theme.base; opacity: Theme.mode === "light" ? 0.78 : 0.58 }
-    }
-    Melt { o: e.o; opacity: Math.min(1, e.o.p * 1.5) }
+    // Overview draws it: the wallpaper out of focus
     MouseArea { anchors.fill: parent; onClicked: e.o.naming ? e.o.naming = 0 : e.o.hide() }
 
     // windows ----------------------------------------------------------------

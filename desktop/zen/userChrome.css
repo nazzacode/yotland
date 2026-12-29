@@ -236,6 +236,15 @@ menupopup:not(menulist > *) {
   }
 }
 
+/* the chosen suggestion: the grey of a chosen row anywhere, letters in the ink of the others, not Zen's accent colour with white on it */
+:root:not([taskbartab]) .urlbarView-row[selected] {
+  --zen-selected-color: currentColor;
+  background-color: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .12)) !important;
+  color: light-dark(#1c1c1e, #f2f2f5) !important;
+  & *, & .urlbarView-title-separator::before { color: inherit !important; }
+  & .urlbarView-favicon, & .urlbarView-shortcutContent { background-color: transparent !important; }
+}
+
 /* notices ("Copied current URL!"): the desktop's greys, not Zen's accent colour */
 #zen-toast-container .zen-toast {
   --zen-toast-max-height: 30px;

@@ -1,0 +1,232 @@
+diff --git a/quickshell/Modals/NotificationModal.qml b/quickshell/Modals/NotificationModal.qml
+index 7b3a951..d1e006a 100644
+--- a/quickshell/Modals/NotificationModal.qml
++++ b/quickshell/Modals/NotificationModal.qml
+@@ -125,6 +125,8 @@ DankModal {
+         function open(): string {
+             if (PopoutService.routeToIsland("notificationcenter", null, false))
+                 return "NOTIFICATION_ISLAND_OPEN_SUCCESS";
++            if (PopoutService.notificationCenterPopout?.shouldBeVisible || PopoutService.pressNotificationBell()) // Yotland: as toggle
++                return "NOTIFICATION_PANEL_OPEN_SUCCESS";
+             notificationModal.show();
+             return "NOTIFICATION_MODAL_OPEN_SUCCESS";
+         }
+@@ -132,6 +134,7 @@ DankModal {
+         function close(): string {
+             if (PopoutService.closeIslandActivity("notificationcenter"))
+                 return "NOTIFICATION_ISLAND_CLOSE_SUCCESS";
++            PopoutService.closeNotificationCenter(); // Yotland: the panel under the bell is what open and toggle show
+             notificationModal.hide();
+             return "NOTIFICATION_MODAL_CLOSE_SUCCESS";
+         }
+@@ -143,10 +146,8 @@ DankModal {
+                 PopoutService.closeNotificationCenter();
+                 return "NOTIFICATION_PANEL_TOGGLE_SUCCESS";
+             }
+-            if (PopoutService.notificationBell) { // Yotland: the panel under the bell, not a second window
+-                PopoutService.notificationBell();
++            if (PopoutService.pressNotificationBell()) // Yotland: the panel under the bell, not a second window
+                 return "NOTIFICATION_PANEL_TOGGLE_SUCCESS";
+-            }
+             notificationModal.toggle();
+             return "NOTIFICATION_MODAL_TOGGLE_SUCCESS";
+         }
+diff --git a/quickshell/Modules/DankBar/DankBarContent.qml b/quickshell/Modules/DankBar/DankBarContent.qml
+index b683272..6caf2d2 100644
+--- a/quickshell/Modules/DankBar/DankBarContent.qml
++++ b/quickshell/Modules/DankBar/DankBarContent.qml
+@@ -1401,9 +1401,8 @@ Item {
+             function press() {
+                 clicked();
+             }
+-            Component.onCompleted: PopoutService.notificationBell = press
+-            Component.onDestruction: if (PopoutService.notificationBell === press)
+-                PopoutService.notificationBell = null
++            Component.onCompleted: PopoutService.notificationBells = PopoutService.notificationBells.concat([notificationButton])
++            Component.onDestruction: PopoutService.notificationBells = PopoutService.notificationBells.filter(b => b && b !== notificationButton)
+             hasUnread: barWindow.notificationCount > 0
+             isActive: PopoutService.notificationCenterLoader?.item ? PopoutService.notificationCenterLoader?.item.shouldBeVisible : false
+             widgetThickness: barWindow.widgetThickness
+diff --git a/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml b/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
+index 50299fe..6296e6a 100644
+--- a/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
++++ b/quickshell/Modules/Notifications/Center/NotificationCenterContent.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import QtQuick.Effects
+ import Quickshell.Widgets
+ import qs.DankCommon.Common
++import qs.DankCommon.Ds as Ds
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
+@@ -23,6 +24,7 @@ Item {
+         }
+         return out.map(g => ({ id: g[0].id, all: g, count: g.length, appName: g[0].appName, appIcon: g[0].appIcon, desktopEntry: g[0].desktopEntry, summary: g[0].summary, body: g[0].body, timestamp: g[0].timestamp, sourceNotificationId: g[0].sourceNotificationId }));
+     }
++    readonly property real em: Tokens.text // the card is the notice's own (NotificationPopup), SPEC.md § Notifications
+     property int at: -1
+     property string wide: "" // id of the one shown in full
+     readonly property real targetImplicitHeight: Tokens.pad * 2 + col.implicitHeight
+@@ -90,30 +92,35 @@ Item {
+         x: Tokens.pad
+         y: Tokens.pad
+         width: parent.width - Tokens.pad * 2
+-        ListRow {
+-            icon: SessionData.doNotDisturb ? "notifications_off" : "notifications"
+-            text: SessionData.doNotDisturb ? "Quiet" : root.notes.length ? "Notifications" : "Nothing new"
+-            onClicked: SessionData.setDoNotDisturb(!SessionData.doNotDisturb)
++        Item {
++            width: parent.width
++            height: Tokens.control + Tokens.pad / 2
+             StyledText {
+-                visible: root.notes.length > 0
+-                text: "Clear"
+-                font.pixelSize: Tokens.small
+-                color: wipe.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText
+-                MouseArea {
+-                    id: wipe
+-                    anchors.fill: parent
+-                    anchors.margins: -Tokens.pad / 2
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
++                x: root.em
++                height: Tokens.control
++                verticalAlignment: Text.AlignVCenter
++                text: root.notes.length ? "Notifications" : "Nothing new"
++                font.pixelSize: root.em
++                font.weight: Font.Medium
++                color: Theme.surfaceText
++            }
++            Row {
++                anchors.right: parent.right
++                spacing: Tokens.gap
++                Ds.Button {
++                    visible: root.notes.length > 0
++                    quiet: true
++                    text: "Clear"
+                     onClicked: root.clear()
+                 }
++                Ds.Button { // pressed in = they stay away, and are only kept here
++                    quiet: true
++                    on: SessionData.doNotDisturb
++                    icon: on ? "notifications_off" : "notifications"
++                    onClicked: SessionData.setDoNotDisturb(!SessionData.doNotDisturb)
++                }
+             }
+         }
+-        Item {
+-            visible: root.notes.length > 0
+-            width: 1
+-            height: Tokens.pad / 2
+-        }
+         ListView {
+             id: list
+             width: parent.width
+@@ -127,9 +134,9 @@ Item {
+                 required property var modelData
+                 required property int index
+                 readonly property bool full: root.wide === modelData.id
+-                readonly property string body: root.plain(modelData.body)
++                readonly property string words_: root.plain(modelData.body)
+                 width: list.width
+-                height: words.implicitHeight - face.above - face.below + Tokens.rim * 2
++                height: words.implicitHeight + 2 * Math.round(root.em * 0.7)
+                 radius: Tokens.inner
+                 color: Theme.withAlpha(Theme.surfaceText, over.hovered || root.at === index ? Tokens.fill : Tokens.hover)
+                 Behavior on color {
+@@ -146,16 +153,19 @@ Item {
+                 NoteFace {
+                     id: face
+                     line: head
++                    x: root.em
++                    width: 2 * Math.round(root.em * 0.75)
++                    y: Math.round(root.em * 0.7) + (Math.min(words.implicitHeight, head.implicitHeight + (one.words_ ? body.implicitHeight / Math.max(1, body.lineCount) + words.spacing : 0)) - height) / 2
+                     names: [one.modelData.desktopEntry, one.modelData.appIcon, one.modelData.appName]
+-                    ink: own ? Theme.surfaceText : Theme.surfaceVariantText
+                 }
+                 Column {
+                     id: words
+                     anchors.left: face.right
+-                    anchors.leftMargin: Tokens.pad
++                    anchors.leftMargin: Math.round(root.em * 0.9)
+                     anchors.right: parent.right
+-                    anchors.rightMargin: Tokens.rim
+-                    y: Tokens.rim - face.above
++                    anchors.rightMargin: root.em
++                    y: Math.round(root.em * 0.7)
++                    spacing: Math.round(root.em * 0.15)
+                     Item {
+                         width: parent.width
+                         height: head.implicitHeight
+@@ -165,7 +175,8 @@ Item {
+                             elide: Text.ElideRight
+                             wrapMode: Text.NoWrap
+                             text: root.plain(one.modelData.summary) || one.modelData.appName
+-                            font.pixelSize: Tokens.small
++                            font.pixelSize: root.em
++                            font.weight: Font.Medium
+                             color: Theme.surfaceText
+                         }
+                         StyledText {
+@@ -182,7 +193,7 @@ Item {
+                             anchors.right: parent.right
+                             anchors.verticalCenter: head.verticalCenter
+                             name: "close"
+-                            size: Tokens.small
++                            size: Tokens.text
+                             color: Theme.surfaceVariantText
+                             MouseArea {
+                                 anchors.fill: parent
+@@ -193,15 +204,16 @@ Item {
+                         }
+                     }
+                     StyledText {
+-                        visible: one.body !== ""
++                        id: body
++                        visible: one.words_ !== ""
+                         width: parent.width
+-                        text: one.body
++                        text: one.words_
+                         textFormat: Text.PlainText
+                         wrapMode: one.full ? Text.Wrap : Text.NoWrap
+                         elide: Text.ElideRight
+                         maximumLineCount: one.full ? 12 : 1
+-                        font.pixelSize: Tokens.small
+-                        color: Theme.surfaceVariantText
++                        font.pixelSize: Math.round(root.em * 0.87)
++                        color: Theme.withAlpha(Theme.surfaceText, 0.78)
+                     }
+                 }
+             }
+diff --git a/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml b/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
+index a631b22..8c65ef1 100644
+--- a/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
++++ b/quickshell/Modules/Notifications/Center/NotificationCenterPopout.qml
+@@ -36,7 +36,7 @@ DankPopout {
+         });
+     }
+ 
+-    popupWidth: Math.round(Tokens.panel * 1.25)
++    popupWidth: Tokens.text * 20 + Tokens.pad * 2 // a card as wide as a notice
+     popupHeight: stablePopupHeight
+     positioning: ""
+     suspendShadowWhileResizing: false
+diff --git a/quickshell/Services/PopoutService.qml b/quickshell/Services/PopoutService.qml
+index 9053d96..e193c80 100644
+--- a/quickshell/Services/PopoutService.qml
++++ b/quickshell/Services/PopoutService.qml
+@@ -12,7 +12,13 @@ Singleton {
+     property var controlCenterPopout: null
+     property var controlCenterLoader: null
+     property var notificationCenterPopout: null
+-    property var notificationBell: null // opens the panel from the bar in use
++    property var notificationBells: [] // one a bar; several while a bar is rebuilt
++    function pressNotificationBell() { // the panel under the bell of the screen in use; false = no bell
++        const at = BarWidgetService.getFocusedScreenName(), bells = notificationBells.filter(b => b && b.visible);
++        const bell = bells.find(b => b.parentScreen?.name === at) ?? bells[bells.length - 1];
++        bell?.press();
++        return !!bell;
++    }
+     property var notificationCenterLoader: null
+     property var appDrawerPopout: null
+     property var appDrawerLoader: null

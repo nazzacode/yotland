@@ -190,11 +190,11 @@ try:
         for k in ("meta_l", "comma", "s"):
             machine.send_key(k)
             machine.sleep(1)
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:settings"), timeout=15)
+        window = user("hyprctl clients | grep -q title:.Settings")
+        machine.wait_until_succeeds(window, timeout=15)
         machine.sleep(2)
         machine.screenshot("4-settings-first")
-        machine.send_key("down")
-        machine.send_key("down")
+        machine.send_chars("size") # letters search
         machine.sleep(1)
         machine.screenshot("4-settings")
         size = "python3 -c 'import json; print(json.load(open(\"/home/yotland/.local/state/yotland/design.json\")))'"
@@ -204,9 +204,11 @@ try:
         assert machine.succeed(size) != old, old
         machine.send_key("left")
         machine.sleep(3)
+        machine.send_key("esc") # the search, then the window
+        machine.sleep(1)
         machine.send_key("esc")
         machine.sleep(1)
-        machine.fail(user("hyprctl layers | grep -q yotland:settings"))
+        machine.fail(window)
 
     with subtest("Super+/ shows the key sheet"):
         machine.send_key("meta_l-slash")

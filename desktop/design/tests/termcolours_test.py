@@ -78,6 +78,7 @@ rock = wall("rock.jpg"); assert rock != sea and wall("not-there.mp4") == rock an
 assert run("term-colours") == "wall"; run("term-colours", "fixed"); assert run("term-colours") == "fixed" and "theme" not in now().replace("term-", "")
 assert wall("rock.jpg") == sea; run("term-colours", "wall"); assert (H / ".config/ghostty/themes/wall-dark").read_text() == rock and "theme = " in now()
 run("glass-level", "0.9"); assert "background-opacity = 1.00" in (H / ".config/ghostty/themes/wall-dark").read_text() or (H / ".config/ghostty/themes/wall-dark").read_text() != rock
+run("accent", "wall")
 own = lambda: json.loads((H / ".local/state/yotland/dms-theme.json").read_text())["dark"]["primary"]; drawn = json.loads((D / "dms/yotland-theme.json").read_text())["dark"]["primary"]
 wall("sea.mp4"); blue = own(); thumb("wood.jpg", 130, .1); wall("wood.jpg"); assert own() != blue and tc.apart(lch(own())[2], 130) < 10, own()
 assert set(json.loads((H / ".local/state/yotland/vim.json").read_text())) == {"dark", "light"}
@@ -85,8 +86,11 @@ run("term-colours", "fixed"); assert own() == drawn and not (H / ".local/state/y
 # a wallpaper nobody has drawn a thumbnail of yet: the file itself is measured
 (H / ".cache/wallpick" / (hashlib.md5(b"/x/wood.jpg").hexdigest()[:16] + ".jpg")).replace(H / "new.jpg"); (state / "wallpick/current").write_text(f"{H}/new.jpg\n"); run("glass-level", "follow"); assert json.loads((H / ".local/state/yotland/wall.json").read_text())["of"][0] == "new.jpg"; wall("rock.jpg")
 hint = lambda: json.loads((H / ".local/state/yotland/accent.json").read_text())
-assert run("accent") == "wall" and set(hint()) == {"dark", "light"}; mine = hint()
+mine = hint(); assert set(mine) == {"dark", "light"}
 run("accent", "none"); assert hint() == {}; run("accent", "#8fb1d9"); assert hint() == {"dark": "#8fb1d9", "light": "#8fb1d9"}; run("accent", "wall"); assert hint() == mine
+chroma = lambda k: max(lch(json.loads((H / ".local/state/yotland/dms-theme.json").read_text())[m][k])[1] for m in ("dark", "light"))
+assert chroma("primary") > .01; run("accent", "quiet"); assert hint() == {"quiet": True, "touch": mine} and chroma("primary") < .01 and chroma("primaryContainer") < .01
+(H / ".local/state/yotland/accent").unlink(); assert run("accent") == "quiet"
 assert subprocess.run([str(D / "bin/accent"), "blue"], env=env, capture_output=True).returncode == 2
 assert subprocess.run([str(D / "bin/term-colours"), "blue"], env=env, capture_output=True).returncode == 2
 print("termcolours: ok")

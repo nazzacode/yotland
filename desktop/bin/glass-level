@@ -178,21 +178,23 @@ def reload_ghostty():
         except OSError: pass
 
 def apply_accent(L):
-    """accent.json {dark, light}: from the wallpaper, or what bin/accent says (none, or one colour for both)"""
+    """accent.json {dark, light}: from the wallpaper, or what bin/accent says (none, or one colour for both). quiet: no such colour, only {touch} for the folders' tab"""
     f, choice = STATE.with_name("accent.json"), STATE.with_name("accent")
-    own = choice.read_text().strip() if choice.exists() else "wall"
-    pic = seen() if own == "wall" else None
+    own = choice.read_text().strip() if choice.exists() else "quiet"
+    pic = seen() if own in ("wall", "quiet") else None
     if own == "wall" and not pic: return
-    new = json.dumps({m: tc.accent(pic, m, L, HYPRGLASS) for m in ("dark", "light")} if pic else {} if own == "none" else {"dark": own, "light": own}) + "\n"
+    solved = {m: tc.accent(pic, m, L, HYPRGLASS) for m in ("dark", "light")} if pic else {}
+    new = json.dumps({"quiet": True, "touch": solved} if own == "quiet" else solved if pic else {} if own == "none" else {"dark": own, "light": own}) + "\n"
     if not f.exists() or f.read_text() != new: write_atomic(f, new)
 
 THEME = "dms/yotland-theme.json"
 
 def apply_theme():
-    """dms-theme.json = Yotland's theme with the one colour in it: DMS reads it live and hands it on (bar, menus, Super+Space, Vim, GTK and Qt programs). term-colours fixed or accent none → as drawn"""
+    """dms-theme.json = Yotland's theme with the one colour in it: DMS reads it live and hands it on (bar, menus, Super+Space, Vim, GTK and Qt programs). term-colours fixed or accent none → as drawn; quiet → grey"""
     if not (ROOT / THEME).exists(): return
     t, one, fixed = json.loads((ROOT / THEME).read_text()), read_json(STATE.with_name("accent.json")) or {}, STATE.with_name("term-colours")
-    if fixed.exists() and fixed.read_text().strip() == "fixed": one = {}
+    if one.get("quiet"): one = dict.fromkeys(("dark", "light"), tc.GREY)
+    elif fixed.exists() and fixed.read_text().strip() == "fixed": one = {}
     new = json.dumps({**t, **{m: {**t[m], **tc.shell(one[m], m)} for m in ("dark", "light") if one.get(m)}}, indent=1) + "\n"
     f = STATE.with_name("dms-theme.json")
     if not f.exists() or f.read_text() != new: write_atomic(f, new)

@@ -1,4 +1,5 @@
 // Overview (M-o, three fingers up): the screen zooms out until all workspaces (12, or your number: bin/yot-workspaces) are in view, and back into the one you pick.
+// Those in use are large, the empty ones a small row at the foot (expose.js › plan).
 // p = 0 the desktop as it is … 1 all of them. Keys, clicks and fingers only move p; Hyprland's "custom>>ov …" events
 // (hypr/gestures.lua) carry the fingers. Nothing is loaded while it is closed.
 // While it moves it covers the desktop: Hyprland switches workspace underneath, and only the last stretch fades to the real one.
@@ -24,6 +25,7 @@ PanelWindow {
     property int naming: 0        // id being renamed
     property var drag: null       // { address, from }
     property int dropId: 0
+    property int sentTo: 0        // where the last window was dragged
     property bool spread: false   // Exposé: this workspace's windows, the others in a strip
     property string win: ""       // Exposé: the window under the keyboard / mouse
     property string kept: ""      // … before a search, which may lead to another workspace
@@ -58,9 +60,6 @@ PanelWindow {
     readonly property int travel: 320 // px of finger travel for the whole zoom
     readonly property int total: KeyData.workspaces
     readonly property var all: Array.from({ length: total }, (_, i) => i + 1)
-    readonly property var grid: Lay.grid(total)
-    readonly property int cols: grid.cols
-    readonly property int rows: grid.rows
     // the bar stays, with its menus: this much of the top is left to it. None: no bar up there, or a fullscreen window over it
     readonly property int bar: {
         const r = Hyprland.monitors.values.find(m => m.name === w.screen?.name)?.lastIpcObject?.reserved?.[1] ?? 0;
@@ -71,17 +70,21 @@ PanelWindow {
     onOpenChanged: atBar = false
     readonly property int gap: Math.round(width / 80)
     readonly property int cap: Theme.size + 16 // name under each cell
-    readonly property real cw: spread ? strip.w : Math.min((width * 0.94 - (cols - 1) * gap) / cols,
-        ((height * 0.94 - bar - 24 - rows * cap - (rows - 1) * gap) / rows) * width / Math.max(1, height))
+    // in use when it opened: these are large. Kept until it closes, so that nothing jumps while a window is dragged into an empty one
+    property var busy: [1]
+    readonly property var spots: {
+        const x = width * 0.025, y = bar + 24, list = spread
+            ? strip.ids.map((id, i) => ({ id, x: strip.x + i * (strip.w + strip.gap), y: strip.y, w: strip.w, h: strip.w * height / Math.max(1, width), row: 0, small: false }))
+            : Lay.plan(busy, all.filter(id => !busy.includes(id)), { x, y, w: width - 2 * x, h: height - y - 40, gap, cap, ratio: width / Math.max(1, height) });
+        return list;
+    }
+    function spot(id) { return spots.find(s => s.id === id) ?? { id, x: 0, y: 0, w: 1, h: 1, row: 0, small: true }; }
+    readonly property real cw: spread ? strip.w : spot(anchorId).w // the one the zoom goes through
     readonly property real ch: cw * height / Math.max(1, width)
-    readonly property real gx: (width - cols * cw - (cols - 1) * gap) / 2
-    readonly property real gy: bar + (height - bar - 24 - rows * (ch + cap) - (rows - 1) * gap) / 2
-    function cellX(id) { return spread ? strip.x + strip.ids.indexOf(id) * (cw + strip.gap) : gx + (grid.at[id - 1]?.c ?? 0) * (cw + gap); }
-    function cellY(id) { return spread ? strip.y : gy + (grid.at[id - 1]?.r ?? 0) * (ch + cap + gap); }
+    function cellX(id) { return spot(id).x; }
+    function cellY(id) { return spot(id).y; }
     function wsAt(x, y) { // workspace below a point, 0 = none
-        for (const id of spread ? strip.ids : w.all)
-            if (x >= cellX(id) && x <= cellX(id) + cw && y >= cellY(id) && y <= cellY(id) + ch) return id;
-        return 0;
+        return spots.find(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h)?.id ?? 0;
     }
     // Exposé's strip: the workspaces in use, this one, the named ones, and one empty one to open
     readonly property var strip: {
@@ -126,7 +129,8 @@ PanelWindow {
         Hyprland.refreshMonitors(); Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels();
         w.screen = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
         w.anchorId = w.sel = current();
-        w.naming = 0; w.drag = null; w.dropId = 0; w.rest = null; w.kept = ""; w.endFind();
+        w.busy = w.all.filter(id => id === w.anchorId || Hyprland.workspaces.values.find(x => x.id === id)?.toplevels.values.length);
+        w.naming = 0; w.drag = null; w.dropId = 0; w.sentTo = 0; w.rest = null; w.kept = ""; w.endFind();
         w.win = Hyprland.activeToplevel ? "0x" + Hyprland.activeToplevel.address : "";
     }
     function settle(to) {
@@ -137,7 +141,12 @@ PanelWindow {
         if (to && w.p === 0) drawn.restart(); else glide.start();
     }
     function show(spread) { prepare(spread); settle(true); }
-    function hide() { w.anchorId = current(); settle(false); }
+    // closed where it was opened, also when the window that had the focus was dragged elsewhere: Hyprland would follow it there
+    function hide() {
+        const id = w.anchorId = current();
+        if (w.sentTo && w.sentTo !== id) { then.from = w.sentTo; then.goal = id; then.cmd = "hl.dsp.focus({ workspace = " + id + " })"; then.left = 8; then.restart(); }
+        settle(false);
+    }
     function toggle() { w.open ? hide() : show(); }
     // the first of two taps opens the leader, which closes this: the second must not open it again
     function leave() { w.left = w.spread; hide(); }
@@ -160,6 +169,7 @@ PanelWindow {
     }
     function send(address, id) {
         hypr("function() yotland_send('" + address + "', " + id + ") end");
+        w.sentTo = id;
         relook.restart();
     }
     function rename(id, name) {
@@ -194,6 +204,7 @@ PanelWindow {
         }
     }
 
+    readonly property var frost: mist
     visible: open || p > 0 || fingers
     color: "transparent"
     mask: Region { y: w.atBar ? w.bar : 0; width: w.width; height: w.height - y }
@@ -218,7 +229,7 @@ PanelWindow {
         HoverHandler { onHoveredChanged: if (hovered) w.atBar = false }
         Item {
             y: -w.bar; width: w.width; height: w.height
-            Item { // the wallpaper, darkened as it steps back
+            Item { // the wallpaper, going out of focus as it steps back
                 anchors.fill: parent
                 opacity: w.solid
                 Rectangle { anchors.fill: parent; color: Theme.base }
@@ -228,9 +239,10 @@ PanelWindow {
                     sourceSize.width: w.width
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    opacity: w.spread ? 1 : 1 - 0.92 * Math.min(1, w.p * 4)
                 }
-                Melt { o: w; visible: !w.spread && w.bar > 0 && w.wall !== "" }
+                Frost { id: mist; anchors.fill: parent; wall: w.wall; opacity: Math.min(1, w.p * (w.spread ? 1.5 : 4)) }
+                Rectangle { anchors.fill: parent; color: Theme.base; opacity: mist.opacity * (Theme.mode === "light" ? 0.42 : 0.38) }
+                Melt { o: w; opacity: mist.opacity }
             }
             MouseArea { anchors.fill: parent; onClicked: w.naming ? w.naming = 0 : w.hide() }
 
@@ -246,7 +258,7 @@ PanelWindow {
                         [Qt.Key_Up]: "up", [Qt.Key_K]: "up", [Qt.Key_Down]: "down", [Qt.Key_J]: "down", [Qt.Key_Tab]: "right", [Qt.Key_Backtab]: "left" }[k];
                     if (ev.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)) return;
                     ev.accepted = true;
-                    if (step) w.sel = Lay.step(Lay.cells(w.grid), w.sel - 1, step) + 1;
+                    if (step) w.sel = w.spots[Lay.step(w.spots, w.spots.findIndex(s => s.id === w.sel), step)].id;
                     else if (k === Qt.Key_Escape) w.hide();
                     else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) w.go(w.sel);
                     else if (k === Qt.Key_Slash || k === Qt.Key_F) w.finding = true;

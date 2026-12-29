@@ -1,9 +1,4 @@
 #!/bin/sh
-# yot-settings [ROW] — the settings window (arpeggio/shell/Settings.qml); open already = close it. ROW = an id in settings.json: go there.
-# For the logo menu, Super+D and the leader key. The shell that draws it is not running: start it
-p=$(dirname "$(readlink -f "$0")")/../arpeggio/shell
-call() { qs ipc -p "$p" call apgo settings "$1" >/dev/null 2>&1; }
-call "${1:-}" && exit
-qs -p "$p" -n -d >/dev/null 2>&1
-for _ in 1 2 3 4 5 6 7 8 9 10; do sleep .3; call "${1:-}" && exit; done
-exec dms ipc call settings open # still nothing: the shell's own
+# yot-settings [PAGE | ROW] — the settings window (design/settings); open already = close it. PAGE, ROW = an id in rows.js, rows.json: go there.
+# For Super+, the logo menu and the leader key
+if [ -n "$1" ]; then exec dms ipc call settings openWith "$1"; else exec dms ipc call settings focusOrToggle; fi

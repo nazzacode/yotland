@@ -8,6 +8,7 @@ Item {
     id: c
     required property var o // Overview
     required property int wsId
+    property real corner: (spot.small ? 6 : 10) * Math.min(1, o.p * 2)
     readonly property var ws: Hyprland.workspaces.values.find(x => x.id === wsId) ?? null
     readonly property bool here: Hyprland.focusedWorkspace?.id === wsId
     readonly property bool hot: o.sel === wsId
@@ -40,14 +41,15 @@ Item {
         return out.sort((a, b) => z(a) - z(b));
     }
 
-    x: o.cellX(wsId); y: o.cellY(wsId)
-    width: o.cw; height: o.ch + o.cap
+    readonly property var spot: o.spot(wsId)
+    x: spot.x; y: spot.y
+    width: spot.w; height: spot.h + o.cap
     z: o.drag?.from === wsId ? 3 : o.anchorId === wsId ? 2 : 1 // the one we land in covers its neighbours
 
     ClippingRectangle {
         id: box
-        width: parent.width; height: c.o.ch
-        radius: 10 * Math.min(1, c.o.p * 2)
+        width: parent.width; height: c.spot.h
+        radius: c.corner
         color: Theme.wash(0.07 * c.o.p)
         Image {
             anchors.fill: parent
@@ -55,16 +57,16 @@ Item {
             source: c.o.wall
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: c.tiles.length || c.here || c.o.anchorId === c.wsId ? 1 : 1 - 0.45 * c.o.p
+            opacity: c.tiles.length || c.here || c.o.anchorId === c.wsId ? 1 : 1 - 0.5 * c.o.p
         }
     }
     Rectangle {
         anchors.fill: box
         anchors.margins: -3
-        radius: 13
+        radius: c.spot.small ? 9 : 13
         color: c.o.dropId === c.wsId ? Theme.wash(0.14) : "transparent"
         border.width: c.hot || c.o.dropId === c.wsId ? 3 : 0
-        border.color: c.o.spread ? Theme.fg : Theme.accent
+        border.color: Theme.fg
         opacity: c.o.p
     }
     MouseArea {
@@ -104,7 +106,7 @@ Item {
         Text {
             visible: !c.naming && !!c.name
             text: c.name
-            width: Math.min(implicitWidth, c.width - 40); elide: Text.ElideRight
+            width: Math.min(implicitWidth, c.width - 24); elide: Text.ElideRight
             font { family: Theme.ui; pixelSize: Theme.size }
             color: Theme.fg
             MouseArea { anchors.fill: parent; onDoubleClicked: c.o.naming = c.wsId }

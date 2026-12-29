@@ -103,6 +103,10 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-wallpaper.patch}
     # every right-click, tray and notification menu is one recipe: Widgets/MenuCard + Ds.MenuRow, sizes Tokens.menu*
     patch -d .. -p1 < ${./patches/dms-menus.patch}
+    # one settings window: desktop/design/settings (install.sh put it in). What leads to it: Super+D's rows are its rows, lists without a way back
+    patch -d .. -p1 < ${./patches/dms-one-settings.patch}
+    # the list behind the bell is the notice card; the shortcut opens that list, on the screen in use
+    patch -d .. -p1 < ${./patches/dms-notes-list.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

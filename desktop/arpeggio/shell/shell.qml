@@ -1,6 +1,6 @@
 // apgo popup · draws the leader menu; Hyprland submaps (apgo.lua) own the keys.
 // Follows `submap>>arp/w/…` events: the panel after Tree.delay ms, a pill under it for search and messages. Bottom-centre frosted float.
-// IPC (qs ipc -p <this dir> call apgo …): ran <path> · fail <desc> <msg> · search · hide · name (this workspace) · sheet (M-/ key sheet toggle) · settings [row] · overview · colors (debug: mode + palette)
+// IPC (qs ipc -p <this dir> call apgo …): ran <path> · fail <desc> <msg> · search · hide · name (this workspace) · sheet (M-/ key sheet toggle) · overview · colors (debug: mode + palette)
 // Run: qs -p /etc/yotland/root/arpeggio/shell -d  (hypr/hyprland.lua starts it)
 import QtQuick
 import Quickshell
@@ -43,7 +43,7 @@ ShellRoot {
     function name() { // what M-S-n opens
         const id = Hyprland.focusedWorkspace?.id ?? 0;
         if (root.naming || id < 1) { root.naming = 0; return; }
-        root.sheetOpen = settings.open = false;
+        root.sheetOpen = false;
         if (overview.open) { overview.spread ? overview.hide() : overview.naming = overview.sel; if (!overview.spread) return; }
         if (root.open) root.enterNormal();
         root.close(); root.toFocused(); root.naming = id; naming.begin(overview.nameOf(id));
@@ -55,12 +55,12 @@ ShellRoot {
         const seen = root.sheetOpen && sheetWin.backingWindowVisible;
         root.sheetOpen = false;
         if (seen || !Quickshell.screens.length) return;
-        root.naming = 0; settings.open = false;
+        root.naming = 0;
         sheetWin.screen = here(); root.sheetOpen = true;
     }
     function follow(submap) { root.path = submap.split("/").slice(1); root.begin(); }
     function begin() {
-        root.sheetOpen = settings.open = false; root.naming = 0; // leader takes over from the sheet
+        root.sheetOpen = false; root.naming = 0; // leader takes over from the sheet
         if (overview.open) overview.leave();
         if (!root.open) { root.shown = Tree.delay <= 0; delay.restart(); toFocused(); }
         root.open = true;
@@ -78,12 +78,13 @@ ShellRoot {
             if (ev.name === "custom") {
                 if (ev.data === "ov name") root.name();
                 else if (ev.data === "ov sheet") root.sheet();
+                else if (ev.data.startsWith("ov step ")) { const [from, to] = ev.data.slice(8).split(" ").map(Number); if (!overview.visible) stride.go(from, to); }
                 else if (ev.data.startsWith("ov ")) overview.event(ev.data.slice(3)); // hypr/gestures.lua
                 else if (ev.data.startsWith("ks ")) Shown.event(ev.data.slice(3)); // hypr/keys.lua
                 return;
             }
             if (/^(create|destroy|move)workspacev2$|^configreloaded$/.test(ev.name)) wsSettled.restart();
-            if (ev.name === "workspacev2") { root.sheetOpen = settings.open = false; root.naming = 0; return; }
+            if (ev.name === "workspacev2") { root.sheetOpen = false; root.naming = 0; return; }
             if (ev.name !== "submap") return;
             const s = ev.data;
             if (s === "arp" || s.startsWith("arp/")) root.follow(s);
@@ -109,29 +110,21 @@ ShellRoot {
         function name(): void { root.name(); }
         function sheet(): void { root.sheet(); }
         function overview(): void { overview.toggle(); }
-        function settings(row: string): void { // row "" = the first
-            if (settings.open && !row) { settings.open = false; return; }
-            settings.screen = root.here();
-            root.sheetOpen = false;
-            if (root.open) root.enterNormal();
-            settings.open = true;
-            if (row) settings.visit(row);
-        }
         function colors(): string { return "mode=" + Theme.mode + " keys=" + Object.keys(Theme.c).length + " base=" + Theme.base + " fg=" + Theme.fg; }
     }
 
     Overview { id: overview; onHypr: src => root.hypr(src); onOpening: { root.sheetOpen = false; root.naming = 0; if (root.open) root.enterNormal(); } } // M-o, three fingers up
 
-    Settings { id: settings; extras: root.extras; onDismiss: open = false; onBad: (name, why) => root.flash("✕ " + name + ":  " + why, true) }
 
     // parts that are off unless asked for (modules/extras.nix): "todo", "ask"
     readonly property var extras: extrasFile.text().trim().split(" ")
     FileView { id: extrasFile; path: "/etc/yotland/extras"; blockLoading: true; printErrors: false }
     LazyLoader { active: root.extras.includes("todo"); Todo { empty: s => root.bare(s) } } // what is next, on an empty workspace
+    Stride { id: stride; o: overview; onHypr: src => root.hypr(src) } // bin/yot-switch step
 
     Sheet { id: sheetWin; open: root.sheetOpen; onDismiss: root.sheetOpen = false }
 
-    Pressed { above: overview.visible || settings.visible || sheetWin.visible }
+    Pressed { above: overview.visible || sheetWin.visible }
 
     Connections { target: Quickshell; function onScreensChanged() { root.sheetOpen = false; } }
 

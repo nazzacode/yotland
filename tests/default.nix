@@ -17,12 +17,12 @@ in
   design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ffmpeg-headless bash ]) ''
     export HOME=$TMPDIR; cp -r desktop pkgs $TMPDIR; cd $TMPDIR; chmod -R u+w desktop; patchShebangs desktop/bin
     for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
-    for t in desktop/design/tests/*_test.js; do node "$t"; done
+    for t in desktop/design/tests/*_test.js; do case $t in */settings_test.js) ;; *) node "$t" ;; esac; done
   '';
   # the settings window: every row's command, run with every value; the layout of Exposé
   settings = run "yotland-settings" (with pkgs; [ python3 nodejs-slim ffmpeg-headless procps bash ]) ''
     export HOME=$TMPDIR; cp -r desktop $TMPDIR/desktop; cd $TMPDIR; chmod -R u+w desktop; patchShebangs desktop/bin
-    for t in desktop/arpeggio/tests/*_test.js; do node "$t"; done
+    for t in desktop/arpeggio/tests/*_test.js desktop/design/tests/settings_test.js; do node "$t"; done
   '';
   logos = run "yotland-logos" (with pkgs; [ (python3.withPackages (p: [ p.pillow p.numpy ])) librsvg potrace ]) ''
     python3 -B desktop/logos/tests/logos_test.py

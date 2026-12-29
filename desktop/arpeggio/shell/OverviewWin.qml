@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
+import "ds" as Ds
 
 Item {
     id: t
@@ -23,8 +24,9 @@ Item {
     signal sent()
     function icon(cls) { return o.icon(cls); }
 
-    // carried to the strip: small, held where it was taken
-    property real carried: dragged && o.spread ? Math.min(1, 0.7 * o.cw / Math.max(1, width)) : 1
+    // carried to the strip, or over a small one: small, held where it was taken
+    readonly property var over: o.spot(o.dropId)
+    property real carried: !dragged ? 1 : o.spread ? Math.min(1, 0.7 * o.cw / Math.max(1, width)) : o.dropId && over.small ? Math.min(1, 0.9 * over.w / Math.max(1, width)) : 1
     Behavior on carried { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
     readonly property Scale held: Scale { xScale: t.carried; yScale: t.carried; origin.x: area.px; origin.y: area.py }
 
@@ -33,6 +35,15 @@ Item {
         transform: t.held
         radius: 6
         color: t.o.spread ? Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, 0.6) : view.hasContent ? "transparent" : Theme.wash(0.12) // no picture yet: a plain tile
+        ShaderEffectSource { // what the compositor blurs under the window
+            readonly property var f: t.o.frost
+            readonly property real mw: t.cell.mon?.width / (t.cell.mon?.scale || 1) || 1920
+            readonly property real mh: t.cell.mon?.height / (t.cell.mon?.scale || 1) || 1080
+            anchors.fill: parent
+            visible: view.hasContent
+            sourceItem: f.sheet; smooth: true
+            sourceRect: Qt.rect((t.i.at[0] - (t.cell.mon?.x ?? 0)) / mw * f.w, (t.i.at[1] - (t.cell.mon?.y ?? 0)) / mh * f.h, t.i.size[0] / mw * f.w, t.i.size[1] / mh * f.h)
+        }
         ScreencopyView {
             id: view
             // drawn at the window's own size and shrunk with mipmaps: scaling the picture straight to a quarter leaves text jagged
@@ -40,7 +51,7 @@ Item {
             scale: t.k; transformOrigin: Item.TopLeft
             layer.enabled: true
             layer.mipmap: true
-            layer.textureSize: t.o.spread ? Qt.size(width * 0.75, height * 0.75) : t.cell.wsId === t.o.anchorId ? Qt.size(0, 0) : Qt.size(width / 2, height / 2) // only the one we zoom through needs every pixel
+            layer.textureSize: t.o.spread ? Qt.size(width * 0.75, height * 0.75) : t.cell.wsId === t.o.anchorId || (t.o.moving ?? false) ? Qt.size(0, 0) : Qt.size(width / 2, height / 2) // only the one we zoom through needs every pixel
             captureSource: t.tile.front.t.wayland
             live: t.cell.here && t.o.p === 1 && !t.behind // the others stand still, and all of them while it zooms: one frame each
         }
@@ -50,7 +61,7 @@ Item {
             source: visible ? t.icon(t.i.class) : ""
         }
     }
-    Rectangle { anchors.fill: parent; transform: t.held; radius: 6; color: "transparent"; border.width: t.chosen ? 3 : 1; border.color: t.chosen ? (t.o.spread ? Theme.fg : Theme.accent) : Theme.wash(area.containsMouse ? 0.6 : 0.18); opacity: t.o.p }
+    Rectangle { anchors.fill: parent; transform: t.held; radius: 6; color: "transparent"; border.width: t.chosen ? 3 : 1; border.color: t.chosen ? Theme.fg : Theme.wash(area.containsMouse ? 0.6 : 0.18); opacity: t.o.p }
 
     MouseArea {
         id: area
@@ -80,8 +91,15 @@ Item {
         }
     }
 
+    Rectangle { // the stack's tab bar: the compositor draws it, so it is not in the window's picture
+        readonly property real bar: (Ds.Tokens.tab + 2 * Ds.Tokens.edge) * t.k
+        visible: t.tile.tabs.length > 1 && !t.o.spread && !t.dragged
+        y: -bar; z: -1; width: parent.width; height: bar + 12 * t.k
+        topLeftRadius: 8 * t.k; topRightRadius: 8 * t.k
+        color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, 0.45)
+    }
     Row { // tabs: front one bright; click = go to that tab
-        visible: t.tile.tabs.length > 1
+        visible: t.tile.tabs.length > 1 && !(t.o.moving ?? false)
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 6 }
         opacity: t.o.p
         spacing: 4

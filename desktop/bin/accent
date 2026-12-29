@@ -1,10 +1,11 @@
 #!/bin/sh
-# accent [wall|none|#rrggbb]: the one colour for hints, today the letters of the Super menu. From the wallpaper (default), none, or yours. No word: what it is now
+# accent [quiet|wall|none|#rrggbb]: how far the wallpaper's one colour goes. quiet (default): grey, only a touch on the folders. wall: folders, menu letters, whatever is
+# chosen, focus. none: as drawn. Or your own colour. The terminal and Vim are bin/term-colours. No word: what it is now
 f="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/accent"
 case "${1:-}" in
-  "") cat "$f" 2>/dev/null || echo wall; exit ;;
-  wall|none) ;;
+  "") cat "$f" 2>/dev/null || echo quiet; exit ;;
+  quiet|wall|none) ;;
   "#"??????) case "${1#?}" in *[!0-9a-fA-F]*) echo "not a colour: $1" >&2; exit 2 ;; esac ;;
-  *) echo "usage: accent [wall|none|#rrggbb]" >&2; exit 2 ;;
+  *) echo "usage: accent [quiet|wall|none|#rrggbb]" >&2; exit 2 ;;
 esac
 mkdir -p "$(dirname "$f")"; echo "$1" > "$f"; exec "$(dirname "$(readlink -f "$0")")/glass-level" colours

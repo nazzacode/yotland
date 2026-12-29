@@ -163,11 +163,9 @@ return function(ctx, h)
     -- every setting starts here: the window first, then the same things by key
     { ",", "settings", {
       { "s", "all settings", bin("yot-settings"), chord = "M-p", alias = "preferences control panel system" },
-      { ",", "the shell's own settings", dms("settings"), alias = "dms preferences", hide = true },
       { "b", "bar", {
         { "p", "pills", bin("bars style pills"), alias = "panel" }, { "t", "plain text", bin("bars style plain"), alias = "panel" },
         { "e", "at the top", bin("bars edge top"), alias = "edge" }, { "E", "at the bottom", bin("bars edge bottom"), alias = "edge" },
-        { "w", "widgets", page("dankbar_widgets"), alias = "what is on the bar" },
         { "s", "to the next screen", bin("bar-screen next"), alias = "monitor move" },
         { "d", "dock", {
           { "w", "an icon per window", bin("bars set dock windows") }, { "a", "an icon per program", bin("bars set dock apps"), alias = "group" } }, alias = "icons" },
@@ -206,13 +204,13 @@ return function(ctx, h)
         { "k", "one more", bin("yot-workspaces +") }, { "j", "one fewer", bin("yot-workspaces -") }, { "0", "twelve (default)", bin("yot-workspaces default") },
         { "4", "four", bin("yot-workspaces 4") }, { "6", "six", bin("yot-workspaces 6") }, { "8", "eight", bin("yot-workspaces 8") },
       }, alias = "number how many" },
-      { "a", "audio", page("audio"), alias = "sound output input", hide = true },
-      { "c", "colours", page("theme"), alias = "theme", hide = true },
-      { "d", "displays", page("display_config"), alias = "monitor resolution scale screen", hide = true },
-      { "l", "lock screen", page("lock_screen"), hide = true },
-      { "n", "network", page("network_status"), alias = "wifi ethernet vpn", hide = true },
-      { "o", "notifications", page("notifications"), hide = true },
-      { "p", "power + sleep", page("power_sleep"), alias = "battery idle suspend", hide = true },
+      { "a", "audio", page("sound"), alias = "sound output input", hide = true },
+      { "c", "colours", page("look"), alias = "theme", hide = true },
+      { "d", "displays", page("displays"), alias = "monitor resolution scale screen", hide = true },
+      { "l", "lock screen", page("power"), hide = true },
+      { "n", "network", page("network"), alias = "wifi ethernet vpn", hide = true },
+      { "o", "notifications", page("bar"), hide = true },
+      { "p", "power + sleep", page("power"), alias = "battery idle suspend", hide = true },
       { "k", "your keys", edit("keys"), alias = "edit keys.lua keybinding binding shortcut" },
       { "u", "your rules and screens", edit(), alias = "edit user.lua window rule monitor" },
       { "m", "this menu", edit("tree"), alias = "edit tree.lua leader arpeggio" },

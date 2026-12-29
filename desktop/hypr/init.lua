@@ -6,6 +6,7 @@
 -- Too slow: Hyprland stops a load after 1.5 s, which a slow disk alone can reach → nothing is wrong with the config, try again.
 -- STATE/crash-note (hypr-shim, after a crash restart) → toast.
 -- Keep this file small and dull: it is the one file with no net under it. Test: lua tests/init_test.lua <this dir>
+local _ = function() require("dms.outputs") end -- never run (hyprland.lua loads it): DMS looks for these words here, else Settings › Displays says nothing is saved
 local HOME = os.getenv("HOME") or ""
 local REPO = os.getenv("YOTLAND_DIR") or "/etc/yotland/root"
 local STATE = (function()

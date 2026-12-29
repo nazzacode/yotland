@@ -121,7 +121,7 @@ Put pictures, videos and shaders in `~/Pictures/Wallpapers`, then `Super+W`. Six
 
 ## Bar
 
-What is on the bar and everything else of the shell: tap `Super`, `,` twice. It writes `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. A bar you rearranged stays yours. To get the shipped layout back, delete the file and rebuild.
+What is on the bar and everything else of the shell stands in one file: `Super+P`, About, "Everything else is in the file". The settings window writes to it too: `~/.config/DankMaterialShell/settings.json`. Yotland puts its version there once, on the first rebuild, and afterwards only updates the sizes and the glass tint in it. A bar you rearranged stays yours. To get the shipped layout back, delete the file and rebuild.
 
 `/etc/yotland/root/bin/design` prints the sizes in use and sets them: `design size +`, `design corner 0`, `design font "Hanken Grotesk"`.
 

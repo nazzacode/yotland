@@ -2,9 +2,10 @@
 """yotland          the star, small and in the colours of the wallpaper, the name and four facts beside it
 yotland --dots   the star in characters of small dots: what a terminal without pictures, tmux and ssh get
 yotland --text   no star; also what a pipe and a narrow window get
+yotland --quote  a quotation and nothing else: what every terminal but the first gets (zsh/zshrc)
 
 The star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
-import base64, fcntl, hashlib, json, os, struct, subprocess, sys, zlib
+import base64, fcntl, hashlib, json, os, random, shutil, struct, subprocess, sys, textwrap, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "design"))
@@ -27,6 +28,22 @@ def words(tty):
     """name and facts, one line each. The colours are the terminal's own, so they follow the wallpaper, light and dark"""
     ink = lambda c, t: f"\x1b[{c}m{t}\x1b[0m" if tty else t
     return [ink(1, "Yotland"), ""] + [ink(c, f"{k:<9}") + v for c, (k, v) in zip((33, 31, 35, 34), facts())]
+
+
+QUOTES = [  # all out of copyright, each looked up
+    ("Have nothing in your houses that you do not know to be useful, or believe to be beautiful.", "William Morris", "The Beauty of Life"),
+    ("A thing of beauty is a joy for ever.", "John Keats", "Endymion"),
+    ("There is no excellent beauty that hath not some strangeness in the proportion.", "Francis Bacon", "Of Beauty"),
+    ("Our life is frittered away by detail.", "Henry David Thoreau", "Walden"),
+    ("To see clearly is poetry, prophecy, and religion, all in one.", "John Ruskin", "Modern Painters"),
+    ("Hitch your wagon to a star.", "Ralph Waldo Emerson", "Civilization"),
+    ("The Analytical Engine weaves algebraical patterns just as the Jacquard-loom weaves flowers and leaves.", "Ada Lovelace", "Notes")]
+
+
+def quote(tty):
+    text, who, where = random.choice(QUOTES); wide = min(64, max(20, shutil.get_terminal_size((80, 24)).columns - 2 * SIDE - 2)); ink = lambda c, t: f"\x1b[{c}m{t}\x1b[0m" if tty else t
+    rows = textwrap.wrap(f"“{text}”", wide)  # the mark hangs in the margin
+    return "\n" + "\n".join(" " * (SIDE - (i == 0)) + ink(3, r) for i, r in enumerate(rows)) + "\n\n" + " " * SIDE + ink(1, who) + ink(2, f", {where}") + "\n"
 
 
 def tones(light):
@@ -86,7 +103,8 @@ def dots(light):
 
 
 def main(a):
-    if set(a) - {"--dots", "--text", "--still"}: sys.exit(__doc__)  # --still: from the days when it grew
+    if set(a) - {"--dots", "--text", "--still", "--quote"}: sys.exit(__doc__)  # --still: from the days when it grew
+    if "--quote" in a: return print(quote(sys.stdout.isatty()))
     tty = sys.stdout.isatty(); env = os.environ.get; rows, cols, w, h = struct.unpack("HHHH", fcntl.ioctl(1, 0x5413, b"\0" * 8)) if tty else (0, 0, 0, 0)  # TIOCGWINSZ
     say = words(tty); pad = " " * SIDE
     if "--text" in a or not tty or env("TERM") == "dumb" or cols < 56 or rows < ROWS + 4: return print("\n" + "\n".join((pad + l).rstrip() for l in say) + "\n")

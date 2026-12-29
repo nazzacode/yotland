@@ -1,0 +1,230 @@
+diff --git a/quickshell/DMSShellIPC.qml b/quickshell/DMSShellIPC.qml
+index 7d72c86..4c52068 100644
+--- a/quickshell/DMSShellIPC.qml
++++ b/quickshell/DMSShellIPC.qml
+@@ -8,6 +8,7 @@ import Quickshell.Services.UPower
+ import qs.Common
+ import qs.Services
+ import qs.Modules.Settings.DisplayConfig
++import "Modals/Settings/rows.js" as Rows
+ 
+ Item {
+     id: root
+@@ -1056,22 +1057,7 @@ Item {
+         }
+ 
+         function tabs(): string {
+-            var ids = [];
+-            var structure = SettingsTabs.structure;
+-            for (var i = 0; i < structure.length; i++) {
+-                var cat = structure[i];
+-                if (cat.separator)
+-                    continue;
+-                if (cat.id)
+-                    ids.push(cat.id);
+-                if (cat.children) {
+-                    for (var j = 0; j < cat.children.length; j++) {
+-                        if (cat.children[j].id)
+-                            ids.push(cat.children[j].id);
+-                    }
+-                }
+-            }
+-            return ids.join("\n");
++            return Rows.pages.map(p => p.id).join("\n");
+         }
+ 
+         function get(key: string): string {
+diff --git a/quickshell/Modules/ControlCenter/Details/BluetoothList.qml b/quickshell/Modules/ControlCenter/Details/BluetoothList.qml
+index cd47f6d..f2f643d 100644
+--- a/quickshell/Modules/ControlCenter/Details/BluetoothList.qml
++++ b/quickshell/Modules/ControlCenter/Details/BluetoothList.qml
+@@ -9,6 +9,7 @@ import qs.Widgets
+ Column {
+     id: root
+     property var back: null
++    property bool bare: false // on a settings page: no way back, all of them at once
+     property var codec: null
+     property string trying: ""
+     readonly property var adapter: BluetoothService.adapter
+@@ -51,16 +52,18 @@ Column {
+     }
+ 
+     ListRow {
+-        icon: "arrow_back"
++        icon: root.bare ? "bluetooth" : "arrow_back"
+         text: "Bluetooth"
+-        onClicked: root.back()
++        onClicked: root.bare ? flip.clicked() : root.back()
+         Switch {
++            id: flip
+             on: root.on
+             onClicked: if (root.adapter)
+                 root.adapter.enabled = !root.adapter.enabled
+         }
+     }
+     ListScroll {
++        rows: root.bare ? 999 : 9
+         visible: root.on
+         Repeater {
+             model: root.mine
+diff --git a/quickshell/Modules/ControlCenter/Details/SoundList.qml b/quickshell/Modules/ControlCenter/Details/SoundList.qml
+index a9d017d..fcaebef 100644
+--- a/quickshell/Modules/ControlCenter/Details/SoundList.qml
++++ b/quickshell/Modules/ControlCenter/Details/SoundList.qml
+@@ -10,11 +10,6 @@ Column {
+     id: root
+     property var back: null
+     readonly property var nodes: Pipewire.nodes.values.filter(n => n.audio && !n.isStream)
+-    // "Radeon High Definition Audio Controller Digital Stereo (HDMI 4)" → "Radeon, HDMI 4"
+-    function short(name) {
+-        const s = name.replace(/\b(High Definition|HD|Audio|Controller|Digital|Analog|Stereo|Mono|Family)\b/gi, "").replace(/\s*\(IEC958\)/i, ", optical").replace(/\s*\(([^)]*)\)/, ", $1").replace(/\s+/g, " ").trim();
+-        return s || name;
+-    }
+     component Say: StyledText {
+         x: Tokens.pad
+         height: Tokens.row * 0.8
+@@ -37,7 +32,7 @@ Column {
+             ListRow {
+                 required property var modelData
+                 icon: AudioService.sinkIcon(modelData)
+-                text: root.short(AudioService.displayName(modelData))
++                text: AudioService.short(modelData)
+                 chosen: modelData === AudioService.sink
+                 onClicked: AudioService.setDefaultSinkByName(modelData.name)
+             }
+@@ -52,7 +47,7 @@ Column {
+             ListRow {
+                 required property var modelData
+                 icon: "mic"
+-                text: root.short(AudioService.displayName(modelData))
++                text: AudioService.short(modelData)
+                 chosen: modelData === AudioService.source
+                 onClicked: Pipewire.preferredDefaultAudioSource = modelData
+             }
+diff --git a/quickshell/Modules/ControlCenter/Details/WifiList.qml b/quickshell/Modules/ControlCenter/Details/WifiList.qml
+index 2a0c8e1..d814555 100644
+--- a/quickshell/Modules/ControlCenter/Details/WifiList.qml
++++ b/quickshell/Modules/ControlCenter/Details/WifiList.qml
+@@ -9,6 +9,7 @@ import qs.Widgets
+ Column {
+     id: root
+     property var back: null
++    property bool bare: false // on a settings page: no way back, all of them at once
+     property string asking: "" // network whose password is being typed
+     readonly property bool wired: NetworkService.networkStatus === "ethernet" || (NetworkService.ethernetConnected && !NetworkService.wifiConnected)
+     readonly property var nets: {
+@@ -36,10 +37,11 @@ Column {
+     Component.onDestruction: NetworkService.removeRef()
+ 
+     ListRow {
+-        icon: "arrow_back"
++        icon: root.bare ? "wifi" : "arrow_back"
+         text: "Wi-Fi"
+-        onClicked: root.back()
++        onClicked: root.bare ? flip.clicked() : root.back()
+         Switch {
++            id: flip
+             on: NetworkService.wifiEnabled
+             onClicked: NetworkService.toggleWifiRadio()
+         }
+@@ -51,6 +53,7 @@ Column {
+         chosen: true
+     }
+     ListScroll {
++        rows: root.bare ? 999 : 9
+         visible: NetworkService.wifiEnabled
+         Repeater {
+             model: root.nets
+diff --git a/quickshell/Services/AppSearchService.qml b/quickshell/Services/AppSearchService.qml
+index ac15fec..7c3fa00 100644
+--- a/quickshell/Services/AppSearchService.qml
++++ b/quickshell/Services/AppSearchService.qml
+@@ -425,10 +425,7 @@ Singleton {
+         switch (parts[0]) {
+         case "settings_nav":
+             {
+-                const tabIndex = parseInt(parts[1]);
+-                const section = parts.slice(2).join(":");
+-                SettingsSearchService.navigateToSection(section);
+-                PopoutService.openSettingsWithTabIndex(tabIndex);
++                PopoutService.openSettingsWithTab(parts.slice(2).join(":"));
+                 return true;
+             }
+         case "qr_generate":
+diff --git a/quickshell/Services/AudioService.qml b/quickshell/Services/AudioService.qml
+index b4dcec2..963fb49 100644
+--- a/quickshell/Services/AudioService.qml
++++ b/quickshell/Services/AudioService.qml
+@@ -1098,6 +1098,13 @@ EOFCONFIG
+         return "speaker";
+     }
+ 
++    // "Radeon High Definition Audio Controller Digital Stereo (HDMI 4)" → "Radeon, HDMI 4"
++    function short(node) {
++        const name = displayName(node);
++        const s = name.replace(/\b(High Definition|HD|Audio|Controller|Digital|Analog|Stereo|Mono|Family)\b/gi, "").replace(/\s*\(IEC958\)/i, ", optical").replace(/\s*\(([^)]*)\)/, ", $1").replace(/\s+/g, " ").trim();
++        return s || name;
++    }
++
+     function displayName(node) {
+         if (!node) {
+             return "";
+diff --git a/quickshell/Services/SettingsSearchService.qml b/quickshell/Services/SettingsSearchService.qml
+index 8d3774a..0eb37a3 100644
+--- a/quickshell/Services/SettingsSearchService.qml
++++ b/quickshell/Services/SettingsSearchService.qml
+@@ -6,6 +6,7 @@ import Quickshell
+ import Quickshell.Io
+ import qs.Common
+ import qs.Services
++import "../Modals/Settings/rows.js" as Rows
+ 
+ Singleton {
+     id: root
+@@ -41,6 +42,7 @@ Singleton {
+     }
+ 
+     readonly property var conditionMap: ({
++            "battery": () => BatteryService.batteryAvailable,
+             "isNiri": () => CompositorService.isNiri,
+             "isHyprland": () => CompositorService.isHyprland,
+             "isMango": () => CompositorService.isMango,
+@@ -67,10 +69,18 @@ Singleton {
+ 
+     FileView {
++        id: extras // Yotland: parts that are off unless asked for
++        path: "/etc/yotland/extras"
++        blockLoading: true
++        printErrors: false
++    }
++    FileView {
+         id: indexFile
+-        path: Qt.resolvedUrl("../translations/settings_search_index.json")
++        path: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/design/settings/rows.json" // Yotland: the one settings window
+         onLoaded: {
+             try {
+-                root.settingsIndex = JSON.parse(text());
++                const page = id => Rows.pages.find(p => p.id === id);
++                root.settingsIndex = [...Rows.pages.map(p => ({ section: p.id, label: p.name, category: "Settings", keywords: p.words.split(" "), icon: p.icon })),
++                    ...JSON.parse(text()).filter(r => !r.part || extras.text().trim().split(" ").includes(r.part)).map(r => ({ section: r.id, label: r.name, category: r.under ? page(r.page).name + ", " + r.under.toLowerCase() : page(r.page).name, keywords: (r.words ?? "").split(" "), icon: page(r.page).icon, conditionKey: r.need }))];
+                 root.indexLoaded = true;
+                 root._rebuildTranslationCache();
+             } catch (e) {
+@@ -163,7 +167,7 @@ Singleton {
+         return {
+             section: item.section,
+             label: label,
+-            tabIndex: item.tabIndex,
++            tabIndex: item.tabIndex ?? 0,
+             category: I18n.tr(item.category),
+             keywords: item.keywords || [],
+             icon: item.icon || "settings",
+@@ -176,7 +180,7 @@ Singleton {
+ 
+     function _rebuildTranslationCache() {
+         var cache = [];
+-        var items = settingsIndex.concat(_runtimeSearchEntries());
++        var items = settingsIndex;
+         for (var i = 0; i < items.length; i++) {
+             var item = items[i];
+             var t = translateItem(item);

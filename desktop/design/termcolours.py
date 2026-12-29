@@ -156,6 +156,8 @@ def accent(pic, mode, level, glass=True):
     while lg.wcag(lg.hexrgb(hexc(rgb(L, C, h))), back) < 3 and .1 < L < .97: L += .005 if dark else -.005
     return hexc(rgb(L, C, h))
 
+GREY = "#b4b4b8"  # `accent quiet`: focus and what is chosen, without a colour
+
 def shell(one, mode):
     """the shell's few colours that are not grey, from the one colour: focus and what is chosen. Calmer than the hint, as they fill more"""
     dark, (L, C, h) = mode == "dark", oklch(lg.hexrgb(one)); C = min(C, .085)

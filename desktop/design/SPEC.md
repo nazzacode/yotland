@@ -174,8 +174,12 @@ Said and clear → done .8 s after the last word. Log out, Restart and Power off
 a question is. Off: `listen off` or the settings. Tests: `tests/spoken_test.js`, `bin/tests/listen_test.py`, `nix build .#checks.x86_64-linux.listen`.
 
 ## Overview, Exposé
-As few words as work. Overview: key and name under each workspace, `/ find  r name  esc` at the bottom. A last row that is not full stands in the middle
-(`expose.js › grid`). Exposé: the app's icon under each window, the title only under the chosen one; in the strip key and name, the empty one is a faint pane.
+As few words as work. Overview: key and name under each workspace, `/ find  r name  esc` at the bottom. Workspaces in use are large, the empty ones
+one small row at the foot (`expose.js › plan`); behind them the wallpaper out of focus, never a flat dark (`Frost.qml`). A window's picture has its own glass but not
+the blur the compositor puts under it: the same sheet, cut to its place, lies behind each. Windows are dragged onto any workspace, small ones too; Esc then stays where you were. Exposé: the app's icon under each window, the title only under the chosen one; in the strip key and name, the empty one is a faint pane.
+
+Switching workspaces (`yot-switch slide|step`, slide by default): step = the screen steps back a little, moves over, comes close, 0.24 s (`Stride.qml`, the overview's pictures).
+Only Super with a number; fingers and the wheel slide.
 
 ## Keys on screen
 `show-keys on|off`, for films; off by default and after logging out. The keys just pressed, bottom right, 1.3 s. Nothing reads the keyboard: our own bindings
@@ -183,13 +187,15 @@ As few words as work. Overview: key and name under each workspace, `/ find  r na
 letter menu are not shown either.
 
 ## Settings
-`arpeggio/shell/Settings.qml`: one window, one list, search on top, on the right a small desktop that shows what the chosen setting does. Opened by `, s`,
-the logo menu and Super+D "settings" (`bin/yot-settings [row]`). ↑ ↓ or j k move, ← → or h l change, Enter = next choice or do it, any other letter
-searches (/ first for h j k l), Esc.
-- The window keeps nothing. Each row (`settings.json`) names the command that sets it and where its value is read. New setting: first the command,
-  then one line there. `arpeggio/tests/settings_test.js` runs every command with every value.
-- The picture is drawn from the values (`SettingsPicture.qml`), so it is never out of date and shows a choice before it is made.
-- About thirty rows. What is rarely changed stays in the shell's own settings, the last row.
+One window, the only one (`design/settings/SettingsModal.qml`, in the place of the shell's own; its frame, `dms ipc call settings …` and every link to it stay).
+As GNOME does it: pages on the left, plain rows on the right. Displays, Network, Bluetooth, Sound, Look, Bar and dock, Keyboard shortcuts, Power, About.
+Opened by Super+P, `, s`, the control centre's gear, the logo menu, Super+D (`bin/yot-settings [page | row]`). Floats, 860 × 620 × Size.
+- Keys: ↑ ↓ or j k a row, ← → or h l change, Enter = next choice or do it, Tab or Ctrl+↑ ↓ a page, any other letter searches all pages, Esc.
+- A row = name left, right one of: switch (off/on), list (▾), slider with its value, button. Groups on a `hover` ground, `Box.qml`. No text that explains.
+- The window keeps nothing. Each row (`rows.json`, read live) names the command that sets it and where its value is read. New setting: first the
+  command, then one line there; it is in Super+D too. `design/tests/settings_test.js` runs every command with every value.
+- Displays, Network, Bluetooth, Sound draw the shell's services. A display change goes back after 12 s unless kept.
+- What is rarely changed is on no page: About › "Everything else is in the file".
 
 ## Notifications
 As drawn on the website (2026-12-29). `pkgs/patches/dms-notes.patch`. em = the menus' text size (15; 18 at Size 1.2):
@@ -198,7 +204,8 @@ As drawn on the website (2026-12-29). `pkgs/patches/dms-notes.patch`. em = the m
 - title 1, weight 500; under it ONE line, .87, at .78 of the ink. Too long: "…"; line breaks become spaces. A click, or the arrow under the pointer, opens the whole text.
 - ground = `surfaceContainer` at .84 at least (`legibility.py › NOTE`), in dark and light; the Glass slider only adds to it. 4.5:1 over every grey, glass below or not.
 - pointer on it: it stays, cross and arrow on the title's line, the actions in a row below.
-The notification centre's list is not this card.
+The list behind the bell (`pkgs/patches/dms-notes-list.patch`) is this card too: same width, mark, title and line; .7 above and below, no hairline, faint fill; when on the right, the cross under the pointer.
+On top "Notifications", Clear, and a bell that keeps them away. The same news again only counts up (3 ×). A click = what it is about, else the whole text. The shortcut opens the same list, never a window.
 
 ## Dock
 What is behind it, `bars set ground` (2026-12-28): **blur** is the default. **fade** the top bar's strip, mirrored (`BarShade.qml`,
@@ -247,6 +254,7 @@ Source art stays on the machine; the repo holds the generator and the few one-co
 Another wallpaper → `bin/glass-level follow` → everything below, live, nothing restarts. `term-colours fixed` = colours as drawn; `accent none|#rrggbb` = the one colour by hand.
 - **Which hues** (`termcolours.hues`). As the eye names them: the picture's average counts as grey by `EYE` .7
   (brown leaves under a violet sky are green, grey hills blue), and a dark yellow is olive, so green (`named`). Order = area first, strength second. matugen 4 and wallust 3.5 say brown for the same picture.
+- **Quiet** (`accent quiet`, the default since 2026-12-29; Settings › Colour): the shell is grey. Chosen rows, focus, switches, menu letters: neutral. The wallpaper shows in the terminal, in Vim and as the tab of a folder, nowhere else. `accent wall` = everywhere, as below. Zen's chosen suggestion is grey either way.
 - **The one colour** (`lead`, `accent.json`): the hue that covers most; red only if there is nothing else. Folders, menu letters.
 - **The shell** (`shell`, `dms-theme.json` = `dms/yotland-theme.json` + that colour, calmer): DMS reads it live and hands it on (bar, menus, GTK, Qt, Zen). Greys stay grey.
 - **Vim** (`vim`, `vim.json`): strings, comments, selection, notes; the rest is grey. **The star** (`bin/yotland`): solid, in steps; arms by turns in the light and the deep one of the terminal's two blues.
@@ -279,4 +287,4 @@ no longer in the address bar; there they come back only where the side is hidden
 **New tab**: the page is free, the keyboard in the address bar; the command bar comes with the first letter or Ctrl+L. `zen/config.js › arrows, dots`, `tests/keys.py`.
 
 ## Files in colour
-Folders and the sidebar's icons take the wallpaper's one colour (`accent.json`, as the Super menu's letters; `accent none` = grey); folders 20 % calmer, being large. Text, glass and what is picked stay grey.
+Quiet: grey folders, only the tab in the wallpaper's one colour. `accent wall`: folders and the sidebar's icons take it whole (`accent.json`, as the Super menu's letters; `accent none` = grey); folders 20 % calmer, being large. Text, glass and what is picked stay grey.
