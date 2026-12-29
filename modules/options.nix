@@ -88,6 +88,12 @@ in
         default = "chromium";
         description = "Command of a Chromium-family browser; it is started with `--app=<url>`. The default is installed for you. `zen`: windows of the Zen Flatpak, with your logins there; `yotland.zen.enable` sets it.";
       };
+      idPrefix = mkOption {
+        type = types.str;
+        default = "yotland-webapp-";
+        internal = true;
+        description = "Salt of the ids Zen knows the apps by. Another value makes Zen forget them all.";
+      };
       apps = mkOption {
         description = "The web apps, by short name.";
         default = {

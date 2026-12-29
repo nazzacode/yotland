@@ -13,7 +13,7 @@ SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 def uuid(slug):
     """the id Zen knows an app by. Never change it: Zen would forget them all"""
-    h = hashlib.sha1(f"yotland-webapp-{slug}".encode()).hexdigest()
+    h = hashlib.sha1(f"@prefix@{slug}".encode()).hexdigest()
     return f"{h[:8]}-{h[8:12]}-5{h[13:16]}-8{h[17:20]}-{h[20:32]}"
 
 

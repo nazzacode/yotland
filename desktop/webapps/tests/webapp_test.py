@@ -109,7 +109,7 @@ stub("pgrep", f"cat {TMP}/zen-runs 2>/dev/null")
 stub("paste", f"cat {TMP}/clipboard 2>/dev/null")
 DECLARED = [{"slug": "linear", "name": "Linear", "url": "https://linear.app/x/", "id": "b1946ac9-2ee1-5bc4-8d23-1f1b8e8b8e8b"}]
 (TMP / "manifest.json").write_text(json.dumps(DECLARED))
-(LIB / "applist.py").write_text(filled("applist.py", manifest=TMP / "manifest.json"))
+(LIB / "applist.py").write_text(filled("applist.py", manifest=TMP / "manifest.json", prefix="test-"))
 py = f"#!{sys.executable}\n"
 zen_webapp = program("zen-webapp", py + filled("zen-webapp.py", lib=LIB, pgrep=BIN / "pgrep", notify=BIN / "notify"))
 fill = dict(lib=LIB, notify=BIN / "notify", paste=BIN / "paste", logos=shutil.which("yot-logos"))

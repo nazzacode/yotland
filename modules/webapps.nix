@@ -5,7 +5,7 @@ let
   cfg = config.yotland;
   w = cfg.webapps;
   zen = w.browser == "zen";
-  tools = pkgs.callPackage ../pkgs/webapps.nix { inherit (yotpkgs) yot-logos; inherit (w) browser apps; };
+  tools = pkgs.callPackage ../pkgs/webapps.nix { inherit (yotpkgs) yot-logos; inherit (w) browser apps idPrefix; };
   # window class Chromium gives an --app window: chrome-<host>_<path with / as _>-Default
   class = url:
     let m = builtins.match "https?://([^/]+)(/[^?#]*)?.*" url;
