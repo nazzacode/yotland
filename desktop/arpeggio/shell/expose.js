@@ -43,6 +43,14 @@ function split(ar, n) {
     return fits(hi);
 }
 
+// all workspaces as a grid, n cells as square as can be; a last row that is not full stands in the middle → { cols, rows, at: [{ c, r }] }
+function grid(n) {
+    const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), short = n - cols * (rows - 1);
+    return { cols, rows, at: Array.from({ length: n }, (_, i) => { const r = Math.floor(i / cols); return { r, c: i % cols + (r === rows - 1 ? (cols - short) / 2 : 0) }; }) };
+}
+// the same cells as step() wants them
+function cells(g) { return g.at.map(a => ({ x: a.c, w: 0, row: a.r })); }
+
 // arrows: left and right walk in reading order, up and down go to the nearest one in the next row. All wrap
 function step(slots, at, dir) {
     const n = slots.length;

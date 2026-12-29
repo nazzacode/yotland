@@ -11,6 +11,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "ds" as Ds
+import "expose.js" as Lay
 
 PanelWindow {
     id: w
@@ -57,17 +58,26 @@ PanelWindow {
     readonly property int travel: 320 // px of finger travel for the whole zoom
     readonly property int total: KeyData.workspaces
     readonly property var all: Array.from({ length: total }, (_, i) => i + 1)
-    readonly property int cols: Math.ceil(Math.sqrt(total))
-    readonly property int rows: Math.ceil(total / cols)
+    readonly property var grid: Lay.grid(total)
+    readonly property int cols: grid.cols
+    readonly property int rows: grid.rows
+    // the bar stays, with its menus: this much of the top is left to it. None: no bar up there, or a fullscreen window over it
+    readonly property int bar: {
+        const r = Hyprland.monitors.values.find(m => m.name === w.screen?.name)?.lastIpcObject?.reserved?.[1] ?? 0;
+        return r >= 20 && !Hyprland.focusedWorkspace?.hasFullscreen ? r : 0;
+    }
+    // Hyprland gives an exclusive layer every click, wherever it lands: let go of it while the pointer is on the bar
+    property bool atBar: false
+    onOpenChanged: atBar = false
     readonly property int gap: Math.round(width / 80)
     readonly property int cap: Theme.size + 16 // name under each cell
     readonly property real cw: spread ? strip.w : Math.min((width * 0.94 - (cols - 1) * gap) / cols,
-        ((height * 0.94 - 24 - rows * cap - (rows - 1) * gap) / rows) * width / Math.max(1, height))
+        ((height * 0.94 - bar - 24 - rows * cap - (rows - 1) * gap) / rows) * width / Math.max(1, height))
     readonly property real ch: cw * height / Math.max(1, width)
     readonly property real gx: (width - cols * cw - (cols - 1) * gap) / 2
-    readonly property real gy: (height - 24 - rows * (ch + cap) - (rows - 1) * gap) / 2
-    function cellX(id) { return spread ? strip.x + strip.ids.indexOf(id) * (cw + strip.gap) : gx + ((id - 1) % cols) * (cw + gap); }
-    function cellY(id) { return spread ? strip.y : gy + Math.floor((id - 1) / cols) * (ch + cap + gap); }
+    readonly property real gy: bar + (height - bar - 24 - rows * (ch + cap) - (rows - 1) * gap) / 2
+    function cellX(id) { return spread ? strip.x + strip.ids.indexOf(id) * (cw + strip.gap) : gx + (grid.at[id - 1]?.c ?? 0) * (cw + gap); }
+    function cellY(id) { return spread ? strip.y : gy + (grid.at[id - 1]?.r ?? 0) * (ch + cap + gap); }
     function wsAt(x, y) { // workspace below a point, 0 = none
         for (const id of spread ? strip.ids : w.all)
             if (x >= cellX(id) && x <= cellX(id) + cw && y >= cellY(id) && y <= cellY(id) + ch) return id;
@@ -82,7 +92,7 @@ PanelWindow {
         const ids = w.all, fresh = ids.find(id => !used[id]) ?? 0;
         const shown = ids.filter(id => used[id]).concat(fresh || []), n = shown.length, gap = Math.round(width * 0.015);
         const cell = Math.min(width * 0.104, (width * 0.94 - (n - 1) * gap) / n);
-        return { ids: shown, fresh, gap, w: cell, x: (width - n * cell - (n - 1) * gap) / 2, y: Math.round(width * 0.021) };
+        return { ids: shown, fresh, gap, w: cell, x: (width - n * cell - (n - 1) * gap) / 2, y: bar + Math.round(width * (bar ? 0.012 : 0.021)) };
     }
     // even steps to the eye: each moment multiplies the size by the same amount; pan follows the size, so one point stays put
     readonly property real full: width / Math.max(1, cw)
@@ -102,6 +112,10 @@ PanelWindow {
     }
     function icon(cls) { return Quickshell.iconPath(DesktopEntries.heuristicLookup(cls)?.icon ?? cls, "application-x-executable"); }
     function key(id) { return (id - 1).toString(16); }
+    function nameOf(id) { // "0 code" → "code", "0" → ""
+        const k = key(id), n = Hyprland.workspaces.values.find(x => x.id === id)?.name ?? k;
+        return n === k ? "" : n.startsWith(k + " ") ? n.slice(k.length + 1) : n;
+    }
     function lstr(s) { return "[==[" + s + "]==]"; }
     function current() { const id = Hyprland.focusedWorkspace?.id ?? 1; return id >= 1 && id <= w.total ? id : 1; }
 
@@ -146,7 +160,7 @@ PanelWindow {
         relook.restart();
     }
     function rename(id, name) {
-        hypr("hl.dsp.workspace.rename({ workspace = " + id + ", name = " + lstr(name) + " })");
+        hypr("hl.dsp.workspace.rename({ workspace = " + id + ", name = " + lstr(name.replace(/[\x00-\x1f\]]/g, "")) + " })");
         w.naming = 0;
     }
     // "begin" · "move <px>" · "end <px/ms>" · "toggle" · "expose"
@@ -172,17 +186,19 @@ PanelWindow {
         enabled: w.open
         function onRawEvent(ev) {
             if (ev.name === "workspacev2") w.sel = w.anchorId = w.current();
+            else if (ev.name === "openlayer" && /^dms:/.test(ev.data) && !/toast|osd|notification|tooltip|bar|dock/.test(ev.data)) w.hide(); // a menu of the bar: make room for it
             else if (/^(openwindow|closewindow|movewindowv2|togglegroup)$/.test(ev.name)) relook.restart();
         }
     }
 
     visible: open || p > 0 || fingers
     color: "transparent"
+    mask: Region { y: w.atBar ? w.bar : 0; width: w.width; height: w.height - y }
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "yotland:overview"
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !open ? WlrKeyboardFocus.None : atBar ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
 
     property string wall: ""
     FileView {
@@ -192,68 +208,80 @@ PanelWindow {
         onLoaded: w.wall = Theme.still(text().trim())
     }
 
-    Item { // the wallpaper, darkened as it steps back
-        anchors.fill: parent
-        opacity: w.solid
-        Rectangle { anchors.fill: parent; color: Theme.base }
-        Image {
-            anchors.fill: parent
-            source: w.wall
-            sourceSize.width: w.width
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            opacity: w.spread ? 1 : 1 - 0.92 * Math.min(1, w.p * 4)
-        }
-    }
-    MouseArea { anchors.fill: parent; onClicked: w.naming ? w.naming = 0 : w.hide() }
-
-    Item {
-        id: keys
-        anchors.fill: parent
-        focus: w.open && !w.naming && !w.finding
-        Keys.onPressed: ev => {
-            if (w.spread) return ex.item?.pressed(ev);
-            const k = ev.key, step = { [Qt.Key_Left]: -1, [Qt.Key_H]: -1, [Qt.Key_Right]: 1, [Qt.Key_L]: 1,
-                [Qt.Key_Up]: -w.cols, [Qt.Key_K]: -w.cols, [Qt.Key_Down]: w.cols, [Qt.Key_J]: w.cols, [Qt.Key_Tab]: 1, [Qt.Key_Backtab]: -1 }[k];
-            if (ev.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)) return;
-            ev.accepted = true;
-            if (step) w.sel = (w.sel - 1 + step + w.total) % w.total + 1;
-            else if (k === Qt.Key_Escape) w.hide();
-            else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) w.go(w.sel);
-            else if (k === Qt.Key_Slash || k === Qt.Key_F) w.finding = true;
-            else if (k === Qt.Key_R || k === Qt.Key_F2) w.naming = w.sel;
-            else if (/^[0-9a-f]$/.test(ev.text) && parseInt(ev.text, 16) < w.total) w.go(parseInt(ev.text, 16) + 1);
-        }
-    }
-
-    Loader { id: ex; active: w.visible && w.spread; anchors.fill: parent; sourceComponent: Expose { o: w } }
-
-    Loader {
-        active: w.visible && !w.spread
-        anchors.fill: parent
-        sourceComponent: Item {
-            id: world
-            opacity: w.solid
-            transform: [
-                Scale { xScale: w.zoom; yScale: w.zoom },
-                Translate { // the anchor cell slides from "fills the screen" to its place
-                    x: w.cellX(w.anchorId) * (w.pan - w.zoom)
-                    y: w.cellY(w.anchorId) * (w.pan - w.zoom)
+    Item { width: w.width; height: w.bar; HoverHandler { onHoveredChanged: if (hovered && w.open) w.atBar = true } }
+    Item { // all but the bar
+        y: w.bar; width: w.width; height: w.height - w.bar
+        clip: true
+        HoverHandler { onHoveredChanged: if (hovered) w.atBar = false }
+        Item {
+            y: -w.bar; width: w.width; height: w.height
+            Item { // the wallpaper, darkened as it steps back
+                anchors.fill: parent
+                opacity: w.solid
+                Rectangle { anchors.fill: parent; color: Theme.base }
+                Image {
+                    anchors.fill: parent
+                    source: w.wall
+                    sourceSize.width: w.width
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    opacity: w.spread ? 1 : 1 - 0.92 * Math.min(1, w.p * 4)
                 }
-            ]
-            Repeater {
-                model: w.total
-                OverviewCell { required property int index; o: w; wsId: index + 1 }
+                Melt { o: w; visible: !w.spread && w.bar > 0 && w.wall !== "" }
+            }
+            MouseArea { anchors.fill: parent; onClicked: w.naming ? w.naming = 0 : w.hide() }
+
+            Ear { id: ear }
+            Item {
+                id: keys
+                anchors.fill: parent
+                focus: w.open && !w.naming && !w.finding
+                Keys.forwardTo: [ear]
+                Keys.onPressed: ev => {
+                    if (w.spread) return ex.item?.pressed(ev);
+                    const k = ev.key, step = { [Qt.Key_Left]: "left", [Qt.Key_H]: "left", [Qt.Key_Right]: "right", [Qt.Key_L]: "right",
+                        [Qt.Key_Up]: "up", [Qt.Key_K]: "up", [Qt.Key_Down]: "down", [Qt.Key_J]: "down", [Qt.Key_Tab]: "right", [Qt.Key_Backtab]: "left" }[k];
+                    if (ev.modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier)) return;
+                    ev.accepted = true;
+                    if (step) w.sel = Lay.step(Lay.cells(w.grid), w.sel - 1, step) + 1;
+                    else if (k === Qt.Key_Escape) w.hide();
+                    else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) w.go(w.sel);
+                    else if (k === Qt.Key_Slash || k === Qt.Key_F) w.finding = true;
+                    else if (k === Qt.Key_R || k === Qt.Key_F2) w.naming = w.sel;
+                    else if (/^[0-9a-f]$/.test(ev.text) && parseInt(ev.text, 16) < w.total) w.go(parseInt(ev.text, 16) + 1);
+                }
+            }
+
+            Loader { id: ex; active: w.visible && w.spread; anchors.fill: parent; sourceComponent: Expose { o: w } }
+
+            Loader {
+                active: w.visible && !w.spread
+                anchors.fill: parent
+                sourceComponent: Item {
+                    id: world
+                    opacity: w.solid
+                    transform: [
+                        Scale { xScale: w.zoom; yScale: w.zoom },
+                        Translate { // the anchor cell slides from "fills the screen" to its place
+                            x: w.cellX(w.anchorId) * (w.pan - w.zoom)
+                            y: w.cellY(w.anchorId) * (w.pan - w.zoom)
+                        }
+                    ]
+                    Repeater {
+                        model: w.total
+                        OverviewCell { required property int index; o: w; wsId: index + 1 }
+                    }
+                }
             }
         }
     }
 
-    Text {
+    Text { // the two keys nobody would guess, and the way out
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 14 }
-        visible: !w.finding && !w.spread
+        visible: !w.finding && !w.spread && !w.naming
         opacity: w.p * w.p
-        text: w.naming ? "RET keep   ·   empty = no name   ·   ESC" : KeyData.span + " go   ·   arrows, RET   ·   / find   ·   r name   ·   drag a window to move it   ·   ESC"
-        font { family: Theme.ui; pixelSize: 13 }
+        text: "/ find        r name        esc"
+        font { family: Theme.ui; pixelSize: Theme.size - 3 }
         color: Theme.soft
     }
 
@@ -276,6 +304,7 @@ PanelWindow {
             selectionColor: Theme.wash(0.25); selectedTextColor: Theme.fg
             onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
             onTextChanged: { w.query = text; if (w.spread && !text && activeFocus) w.endFind(); }
+            Keys.forwardTo: [ear]
             Keys.onEscapePressed: w.endFind()
             Keys.onPressed: ev => {
                 const n = w.hits.length, step = { [Qt.Key_Tab]: 1, [Qt.Key_Down]: 1, [Qt.Key_Backtab]: -1, [Qt.Key_Up]: -1 }[ev.key]
@@ -285,15 +314,15 @@ PanelWindow {
                 if (n) w.hit = (w.hit + step + n) % n;
             }
             onAccepted: if (w.found) w.goWindow(w.found.address, w.found.id)
-            Text { visible: !findInput.text; text: "find a window"; font: findInput.font; color: Theme.soft }
+            Text { visible: !findInput.text; text: "find"; font: findInput.font; color: Theme.soft }
         }
         Text {
             id: count
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             readonly property string lost: w.spread && w.found && w.found.id !== w.current() ? w.found.title : "" // on another workspace: say which window it is
             width: Math.min(implicitWidth, 230); elide: Text.ElideRight
-            text: !w.query.trim() ? "" : lost || (w.hits.length ? (w.hit + 1) + " / " + w.hits.length : "none")
-            font { family: Theme.ui; pixelSize: 13 }
+            text: !w.query.trim() ? "" : lost || (w.hits.length ? "" : "none")
+            font { family: Theme.ui; pixelSize: Theme.size - 3 }
             color: Theme.soft
         }
     }

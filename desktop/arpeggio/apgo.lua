@@ -49,6 +49,9 @@ return function(ctx)
     return table.concat(mods, " + ")
   end
 
+  local pressed = ctx.pressed or function() end -- films: hypr/keys.lua › K.pressed
+  local out = function(key, to) return function() pressed(key); hl.dispatch(hl.dsp.submap(to)) end end
+
   -- every key a menu may use; unused ones close the menu
   local PRINTABLE = { "space", "Return", "Tab" }
   for c in ("abcdefghijklmnopqrstuvwxyz"):gmatch(".") do PRINTABLE[#PRINTABLE + 1] = c; PRINTABLE[#PRINTABLE + 1] = c:upper() end
@@ -103,7 +106,7 @@ return function(ctx)
       local p = prefix == "" and n[1] or (prefix .. "/" .. n[1])
       local key = A.chordkey(n.chord)
       if isgroup(n) then collect(n[3], p)
-      elseif key and index[p] == n then chords[#chords + 1] = { key, p } end
+      elseif key and index[p] == n then chords[#chords + 1] = { key, p, n.chord } end
     end
   end
   collect(tree, "")
@@ -121,9 +124,9 @@ return function(ctx)
           hl.bind(hkey(n[1]), function() A.run(p, sticky) end, { description = n[2], repeating = sticky or nil })
         end
       end
-      hl.bind("Escape", hl.dsp.submap("reset"))
+      hl.bind("Escape", out("Escape", "reset"))
       if name == "arp" and ctx.tap_again then hl.bind("XF86Tools", ctx.tap_again) end -- Super tapped again (hypr/taps.lua)
-      if sticky then hl.bind("Return", hl.dsp.submap("reset")) end
+      if sticky then hl.bind("Return", out("Return", "reset")) end
       hl.bind("BackSpace", hl.dsp.submap(parent or "reset"))
       if not used["/"] then used["/"] = true; hl.bind("slash", function() hl.dispatch(hl.dsp.submap("reset")); hl.exec_cmd(ipc("search")) end) end
       -- unknown key closes, so you're never trapped. Not `catchall`: in Hyprland it fires alongside
@@ -134,7 +137,7 @@ return function(ctx)
         local key, p = ch[1], ch[2]
         if not bound[key] then
           bound[key] = true
-          hl.bind(key, function() A.run(p, sticky and p:match("^(.*)/") == name:sub(5)) end, { description = index[p][2] })
+          hl.bind(key, function() pressed(ch[3]); A.run(p, sticky and p:match("^(.*)/") == name:sub(5)) end, { description = index[p][2] })
         end
       end
       for _, k in ipairs(PRINTABLE) do

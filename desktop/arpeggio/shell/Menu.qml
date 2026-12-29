@@ -1,4 +1,4 @@
-// one page of the letter menu: its lines in two columns, under them the keys that lead out. In search: the hits
+// one page of the letter menu: three rows, in the middle (Fit.qml). In search: the hits
 import QtQuick
 import "ds" as Ds
 
@@ -10,34 +10,37 @@ Ds.Glass {
     property bool searching: false
     property string query: ""
     property int sel: 0
-    property bool direct: true
-    property int size: Theme.size
-    property int rows: searching ? Math.max(1, Math.min(6, items.length)) : Math.max(1, Math.ceil(items.length / 2))
-    property int pad: Math.round(size * 0.8) // the same on all four sides
+    property real room: 1000 // how wide it may be
+    readonly property var exits: searching ? [] : Fit.exits(node, first)
+    readonly property int rows: Fit.rows(items, exits, room - 2 * side, searching)
+    readonly property int side: Theme.size - 2
+    readonly property int rim: Ds.Tokens.pad - 1 // above and below
     signal picked(var node)
     signal out(string key)
     tint: Theme.card
-    width: body.width + 2 * pad
-    height: body.height + 2 * pad
-    Column {
+    width: body.width + 2 * side
+    height: body.height + 2 * rim
+    Row {
         id: body
-        x: m.pad; y: m.pad
-        spacing: Math.round(m.size * 0.6)
+        x: m.side; y: m.rim
+        spacing: Fit.gap
         Entries {
             visible: m.items.length > 0
-            items: m.items; rows: m.rows; size: m.size
-            searching: m.searching; sel: m.sel; direct: m.direct
+            items: m.items; rows: m.rows
+            searching: m.searching; sel: m.sel
             onPicked: n => m.picked(n)
         }
         Text {
             visible: m.searching && m.items.length === 0
+            height: Fit.line
+            verticalAlignment: Text.AlignVCenter
             text: m.query ? "no match" : "type to search every action"
-            font { family: Theme.ui; pixelSize: m.size }
+            font { family: Theme.ui; pixelSize: Theme.size }
             color: Theme.quiet
         }
         Hints {
-            visible: !m.searching
-            node: m.node; first: m.first; size: Math.round(m.size * 0.8)
+            visible: m.exits.length > 0
+            exits: m.exits; rows: m.rows
             onPicked: k => m.out(k)
         }
     }

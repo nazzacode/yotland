@@ -3,7 +3,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Widgets
-import "ds" as Ds
 
 Item {
     id: c
@@ -13,7 +12,7 @@ Item {
     readonly property bool here: Hyprland.focusedWorkspace?.id === wsId
     readonly property bool hot: o.sel === wsId
     readonly property string key: o.key(wsId)
-    readonly property string name: { const n = ws?.name ?? key; return n === key ? "" : n.startsWith(key + " ") ? n.slice(key.length + 1) : n; }
+    readonly property string name: o.nameOf(wsId)
     // this workspace's own screen, in its logical pixels → scale into the cell
     readonly property var mon: ws?.monitor ?? Hyprland.focusedMonitor
     readonly property real monW: (mon?.width ?? 1920) / (mon?.scale || 1)
@@ -92,14 +91,13 @@ Item {
             IconImage { anchors.centerIn: parent; implicitSize: Math.min(c.width * 0.15, parent.width * 0.7, parent.height * 0.7); source: c.o.icon(parent.i.class); mipmap: true }
         }
     }
-    Ds.Icon { visible: c.fresh; name: "add"; color: Theme.fg; opacity: 0.8; size: Math.round(c.width * 0.18); anchors.centerIn: box }
 
     Row { // key · name, or the name being typed
         anchors { horizontalCenter: box.horizontalCenter; top: box.bottom; topMargin: 7 }
         spacing: 8
         opacity: Math.max(0, c.o.p * 2 - 1)
         Text {
-            text: c.fresh ? "New" : c.key
+            text: c.key
             font { family: Theme.ui; pixelSize: Theme.size; weight: c.o.spread ? Font.Normal : Font.DemiBold }
             color: c.here && !c.o.spread ? Theme.accent : Theme.fg
         }
@@ -120,6 +118,8 @@ Item {
             selectionColor: Theme.wash(0.25); selectedTextColor: Theme.fg
             maximumLength: 40
             onVisibleChanged: if (visible) { text = c.name; selectAll(); forceActiveFocus(); }
+            Ear { id: ear }
+            Keys.forwardTo: [ear]
             Keys.onEscapePressed: c.o.naming = 0
             onAccepted: c.o.rename(c.wsId, text.trim())
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.bottom } height: 2; color: Theme.accent }

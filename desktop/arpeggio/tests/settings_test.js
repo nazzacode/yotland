@@ -52,7 +52,7 @@ case "$1 $2" in
   "bar setPosition") [ "$3" = index ] || exit 2; case $5 in top|bottom) ;; *) exit 2 ;; esac; [ "$4" = 0 ] && { echo $5 > $k/place; echo BAR_SUCCESS; }; exit 0 ;; "bar getPosition") cat $k/place ;;
   "dock reveal") echo true > $k/showDock ;; "dock hide") echo false > $k/showDock ;;
   "settings set") case $3 in dockGroupByApp|dockSmartAutoHide|lockScreenShowMediaPlayer) case $4 in true|false) ;; *) exit 2 ;; esac ;; acLockTimeout|batteryLockTimeout|notificationTimeoutNormal) [ "$4" -ge 0 ] || exit 2 ;; *) exit 2 ;; esac; echo $4 > $k/$3 ;;
-  "settings get") cat $k/$3 ;; "settings open"|"workspace-rename open") ;;
+  "settings get") cat $k/$3 ;; "settings open") ;;
   "notifications disableDoNotDisturb") echo false > $k/dnd ;; "notifications enableDoNotDisturbIndefinitely") echo true > $k/dnd ;; "notifications getDoNotDisturb") cat $k/dnd ;;
   *) echo "dms knows no $*" >&2; exit 2 ;;
 esac`);

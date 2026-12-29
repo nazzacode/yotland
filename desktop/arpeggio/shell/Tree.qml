@@ -16,9 +16,9 @@ Singleton {
         for (const k of path) { n = (n.kids ?? []).find(x => x.k === k); if (!n) return null; }
         return n;
     }
-    readonly property int rows: { // of the longest page, or of the hits in search
-        const most = ns => Math.max(Math.ceil(ns.filter(n => !n.hide).length / 2), ...ns.map(n => n.kids ? most(n.kids) : 0));
-        return Math.max(6, most(data.tree));
+    readonly property var pages: { // every page there is, the first one first
+        const all = n => [n].concat(...(n.kids ?? []).filter(x => x.kids).map(all));
+        return all(root_);
     }
     function trail(path) { return path.map((_, i) => at(path.slice(0, i + 1))?.d ?? "?"); }
 

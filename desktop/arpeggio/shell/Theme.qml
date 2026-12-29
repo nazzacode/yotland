@@ -39,6 +39,8 @@ Singleton {
     readonly property real card: now.popup ? along(now.popup) : tint
     readonly property color ink: now.popup ? rawFg : fg
     readonly property color quiet: now.soft ? Qt.tint(rawFg2, Qt.rgba(rawFg.r, rawFg.g, rawFg.b, along(now.soft))) : fg2
+    property var hint: ({}) // accent.json, bin/accent: the one colour for a hint
+    readonly property color letter: hint[mode] ? Qt.color(hint[mode]) : ink // the letters to press
     function wash(a) { return Qt.rgba(fg.r, fg.g, fg.b, a); } // neutral fill, right way round in both modes
 
     // a still of a wallpaper: wallpick's thumbnail of a film, the one beside a shader, or the picture itself
@@ -77,6 +79,13 @@ Singleton {
         printErrors: false
         onFileChanged: reload()
         onLoaded: { try { root.solved = JSON.parse(text()); } catch (e) { console.warn("glass.json:", e); } }
+    }
+    FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/yotland/accent.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { try { root.hint = JSON.parse(text()); } catch (e) { console.warn("accent.json:", e); } }
     }
     FileView {
         path: Quickshell.env("HOME") + "/.cache/DankMaterialShell/dms-colors.json"

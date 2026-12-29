@@ -5,12 +5,10 @@ Row {
     id: g
     property var items: []
     property int rows: 4
-    property int size: Theme.size
     property bool searching: false
-    property bool direct: true
     property int sel: -1
     signal picked(var node)
-    spacing: Math.round(size * 1.7)
+    spacing: Fit.gap
     Repeater {
         model: Math.ceil(g.items.length / g.rows)
         Column {
@@ -25,12 +23,11 @@ Row {
                     required property var modelData
                     required property int index
                     node: modelData
-                    size: g.size
                     keyWidth: col.keys
                     width: col.lines
                     hot: g.searching && col.index * g.rows + index === g.sel
-                    found: g.searching; direct: g.direct
-                    keyText: (g.searching ? ["SPC", ...modelData.p.split("/")] : [modelData.k]).map(KeyData.word).join(" ")
+                    found: g.searching
+                    keyText: Fit.keyText(modelData, g.searching)
                     onPicked: g.picked(modelData)
                 }
             }

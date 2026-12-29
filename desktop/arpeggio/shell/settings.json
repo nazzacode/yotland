@@ -19,7 +19,7 @@
   {"id": "dock", "group": "Bar and dock", "name": "Icons in the dock", "words": "windows apps group program", "view": "dock", "now": "dms ipc call settings get dockGroupByApp", "set": "bars set dock {}", "options": [["windows", "One per window", "false"], ["apps", "One per program", "true"]]},
 
   {"id": "spaces", "group": "Desktop", "name": "Workspaces", "words": "number how many desktops", "view": "middle", "now": "yot-workspaces", "set": "yot-workspaces {}", "from": 1, "to": 16, "step": 1},
-  {"id": "rename", "group": "Desktop", "name": "Name of this workspace", "words": "rename", "view": "middle", "run": "dms ipc call workspace-rename open", "does": "Write a name"},
+  {"id": "rename", "group": "Desktop", "name": "Name of this workspace", "words": "rename", "view": "middle", "run": "qs ipc -p $B/../arpeggio/shell call apgo name", "does": "Write a name"},
   {"id": "todo", "part": "todo", "group": "Desktop", "name": "To-dos", "words": "tasks linear list empty next", "view": "todo", "now": "[ -e $S/todo-off ] && echo off || echo on", "set": "yot-todo {}", "options": [["off", "Off"], ["on", "On"]]},
   {"id": "todolook", "part": "todo", "group": "Desktop", "name": "To-dos shown", "words": "tasks linear now next later", "view": "todo", "now": "grep -o 'two\\|now\\|one\\|all' $S/todo-look.json 2>/dev/null || echo two", "set": "yot-todo look {}", "options": [["one", "The first one"], ["now", "Now"], ["two", "Now and next"], ["all", "And later"]]},
 
@@ -33,5 +33,8 @@
   {"id": "keys", "group": "Keys", "name": "All keys", "words": "shortcuts keyboard sheet help bindings", "view": "keys", "run": "qs ipc -p $B/../arpeggio/shell call apgo sheet", "does": "Open the key sheet"},
 
   {"id": "version", "group": "About", "name": "Yotland", "words": "version commit system", "view": "about", "now": "cut -d' ' -f1 /etc/yotland/version"},
+  {"id": "computer", "group": "About", "name": "Computer", "words": "name host machine system", "view": "about", "now": "uname -n"},
+  {"id": "memory", "group": "About", "name": "Memory", "words": "ram computer", "view": "about", "now": "awk '/MemTotal/{g=$2/1048576; print (g<4 ? int(g+.99) : int((g+3.99)/4)*4) \" GB\"}' /proc/meminfo"},
+  {"id": "disk", "group": "About", "name": "Free space", "words": "disk storage computer", "view": "about", "now": "df -B1000000000 --output=avail / | awk 'NR==2{print $1 \" GB\"}'"},
   {"id": "rest", "group": "About", "name": "Everything else", "words": "all more settings dms screens displays network sound bluetooth printer power advanced", "view": "about", "run": "dms ipc call settings open", "does": "Open the shell's own settings"}
 ]

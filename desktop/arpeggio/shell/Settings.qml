@@ -118,6 +118,8 @@ PanelWindow {
     Item {
         anchors.fill: parent
         focus: w.open
+        Ear { id: ear }
+        Keys.forwardTo: [ear]
         Keys.onPressed: ev => {
             const k = ev.key, t = ev.text, r = w.row, plain = !w.typing;
             const is = (key, letter) => k === key || plain && t === letter;
@@ -182,6 +184,10 @@ PanelWindow {
                 layer.enabled: contentHeight > height // more below, more above: it fades there
                 layer.effect: MultiEffect { maskEnabled: true; maskThresholdMin: 0.5; maskSpreadAtMin: 1; maskSource: fade }
                 boundsBehavior: Flickable.StopAtBounds
+                property Item now: null // the chosen row; opened at a row far down, the list has its height only after
+                function keep() { follow(now); }
+                onHeightChanged: Qt.callLater(keep)
+                onContentHeightChanged: Qt.callLater(keep)
                 function follow(it) { // the chosen row, and its group's name with it, stay in view
                     if (!it) return;
                     const air = fade.d * height, top = Math.max(0, it.y - air), end = Math.min(contentHeight, it.y + it.height + air); // clear of the fade
@@ -199,7 +205,8 @@ PanelWindow {
                             required property int index
                             readonly property bool chosen: w.row?.id === modelData.id
                             width: list.width
-                            onChosenChanged: if (chosen) Qt.callLater(view.follow, one)
+                            onChosenChanged: if (chosen) { view.now = one; Qt.callLater(view.keep); }
+                            Component.onCompleted: if (chosen) view.now = one
                             onYChanged: if (chosen) view.follow(one)
                             Ds.Label {
                                 visible: !w.query && w.hits[one.index - 1]?.group !== one.modelData.group

@@ -287,6 +287,13 @@ Item {
                 anchors.centerIn: parent; spacing: 22
                 Ds.Knot { anchors.horizontalCenter: parent.horizontalCenter; size: 170; color: p.ink }
                 T { anchors.horizontalCenter: parent.horizontalCenter; text: "Yotland " + (p.v.version ?? ""); font.pixelSize: 26 }
+                Grid { // what the logo menu used to say in one line
+                    anchors.horizontalCenter: parent.horizontalCenter; columns: 2; columnSpacing: 28; rowSpacing: 8
+                    Repeater {
+                        model: ["Computer", p.v.computer ?? "", "Memory", p.v.memory ?? "", "Free space", p.v.disk ?? ""]
+                        T { required property string modelData; required property int index; text: modelData; opacity: index % 2 ? 1 : .6; font.pixelSize: 18 }
+                    }
+                }
             }
         }
     }

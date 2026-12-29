@@ -75,6 +75,7 @@ Item {
         }
         Rectangle { anchors.fill: parent; color: Theme.base; opacity: Theme.mode === "light" ? 0.78 : 0.58 }
     }
+    Melt { o: e.o; opacity: Math.min(1, e.o.p * 1.5) }
     MouseArea { anchors.fill: parent; onClicked: e.o.naming ? e.o.naming = 0 : e.o.hide() }
 
     // windows ----------------------------------------------------------------
@@ -113,7 +114,7 @@ Item {
                         e.gone = Object.assign({}, e.gone, { [d.i.address]: true });
                     }
                 }
-                Row { // icon and title
+                Row { // which app; its title only on the chosen one
                     readonly property real room: Math.max(150, d.s.w) - 12
                     x: d.sx + d.s.w / 2 - width / 2; y: d.sy + d.s.h + 9
                     spacing: 8
@@ -121,6 +122,7 @@ Item {
                     IconImage { implicitSize: Theme.size + 4; anchors.verticalCenter: parent.verticalCenter; source: e.o.icon(d.i.class); mipmap: true }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: pic.chosen
                         text: e.title(d.modelData.title || d.i.title, d.i.class)
                         width: Math.min(implicitWidth, parent.room - Theme.size - 12); elide: Text.ElideRight
                         font { family: Theme.ui; pixelSize: Theme.size }
@@ -134,14 +136,6 @@ Item {
     function title(t, cls) {
         const m = t.match(/^(.*\S)\s+[—–|-]\s+([^—–|]+)$/), words = m?.[2].toLowerCase().split(/\s+/) ?? [];
         return [words[0], words[words.length - 1]].some(x => x?.length > 2 && cls.toLowerCase().includes(x)) ? m[1] : t || cls;
-    }
-    Text {
-        visible: !e.wins.length
-        anchors.centerIn: parent
-        opacity: e.o.p * e.o.p
-        text: "No windows here"
-        font { family: Theme.ui; pixelSize: Theme.size }
-        color: Theme.soft
     }
 
     // strip ------------------------------------------------------------------

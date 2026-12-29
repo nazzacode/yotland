@@ -1,31 +1,41 @@
-// the last line of the menu: the keys that lead out of this page, only those that do something here
+// at the right end of the menu, small and quiet: the keys that lead out of this page
 import QtQuick
+import "ds" as Ds
 
-Row {
+Grid {
     id: h
-    property var node // the page
-    property bool first: true // the page Super opens
-    property int size: Math.round(Theme.size * 0.8)
+    property var exits: []
+    readonly property int keys: Fit.exitKey(exits)
     signal picked(string key)
-    readonly property var keys: {
-        const has = k => (node?.kids ?? []).some(n => n.k === k);
-        return [
-            first && has("space") && ["space", "apps"],
-            !first && ["⌫", "back"],
-            node?.sticky && ["↵", "done"], // a page that stays open
-            !has("/") && ["/", "search"],
-            ["esc", ""],
-        ].filter(Boolean);
-    }
-    spacing: Math.round(size * 1.1)
+    flow: Grid.TopToBottom
+    columnSpacing: Fit.gap
     Repeater {
-        model: h.keys
-        Text {
+        model: h.exits
+        Item {
+            id: x
             required property var modelData
-            text: modelData.join(" ").trim()
-            font { family: Theme.ui; pixelSize: h.size }
-            color: ma.containsMouse ? Theme.ink : Theme.quiet
-            MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: h.picked(parent.modelData[0]) }
+            readonly property bool drawn: !!modelData[2]
+            readonly property color ink: ma.containsMouse ? Theme.ink : Theme.quiet
+            width: word.x + word.implicitWidth; height: Fit.line
+            Ds.Icon { visible: x.drawn; name: x.modelData[2] ?? ""; size: Fit.icon; x: h.keys - width; height: parent.height; color: x.ink }
+            Text {
+                visible: !x.drawn
+                x: h.keys - width; height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: x.modelData[0]
+                font: word.font
+                color: x.ink
+            }
+            Text {
+                id: word
+                x: h.keys + Fit.near
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: x.modelData[1]
+                font { family: Theme.ui; pixelSize: Theme.size - 3 }
+                color: x.ink
+            }
+            MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: h.picked(x.modelData[0]) }
         }
     }
 }
