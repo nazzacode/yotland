@@ -347,23 +347,6 @@
    /* Decide if we can use the older, faster formulas */
    const bool fast_formula =
        (!priv->recolor.hue || (fabs(rgb1.red - rgb1.blue) < DBL_EPSILON && fabs(rgb1.red - rgb1.green) < DBL_EPSILON &&
---- a/zathura/document-widget.c	2026-12-27 22:47:12.309877478 +0000
-+++ b/zathura/document-widget.c	2026-12-27 22:47:12.324945164 +0000
-@@ -367,6 +367,14 @@
-         .height = row_line.size,
-     };
- 
-+    /* A column is as wide as its widest page. A narrower page sits against the fold (two up) or in the middle, so
-+     * that a spread has no gap. */
-+    unsigned int own_width, own_height;
-+    page_calc_height_width(z_document, page, &own_height, &own_width, true);
-+    const int spare = (int)col_line.size - (int)own_width;
-+    page_alloc.x += priv->pages_per_row != 2 ? spare / 2 : x == 0 ? spare : 0;
-+    page_alloc.width = own_width;
-+
-     gtk_widget_size_allocate(page_widget, &page_alloc);
-   }
- }
 --- a/zathura/page-widget.c	2026-12-28 00:44:59.848990041 +0000
 +++ b/zathura/page-widget.c	2026-12-28 00:48:31.441629990 +0000
 @@ -573,7 +573,7 @@
