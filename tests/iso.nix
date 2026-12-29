@@ -35,9 +35,10 @@ in
   systemd.user.services.offer-install = {
     wantedBy = [ "yotland-session.target" ];
     after = [ "yotland-session.target" ];
-    path = [ pkgs.libnotify pkgs.gtk3 pkgs.coreutils "/run/current-system/sw" ];
+    path = [ pkgs.libnotify pkgs.glib pkgs.gtk3 pkgs.coreutils "/run/current-system/sw" ];
     script = ''
-      until [ -e ~/.local/state/yotland/welcomed ] || [ $SECONDS -gt 250 ]; do sleep 1; done
+      gdbus wait --session --timeout 900 org.freedesktop.Notifications; SECONDS=0
+      until [ -e ~/.local/state/yotland/welcomed ] || [ $SECONDS -gt 30 ]; do sleep 1; done
       a=$(notify-send -a Yotland -t 0 -A default="Install" "Running from the stick" "Click here to install Yotland.")
       [ "$a" != default ] || exec ${lib.getExe pkgs.ghostty} -e /run/wrappers/bin/sudo yotland-install
     '';

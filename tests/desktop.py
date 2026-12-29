@@ -166,6 +166,17 @@ try:
         machine.sleep(5)
         assert len(machine.succeed(shell).split()) == 1, "two shells"
 
+    with subtest("a message sent the moment the shell takes messages is drawn"):
+        popup = "hyprctl layers | grep -q dms:notification-popup"
+        machine.succeed(user("dms ipc call notifications clearAll"))
+        machine.wait_until_fails(user(popup), timeout=20)
+        machine.succeed(user("dms kill"))
+        machine.wait_until_fails(user("hyprctl layers | grep -q dms:bar"), timeout=20)
+        machine.succeed(user("gdbus wait --session --timeout 60 org.freedesktop.Notifications; notify-send -t 0 Early first"))
+        machine.wait_until_succeeds(user(popup), timeout=15)
+        machine.succeed(user("dms ipc call notifications clearAll"))
+        bar(60)
+
     with subtest("a typo in tree.lua costs the menu's changes, not the config"):
         machine.succeed(user("mkdir -p ~/.config/yotland && echo \"return nonsense(\" > ~/.config/yotland/tree.lua && hyprctl reload"))
         machine.sleep(4)
