@@ -56,13 +56,13 @@ Needs NixOS 26.11; `nixos-version` tells you. Your `/etc/nixos/configuration.nix
   };
 ```
 
-Then build it, and restart the computer:
+Then build it, and restart the computer. It downloads about 3 GB, takes about ten minutes, and needs 10 GB of disk:
 
 ```sh
 sudo nixos-rebuild boot --flake /etc/nixos#nixos
 ```
 
-Choose Yotland at the login screen: with GDM (GNOME), pick your name, then the wheel at the bottom right. Tap `Super` for the menu, press `Super+/` for the keys. Your old desktop is still in the same list, and the system from before is still in the start menu.
+Choose Yotland at the login screen: with GDM (GNOME), pick your name, then the wheel at the bottom right. (Not "Hyprland (uwsm-managed)": it needs a program that is not there and brings you back to the login.) Tap `Super` for the menu, press `Super+/` for the keys. Your old desktop is still in the same list, and the system from before is still in the start menu.
 
 `nixos` is the name a computer gets from the NixOS installer. If yours has another one, put that in both places; then a plain `sudo nixos-rebuild switch` finds it from now on.
 
