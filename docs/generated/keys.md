@@ -275,6 +275,7 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `, n` | settings: network |  |
 | `, o` | settings: notifications |  |
 | `, p` | settings: power + sleep |  |
-| `, u` | settings: your keys and rules |  |
+| `, k` | settings: your keys |  |
+| `, u` | settings: your rules and screens |  |
 | `, m` | settings: this menu |  |
 | `, r` | settings: reload |  |
