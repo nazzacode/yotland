@@ -13,8 +13,13 @@ Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua
 | `M-q` | close |
 | `M-S-q` | force kill (SIGKILL the app: frozen) |
 | `M-f` | fullscreen · app already fullscreen (video) → into its tile |
+| `M-S-f` | the video fills its window · again: back |
 | `M-m` | mirror: left ↔ right |
+| `M-z` | undo: windows back to where they stood |
+| `M-S-z` | redo |
+| `` M-` `` | clear the desk: tap = stay, hold = peek |
 | `M-v` | float |
+| `M-A-v` | all windows stand freely, air round them · again: back in their columns |
 | `M-c` | centre: floating → screen middle · tiled → side columns share the room evenly |
 | `M-Tab / M-S-Tab` | next / previous window on this ws · walks every tab |
 | `M-x` | urgent / last window |
@@ -46,6 +51,7 @@ Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua
 |---|---|
 | `M-[ / M-]` | calendar from the left / control centre from the right |
 | `M-/` | this cheatsheet |
+| `M-p` | settings (p = preferences) |
 | `M-S-t` | dark / light |
 | `M-u / M-n` | top bar / dock: show / hide (u = up, n = down; bin/bars) |
 | `M-S-v` | clipboard |
@@ -180,6 +186,7 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `t w` | toggles: wifi |  |
 | `t d` | toggles: do not disturb |  |
 | `t l` | toggles: night light |  |
+| `t m` | toggles: timer: start, hold |  |
 | `t i` | toggles: keep awake |  |
 | `t p` | toggles: top bar | `M-u` |
 | `t n` | toggles: dock | `M-n` |
@@ -212,7 +219,7 @@ Tap `Super`, then type the keys. Web apps from your configuration are added unde
 | `w [` | window: previous tab |  |
 | `w i` | window: tab into left | `M-i` |
 | `w o` | window: pop out of tabs |  |
-| `, s` | settings: all settings |  |
+| `, s` | settings: all settings | `M-p` |
 | `, ,` | settings: the shell's own settings |  |
 | `, b p` | settings: bar: pills |  |
 | `, b t` | settings: bar: plain text |  |

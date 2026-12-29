@@ -23,7 +23,7 @@
 |---|---|
 | Hyprland, hyprglass (copyright 2025 Jeremy Trufier) | BSD-3-Clause |
 | Dux 1.6.2 (DankMaterialShell), its plugins, hypr-glass-tabs, neowall, Ghostty, keyd, fuzzel | MIT |
-| Tabstack, Wallpick: Yotland's own parts, each in its own repository | MIT |
+| Wallpick: Yotland's own wallpaper picker, in its own repository | MIT |
 | Quickshell | LGPL-3.0 |
 | mpvpaper, greetd, tuigreet, Nautilus | GPL-3.0 |
 | actkbd | GPL-2.0 |

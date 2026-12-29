@@ -58,24 +58,7 @@
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
         "nixpkgs-hyprland": "nixpkgs-hyprland",
-        "tabstack": "tabstack",
         "wallpick": "wallpick"
-      }
-    },
-    "tabstack": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798371923,
-        "narHash": "sha256-Z/MAj5mJNNep1A6XwWUroFkhA1rP4kYQm6rmUWJjztA=",
-        "owner": "nazzacode",
-        "repo": "tabstack",
-        "rev": "42f26fdfeea87b91309ca78c10f379251e42ee68",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nazzacode",
-        "repo": "tabstack",
-        "type": "github"
       }
     },
     "wallpick": {

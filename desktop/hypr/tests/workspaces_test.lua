@@ -3,7 +3,7 @@ local ROOT = (arg[1] or ".") .. "/.."
 local tmp = os.tmpname(); os.remove(tmp)
 os.execute(("mkdir -p '%s/state/yotland' '%s/home'"):format(tmp, tmp))
 local getenv = os.getenv
-os.getenv = function(k) return k == "HOME" and tmp .. "/home" or k == "XDG_STATE_HOME" and tmp .. "/state" or k == "XDG_CONFIG_HOME" and tmp .. "/config" or getenv(k) end
+os.getenv = function(k) return k == "XDG_RUNTIME_DIR" and tmp or k == "HOME" and tmp .. "/home" or k == "XDG_STATE_HOME" and tmp .. "/state" or k == "XDG_CONFIG_HOME" and tmp .. "/config" or getenv(k) end
 _G.YOT = { root = ROOT, broken = function(what, err) error(what .. ": " .. tostring(err), 0) end }
 package.path = ROOT .. "/hypr/?.lua;" .. package.path
 local n = 0
@@ -18,7 +18,7 @@ local load = function(setting, wins, shown)
   local mon = { name = "A", id = 0, x = 0, y = 0, width = 3840, height = 2160, scale = 1.25, reserved = { top = 0, bottom = 0, left = 0, right = 0 } }
   local any; any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
   -- a dispatcher = { name, argument }, so that the test can carry it out
-  local dsp; dsp = function(name) return setmetatable({}, { __index = function(_, k) return dsp(name == "" and k or name .. "." .. k) end, __call = function(_, a) return { name = name, a = a } end }) end
+  local dsp; dsp = function(name) return setmetatable({}, { __index = function(t, k) local v = dsp(name == "" and k or name .. "." .. k); rawset(t, k, v); return v end, __call = function(_, a) return { name = name, a = a } end }) end
   local ws = function(id) return { id = id, name = tostring(id), monitor = mon } end
   local ids = function()
     local s = { [r.shown] = true }
@@ -32,7 +32,7 @@ local load = function(setting, wins, shown)
     on = function(e, f) on[e] = on[e] or {}; table.insert(on[e], f) end,
     timer = function(f) soon[#soon + 1] = f end,
     exec_cmd = function() end, env = function() end, unbind = function(k) r.binds[k] = nil end,
-    bind = function(k) if not r.sub then r.twice[k] = r.binds[k]; r.binds[k] = true end; return any end,
+    bind = function(k, _, o) if not r.sub then if o and o.release then k = k .. " let go" end; r.twice[k] = r.binds[k]; r.binds[k] = true end; return any end,
     define_submap = function(_, f) r.sub = true; f(); r.sub = false end,
     workspace_rule = function(o) r.rules[o.workspace] = setmetatable(o, { __index = r.rules[o.workspace] }) end,
     window_rule = function(o) r[o.name] = o end,
@@ -56,6 +56,7 @@ local load = function(setting, wins, shown)
   for _, f in ipairs(on["config.reloaded"] or {}) do f() end
   local again = soon; soon = {}
   for _, f in ipairs(again) do f() end
+  r.fire = function(e, v) for _, f in ipairs(on[e] or {}) do f(v) end; local late = soon; soon = {}; for _, f in ipairs(late) do f() end end
   r.count = 0
   for id, rule in pairs(r.rules) do if rule.persistent then r.count = r.count + 1; assert(tonumber(id)) end end
   r.keys = io.open(tmp .. "/state/yotland/keys.json"):read("a")
@@ -84,5 +85,11 @@ eq(r.shown, 8, "the screen shows the last one, not a stray")
 r = load("8", { a = 2, d = 12 }, 2); eq(r.shown, 2, "looking elsewhere: the view stays"); eq(r.wins.d, 8, "d moved")
 r = load("1", { a = 1, b = 5, c = 12 }, 5); eq(r.wins.a + r.wins.b + r.wins.c, 3, "all on the only one"); eq(r.shown, 1, "and shown")
 r = load("16", { d = 12 }, 12); eq(r.wins.d, 12, "more: nothing moves"); eq(r.shown, 12, "nor the view")
+-- a screen left with a stray (its last workspace went to the other one): it gets one of ours at once, and a name given to a stray is not kept
+r = load("12", { a = 1 }, 1); r.shown = 13; r.fire("workspace.active", { id = 13, monitor = { name = "A" } })
+eq(r.shown <= 12, true, "a stray does not stay on a screen")
+hl.dsp.workspace.rename({ workspace = 13, name = "jobhunt" }); hl.dsp.workspace.rename({ workspace = 6, name = "job hunt" })
+local kept = io.open(tmp .. "/state/yotland/shared/workspace-names.json"):read("a")
+eq(kept:find('"13"'), nil, "no name for a stray"); eq(kept:find('"6": "5 job hunt"', 1, true) ~= nil, true, "five has its name")
 os.execute("rm -rf '" .. tmp .. "'")
 print(n .. " checks ok")

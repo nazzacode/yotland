@@ -6,15 +6,17 @@ let
   run = name: inputs: text: pkgs.runCommand name { nativeBuildInputs = inputs; } "cd ${self}\n${text}\ntouch $out";
 in
 {
-  # config syntax + unit test of the last-good loader (Tabstack tests its layout and drawers itself)
+  # config syntax, the last-good loader, the layout and the scratch layer, every part of the keys that can be tried without a screen
   lua = run "yotland-lua" [ pkgs.lua5_5 ] ''
-    cd desktop; for f in hypr/*.lua leader/*.lua arpeggio/*.lua; do luac -p -o /dev/null "$f"; done
-    export YOTLAND_TABSTACK=${self.inputs.tabstack} YOTLAND_DIR=$PWD
+    cd desktop; for f in hypr/*.lua tabstack/*.lua leader/*.lua arpeggio/*.lua; do luac -p -o /dev/null "$f"; done
+    export HOME=$TMPDIR YOTLAND_DIR=$PWD
+    for t in tabstack/tests/*_test.lua; do lua "$t" tabstack; done
     lua arpeggio/tests/tree_test.lua .; cd hypr; for t in tests/*_test.lua; do lua "$t" .; done
   '';
   # the design numbers: every size, every glass level, the letters on made-up skies, workspaces and windows drawn small
-  design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ]) ''
+  design = run "yotland-design" (with pkgs; [ python3 lua5_5 nodejs-slim ffmpeg-headless ]) ''
     export HOME=$TMPDIR; for t in desktop/design/tests/*_test.py; do python3 -B "$t"; done
+    for t in desktop/design/tests/*_test.js; do node "$t"; done
   '';
   # the settings window: every row's command, run with every value; the layout of Exposé
   settings = run "yotland-settings" (with pkgs; [ python3 nodejs-slim ffmpeg-headless procps bash ]) ''
@@ -37,7 +39,7 @@ in
   '';
   # the Zen look: in, twice, after an update, out again; and its script at least parses
   zen = run "yotland-zen" (with pkgs; [ python3 gawk nodejs diffutils ]) ''
-    bash ${self}/desktop/zen/tests/skin_test.sh; node --check ${self}/desktop/zen/config.js
+    bash ${self}/desktop/zen/tests/skin_test.sh; for f in ${self}/desktop/zen/{config.js,newtab/home.js,newtab/machine.js,newtab/bridge.sys.mjs}; do node --check "$f"; done
   '';
   # to-dos and answers against a stand-in: no real service, no real key
   extras = run "yotland-extras" [ pkgs.python3 ] "python3 -B ${self}/desktop/bin/tests/extras_test.py";

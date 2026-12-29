@@ -4,7 +4,7 @@ local tmp = os.tmpname(); os.remove(tmp)
 local repo, state = tmp .. "/yotland", tmp .. "/state/yotland"
 os.execute(("mkdir -p '%s/hypr' '%s/leader' '%s'"):format(repo, repo, state))
 local getenv = os.getenv
-os.getenv = function(k) return k == "HOME" and tmp or k == "YOTLAND_DIR" and repo or k == "XDG_STATE_HOME" and (tmp .. "/state") or getenv(k) end
+os.getenv = function(k) return k == "XDG_RUNTIME_DIR" and tmp or k == "HOME" and tmp or k == "YOTLAND_DIR" and repo or k == "XDG_STATE_HOME" and (tmp .. "/state") or getenv(k) end
 local write = function(rel, s) local f = assert(io.open(repo .. "/" .. rel, "w")); f:write(s); f:close() end
 local exists = function(p) local f = io.open(p); if f then f:close() end; return f ~= nil end
 local n = 0

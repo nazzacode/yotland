@@ -51,8 +51,8 @@ return function(ctx, h)
     { "Tab", "workspace", {
       { "Tab", "last workspace", dsp.focus({ workspace = "previous" }), chord = "M-S-x" },
       { "o", "overview", ctx.overview, chord = "M-o" },
-      { "e", "exposé", ctx.expose, chord = "tap M twice", alias = "expose find lost window spread all windows" },
-      { "r", "rename", dms("workspace-rename", "open"), chord = "M-S-n", alias = "name" },
+      { "e", "exposé", ctx.expose, chord = "tap M twice", alias = "expose find lost window spread grid all windows" },
+      { "r", "rename", ctx.name_ws, chord = "M-S-n", alias = "name" },
       { "n", "next", dsp.focus({ workspace = "e+1" }) }, { "p", "previous", dsp.focus({ workspace = "e-1" }) },
       { "m", "move to next monitor", dsp.workspace.move({ monitor = "+1" }), chord = "M-C-, / ." },
     }, hide = true },
@@ -119,6 +119,7 @@ return function(ctx, h)
       { "w", "wifi", "nmcli radio wifi | grep -q enabled && nmcli radio wifi off || nmcli radio wifi on", hide = true },
       { "d", "do not disturb", dms("notifications", "toggleDoNotDisturb"), alias = "dnd" },
       { "l", "night light", dms("night"), alias = "blue light", hide = true },
+      { "m", "timer: start, hold", bin("yot-timer"), alias = "pomodoro minutes 25 clock" },
       { "i", "keep awake", dms("inhibit"), alias = "caffeine idle" },
       { "p", "top bar", bin("bars top"), chord = "M-u", alias = "panel hide show" },
       { "n", "dock", bin("bars dock"), chord = "M-n", alias = "bottom bar hide show" },
@@ -161,7 +162,7 @@ return function(ctx, h)
 
     -- every setting starts here: the window first, then the same things by key
     { ",", "settings", {
-      { "s", "all settings", bin("yot-settings"), alias = "preferences control panel system" },
+      { "s", "all settings", bin("yot-settings"), chord = "M-p", alias = "preferences control panel system" },
       { ",", "the shell's own settings", dms("settings"), alias = "dms preferences", hide = true },
       { "b", "bar", {
         { "p", "pills", bin("bars style pills"), alias = "panel" }, { "t", "plain text", bin("bars style plain"), alias = "panel" },

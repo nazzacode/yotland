@@ -86,10 +86,36 @@ K.flat = function(xs)
 end
 
 -- apply ------------------------------------------------------------------------
+-- which direct keys get used, to know what can go: "<date> <key>" per press. Only if you ask for it, by making the file:
+--   touch ~/.local/state/yotland/keys-used.log
+-- Only our own Super binds, never typed text; held keys (repeating) and mouse binds aren't counted
+local LOG = ((os.getenv("XDG_STATE_HOME") or "") ~= "" and os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") or "") .. "/.local/state") .. "/yotland/keys-used.log"
+local count = function(key)
+  local f = io.open(LOG, "r+")
+  if f then f:seek("end"); f:write(os.date("%Y-%m-%d "), key, "\n"); f:close() end
+end
+-- for a film (bin/show-keys on): the binding says which key it was, the menu's shell draws it (Shown.qml). Off = one failed open
+local SHOW = (os.getenv("XDG_RUNTIME_DIR") or "/nowhere") .. "/yotland-show-keys"
+K.pressed = function(key)
+  local f = io.open(SHOW, "r")
+  if not f then return end
+  local on = f:read(1) == "1"; f:close()
+  if on then hl.dispatch(hl.dsp.event("ks " .. key)) end
+end
+K.counted = function(key, dsp, held)
+  return function()
+    if not held then pcall(count, key) end
+    pcall(K.pressed, key)
+    if type(dsp) == "function" then return dsp() end
+    return hl.dispatch(dsp)
+  end
+end
+
 local bind = function(r, b)
   local opts = { description = r.desc }
   for k, v in pairs(b[3] or {}) do opts[k] = v end
-  hl.bind(K.hypr(b[1]), b[2], opts)
+  local ours = not r.submap and b[1]:match("^M%-") and not b[1]:match("mouse")
+  hl.bind(K.hypr(b[1]), ours and K.counted(b[1], b[2], b[3] ~= nil) or b[2], opts)
 end
 
 K.apply = function(rows)

@@ -1,5 +1,5 @@
 # Files every part reads: the runtime tree and this machine's settings, at fixed paths under /etc/yotland.
-{ config, lib, pkgs, yotland-root, yotland-version, tabstack, ... }:
+{ config, lib, pkgs, yotland-root, yotland-version, ... }:
 let
   cfg = config.yotland;
   h = cfg.host;
@@ -12,6 +12,7 @@ let
     terminal = cfg.terminal.command;
     inherit (cfg) browser files;
     dictation = cfg.dictation.enable;
+    zen = cfg.zen.enable;
     tap_super = cfg.leader.tapSuper;
     webapps = lib.optionals cfg.webapps.enable (lib.mapAttrsToList (slug: a: { inherit slug; inherit (a) name; }) cfg.webapps.apps);
   };
@@ -24,7 +25,6 @@ in
       "yotland: these parts run only inside the Yotland session, which is off: ${lib.concatStringsSep ", " started}. Set yotland.enable = true and turn off the parts you do not want.";
     environment.etc."yotland/root".source = if cfg.liveDir == null then yotland-root else cfg.liveDir;
     environment.etc."yotland/version".text = yotland-version + "\n"; # what the logo menu shows
-    environment.etc."yotland/tabstack".source = tabstack; # flake input: the layout and the scratch layer
     environment.etc."yotland/settings.lua".text = lua settings;
     environment.systemPackages = with pkgs; [ python3 libnotify ]; # bin/ helpers
 

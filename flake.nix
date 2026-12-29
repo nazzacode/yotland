@@ -10,24 +10,20 @@
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    tabstack = {
-      url = "github:nazzacode/tabstack";
-      flake = false;
-    };
     wallpick = {
       url = "github:nazzacode/wallpick";
       flake = false;
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, tabstack, wallpick }:
+  outputs = inputs@{ self, nixpkgs, nixpkgs-hyprland, home-manager, wallpick }:
     let
       system = "x86_64-linux"; # the only one built and tested
       pkgs = nixpkgs.legacyPackages.${system};
       yotpkgs = import ./pkgs { inherit pkgs wallpick; held = nixpkgs-hyprland.legacyPackages.${system}; };
       # day and commit, "2026.12.26 64be5ec": what the logo menu shows
       version = let d = builtins.substring; t = self.lastModifiedDate; in "${d 0 4 t}.${d 4 2 t}.${d 6 2 t} ${self.shortRev or self.dirtyShortRev or ""}";
-      module = import ./modules { inherit yotpkgs version tabstack; root = import ./desktop { inherit (nixpkgs) lib; }; };
+      module = import ./modules { inherit yotpkgs version; root = import ./desktop { inherit (nixpkgs) lib; }; };
       host = modules: nixpkgs.lib.nixosSystem { inherit system; modules = [ self.nixosModules.default ] ++ modules; };
       vm = self.nixosConfigurations.vm.config.system.build.vm;
     in
@@ -42,7 +38,7 @@
         inherit (yotpkgs) dms-shell wallpick hypr-rescue yot-config yot-logos;
         inherit vm;
         iso = self.nixosConfigurations.iso.config.system.build.isoImage;
-        docs = import ./docs/generate.nix { inherit pkgs self tabstack; };
+        docs = import ./docs/generate.nix { inherit pkgs self; };
         default = vm;
       };
 

@@ -4,7 +4,7 @@ local dir = arg[1] or "."
 local tmp = os.tmpname(); os.remove(tmp)
 os.execute("mkdir -p '" .. tmp .. "/state/yotland'")
 local getenv = os.getenv
-os.getenv = function(k) return k == "HOME" and tmp or k == "XDG_STATE_HOME" and (tmp .. "/state") or getenv(k) end
+os.getenv = function(k) return k == "XDG_RUNTIME_DIR" and tmp or k == "HOME" and tmp or k == "XDG_STATE_HOME" and (tmp .. "/state") or getenv(k) end
 YOT = { root = dir .. "/.." }
 local n = 0
 local eq = function(a, b, msg) n = n + 1; assert(a == b, ("%s: %s ~= %s"):format(msg, tostring(a), tostring(b))) end
@@ -62,7 +62,7 @@ case("the old timer does not cut a new pair", "menu menu exposé", function() ta
 
 -- menu, sheet and key agree
 local src = assert(io.open(dir .. "/hyprland.lua")):read("a")
-eq(src:find('"M-S-f"', 1, true), nil, "M-S-f is gone")
+eq(src:find('"M%-S%-f"[^\n]*expos'), nil, "Exposé has left M-S-f") -- the key is the video's now
 eq(src:find('"tap M twice"', 1, true) ~= nil, true, "in the key sheet")
 fresh()
 eq(apgo.chordkey("tap M twice"), nil, "a label, not a key to bind")

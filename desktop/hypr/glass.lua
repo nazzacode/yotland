@@ -34,7 +34,8 @@ local exists = function(p) local f = io.open(p, "r"); if f then f:close() end; r
 local so = plugins .. "hyprglass.so" -- → /etc/yotland/hypr-plugins/hyprglass.so
 if exists(so) then hl.plugin.load(so) end -- every parse (declarative)
 local hg = hl.plugin.hyprglass
-if hg then
+local follow = {} -- what follows the glass slider while it moves: run at every parse, and by YOT_GLASS (hyprland.lua) without one
+if hg then follow[1] = function()
   -- whitelist as plain string options, not hg.layer(): these apply on every parse, no reload dance
   local popups = {
     "dms:popout", "dms:slideout", "dms:modal", "dms:spotlight", "dms:power-menu",
@@ -47,6 +48,8 @@ if hg then
     -- drawn with Theme.popupGlass, so clear in the middle: without the plugin under them nothing would hold their text
     "dms:osd", "dms:mux", "dms:filebrowser", "dms:polkit-auth-surface", "dms:qr-generator", "dms:wifi-qrcode", "dms:switch-user-modal", "dms:plugins:plugin",
     "yotland:apgo", -- the letter menu
+    "yotland:sheet", -- the shortcuts, Super+/
+    "yotland:pressed", -- the keys pressed (bin/show-keys)
   }
   local thresholds = { "dms:bar=0.05" } -- bar: glass only under the widget pills (bar bg alpha 0)
   for _, ns in ipairs(popups) do thresholds[#thresholds + 1] = ns .. "=0.1" end -- skip soft shadows
@@ -110,12 +113,12 @@ if hg then
       namespaces = "dms:bar," .. table.concat(popups, ","), -- empty = ALL layers (wallpaper too): never leave empty
       namespace_mask_thresholds = table.concat(thresholds, ","),
       mask_mode = "auto", -- ext-background-effect region if the client asks (0.56), else alpha
-      namespace_presets = "dms:bar:pill,dms:tooltip:pill", -- the dock has no plate: a soft shade only, glass would cut a ragged edge out of it. ns:preset, split at LAST ":"
+      namespace_presets = "dms:bar:pill,dms:tooltip:pill", -- the dock is not here: icons on the picture, its shelf asks for its own blur. ns:preset, split at LAST ":"
       namespace_mask_modes = "dms:bar=alpha", -- DMS blur region = whole layer box → band; alpha = pills
       live_resample_fps = 30, -- a video wallpaper behind the bar: cap re-renders
     },
   })
-end
+end; follow[1]() end
 
 ---------------- glass-tabs: groupbar ----------------
 local cased = false -- → hyprland.lua: the plugin draws the hairline of grouped windows, so theirs goes invisible
@@ -137,7 +140,8 @@ if session.tabs and exists(gt .. "glass-tabs.so") then
     hl.plugin.glass_tabs.theme(mode == "light") -- DMS mode change reloads config → re-read
     if case then
       cased = true
-      -- the plate's tint = the solved glass (bin/glass-level writes glass.json, then reloads us): `sidebar`, as on the bar and in a page
+      follow[2] = function()
+      -- the plate's tint = the solved glass (bin/glass-level writes glass.json): `sidebar`, as on the bar and in a page
       local slurp = function(p) local g = io.open(p, "r"); local t = g and g:read("a") or ""; if g then g:close() end; return t end
       local light = mode == "light"
       local tier = slurp(os.getenv("HOME") .. "/.local/state/yotland/glass.json"):match('"' .. (light and "light" or "dark") .. '"%s*:%s*(%b{})') or ""
@@ -156,6 +160,7 @@ if session.tabs and exists(gt .. "glass-tabs.so") then
         term = { class = "ghostty", rgb = rgb, a = a }
       end
       case({ pad = ui.edge, gap = ui.gap, radius = math.max(2, ui.radius - 2), tint = tint, tints = { term } })
+      end; follow[2]()
     elseif hl.plugin.glass_tabs.case then hl.plugin.glass_tabs.case(false) end
     if hl.plugin.glass_tabs.font then hl.plugin.glass_tabs.font(ui.font, ui.text) end -- live size (bin/design)
     if hl.plugin.glass_tabs.icons then
@@ -163,4 +168,4 @@ if session.tabs and exists(gt .. "glass-tabs.so") then
     end
   end
 end
-return { cased = cased }
+return { cased = cased, follow = function() for _, f in pairs(follow) do f() end end }
