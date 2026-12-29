@@ -98,6 +98,14 @@ local host = {
 
 ---------------- monitors ----------------
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = host.scale })
+-- auto draws a 1080p laptop at 1.5 (more than 140 dots an inch), room for 1280×720: up to 1200 lines stay at 1
+if host.scale == "auto" then
+  local ok, p = pcall(io.popen, "grep -sHm1 x ${YOTLAND_DRM:-/sys/class/drm}/card*-*/modes")
+  for l in (ok and p) and p:lines() or function() end do
+    local out, h = l:match("/card%d+%-([^/]+)/modes:%d+x(%d+)")
+    if out and tonumber(h) <= 1200 then hl.monitor({ output = out, mode = "preferred", position = "auto", scale = 1 }) end
+  end
+end
 for _, m in ipairs(set.monitors or {}) do hl.monitor(m) end -- yotland.host.monitors; DMS Displays (dms/outputs.lua) loads later and wins
 -- workspaces: hex labels 0..b on Hyprland ids 1..12 (ids must be ≥1), label = hex(id-1); M-0..b.
 -- All 12 always exist, so the DMS bar switcher lists them, empty ones too. Bar shows the name = label.

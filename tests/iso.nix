@@ -22,6 +22,7 @@ in
   imports = [ "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix" ./guest.nix ];
   yotland.user = "nixos";
   yotland.host.profile = "light";
+  yotland.help.enable = true;
   services.getty.autologinUser = lib.mkForce null;
   networking.hostName = lib.mkForce "yotland";
   programs.firefox.enable = true;

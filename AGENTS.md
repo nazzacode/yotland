@@ -25,6 +25,10 @@ Read [docs/generated/keys.md](docs/generated/keys.md). `Super` goes somewhere, `
 - `nixos-rebuild build` before `switch`. If a switch was bad: `nixos-rebuild switch --rollback`, or the version before at boot.
 - Don't start a second Hyprland or test graphics settings in the session they are working in. A crash there closes every program. Use the [virtual machine](README.md#try-it).
 
+## Help and repair
+
+With `yotland.help.enable` (every install from the USB stick) there is `yotland-help`. `yotland-help report` writes `~/yotland-report.txt`: read it first. `~/yotland` is the user's own copy of this repository: change it there, on a branch, then `yotland-help try` builds the computer from it. Commit what works. To send it back: `gh pr create`, or a friend who was let in fetches the branch over `ssh`. No machine names, addresses or accounts in a commit; `tests/scrub-check.sh` checks.
+
 ## In this repository
 
 `modules/` holds the options, `pkgs/` the patched programs, `desktop/` everything that runs. Sizes, colours and the font come from `desktop/design/tokens.json`; [desktop/design/SPEC.md](desktop/design/SPEC.md) says what each is for. Tests: `nix build -L .#checks.x86_64-linux.lua`. After changing keys, menu or options: `nix run .#docs-update`.

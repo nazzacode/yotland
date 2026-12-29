@@ -73,6 +73,21 @@ boolean
 config.yotland.enable
 ```
 
+## yotland.help.enable
+
+“Help and repair” in the launcher (` yotland-help `): get online, write a report, ask Claude, update, let a friend in.
+Brings Claude Code (not free software), Git, Tailscale, drivers for older Broadcom Wi-Fi, and internet from an iPhone
+by cable. ` ssh ` takes keys only and answers only through Tailscale; nobody gets in until you say so.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+false
+```
+
 ## yotland.host.gaps
 
 Space between the windows and the screen edge, in logical pixels. Between two windows it is half of that.

@@ -213,6 +213,7 @@ EOF
       keyboard = "$3";
       profile = "$5"; # full: a strong graphics card · light: built-in graphics · software: none
     };
+    help.enable = true; # "Help and repair" in the launcher: internet, Claude, updates, a friend from afar
   };
   users.users.$1 = { isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; };
 

@@ -121,6 +121,8 @@ To divide the disk yourself, for encryption or a second system, mount your parti
 
 Your computer is described in `/etc/nixos/configuration.nix`. Change it and run `sudo nixos-rebuild switch`.
 
+**No internet, or something is broken.** Open "Help and repair" from the launcher (`Super+D`), or type `yotland-help`; it is on the stick and on the installed system. It looks for Wi-Fi, and says how to use a phone on a USB cable instead. Once you are online it starts Claude in your own copy of Yotland (you sign in with your own account), updates, and can let a friend work on this computer until you stop it. In your own NixOS config the switch is `yotland.help.enable`.
+
 ## Update
 
 ```sh

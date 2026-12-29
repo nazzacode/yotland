@@ -111,6 +111,16 @@ in
       autoLogin = mkOption { type = types.bool; default = false; description = "Start the desktop at boot without asking for a password."; };
     };
 
+    help.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        "Help and repair" in the launcher (`yotland-help`): get online, write a report, ask Claude, update, let a friend in.
+        Brings Claude Code (not free software), Git, Tailscale, drivers for older Broadcom Wi-Fi, and internet from an iPhone
+        by cable. `ssh` takes keys only and answers only through Tailscale; nobody gets in until you say so.
+      '';
+    };
+
     hyprland.resizePatch = mkOption {
       type = types.bool;
       default = false;
