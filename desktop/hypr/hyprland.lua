@@ -112,6 +112,14 @@ local host = {
 
 ---------------- monitors ----------------
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = host.scale })
+-- auto draws a 1080p laptop at 1.5 (more than 140 dots an inch), room for 1280×720: up to 1200 lines stay at 1
+if host.scale == "auto" then
+  local ok, p = pcall(io.popen, "grep -sHm1 x ${YOTLAND_DRM:-/sys/class/drm}/card*-*/modes")
+  for l in (ok and p) and p:lines() or function() end do
+    local out, h = l:match("/card%d+%-([^/]+)/modes:%d+x(%d+)")
+    if out and tonumber(h) <= 1200 then hl.monitor({ output = out, mode = "preferred", position = "auto", scale = 1 }) end
+  end
+end
 for _, m in ipairs(set.monitors or {}) do hl.monitor(m) end -- yotland.host.monitors; DMS Displays (dms/outputs.lua) loads later and wins
 -- workspaces: hex labels 0..b on Hyprland ids 1..12 (ids must be ≥1), label = hex(id-1); M-0..b.
 -- 12 unless you say otherwise: WS = 1 to 16 (workspaces.lua, bin/yot-workspaces).
@@ -326,6 +334,7 @@ hl.config({
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
     background_color = "rgb(1c2330)", -- seen only without a wallpaper
+    lockdead_screen_delay = 5000, -- a slow computer takes over a second to draw the lock screen; until then Hyprland says it died
     focus_on_activate = true, -- app "activate" requests (e.g. VSCode reopening an already-open folder) switch focus
     allow_session_lock_restore = true, -- DMS (locker) died while locked → stuck dead lock; lets a restarted DMS re-take the lock
   },

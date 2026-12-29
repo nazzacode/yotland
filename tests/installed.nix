@@ -2,7 +2,7 @@
 { config, modulesPath, ... }:
 {
   imports = [ "${modulesPath}/installer/scan/not-detected.nix" ];
-  yotland = { enable = true; user = "you"; host.profile = "light"; };
+  yotland = { enable = true; user = "you"; host.profile = "light"; help.enable = true; };
   users.users.you = { isNormalUser = true; extraGroups = [ "wheel" "networkmanager" ]; };
   programs.firefox.enable = true;
   networking.hostName = "yotland";
