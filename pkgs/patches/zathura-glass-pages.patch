@@ -1,0 +1,386 @@
+--- a/zathura/render.c	2026-12-27 22:33:48.530036547 +0000
++++ b/zathura/render.c	2026-12-27 22:41:50.395759391 +0000
+@@ -710,6 +710,333 @@
+   }
+ }
+ 
++static double unit(double x) {
++  return x < 0 ? 0 : x > 1 ? 1 : x;
++}
++
++/* Photographs inside a scanned page (the scan is one picture, so the PDF cannot tell): blocks full of grey half-tones,
++ * joined up, large and roughly rectangular. Each such box is added to the pictures that stay solid. */
++static void find_photographs(const unsigned char* image, int stride, unsigned int width, unsigned int height,
++                             const int paper[3], girara_list_t* rectangles) {
++  const unsigned int side    = width / 64 > 4 ? width / 64 : 4;
++  const unsigned int columns = width / side, rows = height / side;
++  if (columns == 0 || rows == 0) {
++    return;
++  }
++  g_autofree unsigned char* toned = g_malloc0(columns * rows);
++  g_autofree unsigned int* stack  = g_new(unsigned int, columns * rows);
++
++  for (unsigned int ty = 0; ty < rows; ty++) {
++    for (unsigned int tx = 0; tx < columns; tx++) {
++      unsigned int half = 0, bare = 0;
++      for (unsigned int y = ty * side; y < (ty + 1) * side; y++) {
++        const unsigned char* data = image + (size_t)y * stride + 4 * (size_t)(tx * side);
++        for (unsigned int x = 0; x < side; x++, data += 4) {
++          const double b = (double)data[0] / paper[0], g = (double)data[1] / paper[1], r = (double)data[2] / paper[2];
++          const double low = fmin(b, fmin(g, r)), high = fmax(b, fmax(g, r));
++          half += low > 0.2 && low < 0.82 && high - low < 0.14;
++          bare += low >= 0.82; /* small type is grey too, but has paper between the letters */
++        }
++      }
++      toned[ty * columns + tx] = half > side * side * 3 / 10 && bare < side * side / 5;
++    }
++  }
++
++  for (unsigned int start = 0; start < columns * rows; start++) {
++    if (toned[start] != 1) {
++      continue;
++    }
++    unsigned int n = 0, count = 0, x1 = columns, y1 = rows, x2 = 0, y2 = 0;
++    stack[n++]   = start;
++    toned[start] = 2;
++    while (n > 0) {
++      const unsigned int at = stack[--n], x = at % columns, y = at / columns;
++      count++;
++      x1 = x < x1 ? x : x1;
++      y1 = y < y1 ? y : y1;
++      x2 = x > x2 ? x : x2;
++      y2 = y > y2 ? y : y2;
++      const unsigned int next[4] = {x > 0 ? at - 1 : at, x + 1 < columns ? at + 1 : at, y > 0 ? at - columns : at,
++                                    y + 1 < rows ? at + columns : at};
++      for (int i = 0; i < 4; i++) {
++        if (toned[next[i]] == 1) {
++          toned[next[i]] = 2;
++          stack[n++]     = next[i];
++        }
++      }
++    }
++    const unsigned int w = x2 - x1 + 1, h = y2 - y1 + 1;
++    bool known = false; /* the PDF named it already, with a truer edge */
++    for (size_t i = 0; i < girara_list_size(rectangles); i++) {
++      const zathura_rectangle_t* old = girara_list_nth(rectangles, i);
++      const double cx = (x1 + w / 2.) * side, cy = (y1 + h / 2.) * side;
++      known |= cx > old->x1 && cx < old->x2 && cy > old->y1 && cy < old->y2;
++    }
++    if (!known && w >= 14 && h >= 14 && count * 2 > w * h) {
++      zathura_rectangle_t* rect = g_try_malloc(sizeof(zathura_rectangle_t));
++      if (rect != NULL) {
++        *rect = (zathura_rectangle_t){.x1 = x1 * side, .y1 = y1 * side, .x2 = (x2 + 1) * side, .y2 = (y2 + 1) * side};
++        girara_list_append(rectangles, rect);
++      }
++    }
++  }
++}
++
++/* Yotland glass pages, on when recolor-lightcolor is fully transparent. The paper colour of each page is taken out: paper
++ * becomes clear, grey and black marks become recolor-darkcolor, coloured marks keep their hue. A page that is not mostly
++ * paper (a photograph, a cover) stays solid, and so does a picture that sits inside a page. */
++/* The paper's shade block by block (scans darken towards the edges and the fold): the level a fifth of a block is brighter
++ * than, held near the page's own paper so a large black shape is not taken for paper. */
++static unsigned char* shade_map(const unsigned char* image, int stride, unsigned int width, unsigned int height,
++                                const int paper[3], unsigned int side, unsigned int columns, unsigned int rows) {
++  unsigned char* map = g_malloc(3 * (size_t)columns * rows);
++  for (unsigned int ty = 0; ty < rows; ty++) {
++    for (unsigned int tx = 0; tx < columns; tx++) {
++      unsigned int histogram[3][256] = {{0}}, n = 0;
++      for (unsigned int y = ty * side; y < (ty + 1) * side && y < height; y++) {
++        const unsigned char* data = image + (size_t)y * stride + 4 * (size_t)(tx * side);
++        for (unsigned int x = tx * side; x < (tx + 1) * side && x < width; x++, data += 4, n++) {
++          for (int c = 0; c < 3; c++) {
++            histogram[c][data[c]]++;
++          }
++        }
++      }
++      for (int c = 0; c < 3; c++) {
++        int v = 255;
++        for (unsigned int above = histogram[c][255]; v > 0 && above <= n / 5; above += histogram[c][--v]) {
++        }
++        v = v < paper[c] - 48 ? paper[c] - 48 : v > paper[c] + 8 ? paper[c] + 8 : v;
++        map[3 * (ty * columns + tx) + c] = (unsigned char)(v > 255 ? 255 : v);
++      }
++    }
++  }
++  return map;
++}
++
++/* A picture's frame can be larger than what shows of it (cropped, turned, white round the edge) and lie over the text. Shrink
++ * it to the solid shapes inside. False: no photograph, but a drawing on paper, which goes on glass like the page. */
++static bool tighten(const unsigned char* image, int stride, unsigned int width, unsigned int height, const int paper[3],
++                    zathura_rectangle_t* rect) {
++  const unsigned int side = width / 128 > 4 ? width / 128 : 4;
++  const int left = fmax(0, fmin(rect->x1, rect->x2)), top = fmax(0, fmin(rect->y1, rect->y2));
++  const int right = fmin(width, fmax(rect->x1, rect->x2)), bottom = fmin(height, fmax(rect->y1, rect->y2));
++  const int columns = (right - left) / (int)side, rows = (bottom - top) / (int)side;
++  if (columns < 4 || rows < 4) {
++    return false;
++  }
++  g_autofree unsigned char* full = g_malloc0((size_t)columns * rows);
++  g_autofree int* stack          = g_new(int, (size_t)columns * rows);
++  g_autofree unsigned int* bare  = g_new0(unsigned int, (size_t)columns * rows);
++  g_autofree unsigned int* half  = g_new0(unsigned int, (size_t)columns * rows);
++  for (int at = 0; at < columns * rows; at++) {
++    for (unsigned int y = 0; y < side; y++) {
++      const unsigned char* data =
++          image + (size_t)(top + at / columns * side + y) * stride + 4 * (size_t)(left + at % columns * side);
++      for (unsigned int x = 0; x < side; x++, data += 4) {
++        const double b = (double)data[0] / paper[0], g = (double)data[1] / paper[1], r = (double)data[2] / paper[2];
++        const double low = fmin(b, fmin(g, r));
++        bare[at] += low >= 0.94;
++        half[at] += low < 0.94 && fmax(b, fmax(g, r)) > 0.2;
++      }
++    }
++    full[at] = bare[at] * 2 < side * side; /* type has paper between and inside the letters */
++  }
++  int x1 = columns, y1 = rows, x2 = -1, y2 = -1;
++  for (int start = 0; start < columns * rows; start++) {
++    if (full[start] != 1) {
++      continue;
++    }
++    int n = 0, l = columns, t = rows, r = 0, b = 0;
++    stack[n++]  = start;
++    full[start] = 2;
++    while (n > 0) {
++      const int at = stack[--n], x = at % columns, y = at / columns;
++      l = MIN(l, x);
++      t = MIN(t, y);
++      r = MAX(r, x);
++      b = MAX(b, y);
++      const int next[4] = {x > 0 ? at - 1 : at, x + 1 < columns ? at + 1 : at, y > 0 ? at - columns : at,
++                           y + 1 < rows ? at + columns : at};
++      for (int i = 0; i < 4; i++) {
++        if (full[next[i]] == 1) {
++          full[next[i]] = 2;
++          stack[n++]    = next[i];
++        }
++      }
++    }
++    if (r - l >= 3 && b - t >= 3) {
++      x1 = MIN(x1, l);
++      y1 = MIN(y1, t);
++      x2 = MAX(x2, r);
++      y2 = MAX(y2, b);
++    }
++  }
++  if (x2 < 0 || (double)(x2 - x1 + 1) * (y2 - y1 + 1) * side * side < 0.02 * width * height) {
++    return false;
++  }
++  double paper_part = 0, tone_part = 0;
++  const double all = (double)(x2 - x1 + 1) * (y2 - y1 + 1) * side * side;
++  for (int y = y1; y <= y2; y++) {
++    for (int x = x1; x <= x2; x++) {
++      paper_part += bare[y * columns + x] / all;
++      tone_part += half[y * columns + x] / all;
++    }
++  }
++  if (paper_part > 0.5 && tone_part < 0.5 * (1 - paper_part)) {
++    return false;
++  }
++  /* a block of slack for the soft edge, never past the frame */
++  *rect = (zathura_rectangle_t){.x1 = MAX(left, left + (x1 - 1) * (int)side),
++                                .y1 = MAX(top, top + (y1 - 1) * (int)side),
++                                .x2 = MIN(right, left + (x2 + 2) * (int)side),
++                                .y2 = MIN(bottom, top + (y2 + 2) * (int)side)};
++  /* then to the first row and column with a mark in it */
++#define BLANK(X, Y) (image[(size_t)(Y) * stride + 4 * (size_t)(X)] > paper[0] - 16 && image[(size_t)(Y) * stride + 4 * (size_t)(X) + 1] > paper[1] - 16 && image[(size_t)(Y) * stride + 4 * (size_t)(X) + 2] > paper[2] - 16)
++  int a[4] = {rect->x1, rect->y1, rect->x2, rect->y2};
++  for (int edge = 0; edge < 4; edge++) {
++    const bool across = edge % 2 == 0; /* a column */
++    for (unsigned int i = 0; i < 2 * side && a[0] + 1 < a[2] && a[1] + 1 < a[3]; i++) {
++      const int from = across ? a[1] : a[0], to = across ? a[3] : a[2], at = edge < 2 ? a[edge] : a[edge] - 1;
++      int marks = 0;
++      for (int k = from; k < to; k++) {
++        marks += !(across ? BLANK(at, k) : BLANK(k, at));
++      }
++      if (marks * 4 > to - from) {
++        break;
++      }
++      a[edge] += edge < 2 ? 1 : -1;
++    }
++  }
++#undef BLANK
++  *rect = (zathura_rectangle_t){.x1 = a[0] + 1, .y1 = a[1] + 1, .x2 = a[2] - 1, .y2 = a[3] - 1}; /* the half-white edge */
++  return true;
++}
++
++static void recolor_glass(ZathuraRendererPrivate* priv, zathura_page_t* page, unsigned int page_width,
++                          unsigned int page_height, cairo_surface_t* surface, zathura_device_factors_t device_factors) {
++  const GdkRGBA ink    = priv->recolor.dark;
++  const double inks[3] = {ink.blue, ink.green, ink.red}; /* cairo's byte order */
++  const bool light_ink = 0.30 * ink.red + 0.59 * ink.green + 0.11 * ink.blue > 0.5;
++  const int stride     = cairo_image_surface_get_stride(surface);
++  unsigned char* image = cairo_image_surface_get_data(surface);
++  const size_t pixels  = (size_t)page_width * page_height;
++
++  size_t histogram[3][256] = {{0}};
++  for (unsigned int y = 0; y < page_height; y++) {
++    const unsigned char* data = image + (size_t)y * stride;
++    for (unsigned int x = 0; x < page_width; x++, data += 4) {
++      for (int c = 0; c < 3; c++) {
++        histogram[c][data[c]]++;
++      }
++    }
++  }
++
++  int paper[3] = {255, 255, 255}; /* the commonest bright value of each channel */
++  for (int c = 0; c < 3; c++) {
++    size_t best = 0;
++    for (int v = 128; v < 256; v++) {
++      size_t n = 0;
++      for (int d = v - 2; d <= v + 2 && d < 256; d++) {
++        n += histogram[c][d];
++      }
++      if (n > best) {
++        best     = n;
++        paper[c] = v;
++      }
++    }
++  }
++
++  size_t blank = 0;
++  for (unsigned int y = 0; y < page_height; y++) {
++    const unsigned char* data = image + (size_t)y * stride;
++    for (unsigned int x = 0; x < page_width; x++, data += 4) {
++      blank += data[0] > paper[0] - 32 && data[1] > paper[1] - 32 && data[2] > paper[2] - 32;
++    }
++  }
++  if (blank < pixels / 2) {
++    return;
++  }
++
++  /* pictures smaller than the page (a scan is one picture as large as the page) */
++  g_autoptr(girara_list_t) images     = zathura_page_images_get(page, NULL);
++  g_autoptr(girara_list_t) rectangles = girara_list_new_with_free(g_free);
++  if (images != NULL && rectangles != NULL) {
++    for (size_t idx = 0; idx != girara_list_size(images); ++idx) {
++      zathura_image_t* picture  = girara_list_nth(images, idx);
++      zathura_rectangle_t* rect = g_try_malloc(sizeof(zathura_rectangle_t));
++      if (rect == NULL) {
++        break;
++      }
++      *rect = recalc_rectangle(page, picture->position);
++      rect->x1 *= device_factors.x;
++      rect->x2 *= device_factors.x;
++      rect->y1 *= device_factors.y;
++      rect->y2 *= device_factors.y;
++      const double area = fabs((rect->x2 - rect->x1) * (rect->y2 - rect->y1)) / pixels;
++      if (area > 0.02 && area < 0.8 && tighten(image, stride, page_width, page_height, paper, rect)) {
++        girara_list_append(rectangles, rect);
++      } else {
++        g_free(rect);
++      }
++    }
++  }
++  if (rectangles != NULL) {
++    find_photographs(image, stride, page_width, page_height, paper, rectangles);
++  }
++  const bool pictures = rectangles != NULL && girara_list_size(rectangles) > 0;
++
++  double strength[256]; /* how much ink for how far from paper: faint foxing drops out, faded ink turns full */
++  for (int v = 0; v < 256; v++) {
++    strength[v] = pow(unit((v / 255. - 0.09) / 0.50), 0.8);
++  }
++
++  const unsigned int side    = page_width / 32 > 8 ? page_width / 32 : 8;
++  const unsigned int columns = (page_width + side - 1) / side, rows = (page_height + side - 1) / side;
++  g_autofree unsigned char* shade = shade_map(image, stride, page_width, page_height, paper, side, columns, rows);
++
++  for (unsigned int y = 0; y < page_height; y++) {
++    unsigned char* data   = image + (size_t)y * stride;
++    const double ty       = fmin(fmax((y + 0.5) / side - 0.5, 0), rows - 1);
++    const unsigned int t0 = (unsigned int)ty, t1 = t0 + 1 < rows ? t0 + 1 : t0;
++    for (unsigned int x = 0; x < page_width; x++, data += 4) {
++      if (pictures && pixel_inside_rectangles(rectangles, x, y)) {
++        data[3] = 255;
++        continue;
++      }
++      const double tx       = fmin(fmax((x + 0.5) / side - 0.5, 0), columns - 1);
++      const unsigned int l0 = (unsigned int)tx, l1 = l0 + 1 < columns ? l0 + 1 : l0;
++      const double fx = tx - l0, fy = ty - t0;
++      double p[3];
++      for (int c = 0; c < 3; c++) {
++        const double top    = shade[3 * (t0 * columns + l0) + c] * (1 - fx) + shade[3 * (t0 * columns + l1) + c] * fx;
++        const double bottom = shade[3 * (t1 * columns + l0) + c] * (1 - fx) + shade[3 * (t1 * columns + l1) + c] * fx;
++        p[c]                = fmin(1, data[c] / (top * (1 - fy) + bottom * fy));
++      }
++      const double low    = fmin(p[0], fmin(p[1], p[2]));
++      const double high   = fmax(p[0], fmax(p[1], p[2]));
++      const double alpha  = strength[(int)round(255 * (1 - low))];
++      const double colour = alpha > 0 ? unit((high - low - 0.14) / 0.18) : 0; /* 0: black or grey ink, 1: a colour */
++
++      double own[3] = {0, 0, 0};
++      if (colour > 0) {
++        for (int c = 0; c < 3; c++) {
++          own[c] = (p[c] - low) / (1 - low);
++        }
++        const double l = 0.11 * own[0] + 0.59 * own[1] + 0.30 * own[2];
++        if (light_ink && l < 0.5) { /* deep blue and red: lift, to show on dark glass */
++          for (int c = 0; c < 3; c++) {
++            own[c] += (1 - own[c]) * (0.5 - l) / (1 - l);
++          }
++        }
++      }
++      for (int c = 0; c < 3; c++) {
++        data[c] = (unsigned char)round(255 * alpha * (inks[c] + (own[c] - inks[c]) * colour));
++      }
++      data[3] = (unsigned char)round(255 * alpha);
++    }
++  }
++}
++
+ static void recolor(ZathuraRendererPrivate* priv, zathura_page_t* page, unsigned int page_width,
+                     unsigned int page_height, cairo_surface_t* surface, zathura_device_factors_t device_factors) {
+   /* uses a representation of a rgb color as follows:
+@@ -731,6 +1058,12 @@
+   const GdkRGBA rgb1 = priv->recolor.dark;
+   const GdkRGBA rgb2 = priv->recolor.light;
+ 
++  if (rgb2.alpha <= DBL_EPSILON) {
++    recolor_glass(priv, page, page_width, page_height, surface, device_factors);
++    cairo_surface_mark_dirty(surface);
++    return;
++  }
++
+   /* Decide if we can use the older, faster formulas */
+   const bool fast_formula =
+       (!priv->recolor.hue || (fabs(rgb1.red - rgb1.blue) < DBL_EPSILON && fabs(rgb1.red - rgb1.green) < DBL_EPSILON &&
+--- a/zathura/document-widget.c	2026-12-27 22:47:12.309877478 +0000
++++ b/zathura/document-widget.c	2026-12-27 22:47:12.324945164 +0000
+@@ -367,6 +367,14 @@
+         .height = row_line.size,
+     };
+ 
++    /* A column is as wide as its widest page. A narrower page sits against the fold (two up) or in the middle, so
++     * that a spread has no gap. */
++    unsigned int own_width, own_height;
++    page_calc_height_width(z_document, page, &own_height, &own_width, true);
++    const int spare = (int)col_line.size - (int)own_width;
++    page_alloc.x += priv->pages_per_row != 2 ? spare / 2 : x == 0 ? spare : 0;
++    page_alloc.width = own_width;
++
+     gtk_widget_size_allocate(page_widget, &page_alloc);
+   }
+ }
+--- a/zathura/page-widget.c	2026-12-28 00:44:59.848990041 +0000
++++ b/zathura/page-widget.c	2026-12-28 00:48:31.441629990 +0000
+@@ -573,7 +573,7 @@
+         /* pixman bilinear downscaling is slow */
+         cairo_pattern_set_filter(cairo_get_source(cairo), CAIRO_FILTER_FAST);
+       }
+-      cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
++      cairo_set_operator(cairo, CAIRO_OPERATOR_OVER); /* clear paper: the window's own tint stays under it */
+       cairo_paint(cairo);
+       cairo_restore(cairo);
+       /* All but the last jobs requested here are aborted during zooming.
+@@ -800,7 +800,7 @@
+ 
+   /* create thumbnail surface, taking width and height as _unscaled_ device units */
+   cairo_surface_t* thumbnail =
+-      cairo_surface_create_similar(surface, CAIRO_CONTENT_COLOR, unscaled_width, unscaled_height);
++      cairo_surface_create_similar(surface, CAIRO_CONTENT_COLOR_ALPHA, unscaled_width, unscaled_height);
+   if (cairo_surface_status(thumbnail) != CAIRO_STATUS_SUCCESS) {
+     return NULL;
+   }

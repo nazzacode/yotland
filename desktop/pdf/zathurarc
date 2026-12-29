@@ -1,0 +1,17 @@
+# PDF pages on glass (glass-pages.patch makes a clear "paper" colour mean: take the page's paper out).
+# `i` or Ctrl+R: the plain page and back. `d`: two pages side by side, no gap.
+set recolor true
+set recolor-keephue false
+set recolor-lightcolor "rgba(0,0,0,0)"
+set guioptions ""
+set page-h-padding 0
+set page-v-padding 0
+set adjust-open best-fit
+set render-loading false
+set selection-clipboard clipboard
+set font "Radio Canada 13"
+map i recolor
+# fallback colours (dark), then the ones glass-level solves for the slider and light/dark
+set default-bg "rgba(28,28,30,0.85)"
+set recolor-darkcolor "#dfdfe3"
+include glass

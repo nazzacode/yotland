@@ -35,6 +35,7 @@ patched // {
       cp ${../desktop/wallpick/shaders}/* shaders/
     '';
   };
+  zathura = pkgs.callPackage ./zathura.nix { };
   yot-logos = pkgs.callPackage ./yot-logos.nix { };
 
   # hyprctl comes from the session's PATH, so these work with either Hyprland

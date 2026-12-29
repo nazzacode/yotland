@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=Yotland-folders-light
+Comment=Files only: flat one-colour folders, the rest is Adwaita
+Inherits=Adwaita,hicolor
+Hidden=true
+Directories=scalable/places
+
+[scalable/places]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places
