@@ -20,7 +20,8 @@ in
 
     # The lock screen checks the password inside the shell, which has the held glibc; the modules in the system's own PAM
     # files are made for a newer one, do not load there, and then no password is ever right.
-    security.pam.services.dankshell.text = lib.mkDefault ''
+    # 900: before the text NixOS makes (1000, which would be joined to this one), after your own
+    security.pam.services.dankshell.text = lib.mkOverride 900 ''
       auth required ${yotpkgs.linux-pam}/lib/security/pam_unix.so nullok
       account required ${yotpkgs.linux-pam}/lib/security/pam_unix.so
     '';

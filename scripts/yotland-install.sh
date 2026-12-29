@@ -246,7 +246,7 @@ failed() {
 }
 finish() { # user host password
   trap failed EXIT
-  say "Copying the system. This takes 5 to 30 minutes, and at times nothing on the screen moves."
+  say "Copying the system. This takes 5 to 30 minutes. In the first few of them nothing moves; after that you see a counter."
   # take small scripts from the stick too, instead of making them again
   local how=(--option always-allow-substitutes true)
   # without internet nix stops looking anywhere at all, unless it is told that the stick is the only place
