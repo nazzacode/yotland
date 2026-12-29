@@ -1,0 +1,12 @@
+{
+    "id": "timer",
+    "name": "Timer",
+    "description": "What is left of a timer, beside the clock. Nothing until one runs",
+    "version": "1.0.0",
+    "author": "Yotland",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./YotTimer.qml",
+    "icon": "timer",
+    "permissions": ["settings_read", "process"]
+}

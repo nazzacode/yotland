@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """yot-todo: what is next, on the empty desktop (arpeggio/shell/Todo.qml draws it)
   yot-todo                     your tasks in Linear → ~/.local/state/yotland/todo.json. Read only. Your key: ~/.config/yotland/linear.key
-  yot-todo place               where the list stands best on this wallpaper → todo-place.json. Its size: todo-box, "W H w h", written by Todo.qml
+  yot-todo place               where the list stands best on this wallpaper → todo-place.json. Its size: todo-box, a line "W H w h" for each size of screen, written by Todo.qml
   yot-todo place W H w h FILE  the same for one picture, printed
   yot-todo on | off
   yot-todo look two | now | one | all    now and next · only now · the first one, large · with what can wait
-Now  = started or urgent. Next = high, due within three days, or in a state called "Next". At most ROWS each; the rest is a number.
-Place: the top right corner, always, so the eye knows where to look. Elsewhere (lower, or on the left) only where the corner is much worse to read."""
+  yot-todo long cut | wrap | faint       a task longer than the list: cut off · on two lines · on two lines, faint from where it is too long
+Any open issue with the label "home" → only those: Now = urgent or due, Next = the rest, in the order of a Linear view sorted by priority (drag there).
+None → the issues assigned to you: Now = started or urgent. Next = high, due within three days, or in a state called "Next". At most ROWS each; the rest is a number.
+Place: the top right corner, always, so the eye knows where to look. Elsewhere (lower, or on the left) only where the corner is much worse to read.
+Measured for light and for dark letters: which of the two is the bar's choice (bin/bar-ink), so bar and list are never two colours."""
 import datetime, hashlib, json, os, subprocess, sys, urllib.error, urllib.request
 
 HOME = os.path.expanduser("~")
@@ -16,18 +19,30 @@ KEY = (os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config") + "/yotland/linea
 URL = os.environ.get("YOTLAND_LINEAR_URL", "https://api.linear.app/graphql")
 OUT, OFF, BOX, SPOT = (STATE + "/yotland/todo" + e for e in (".json", "-off", "-box", "-place.json"))
 LOOKS = ("two", "now", "one", "all")
+LONG = ("cut", "wrap", "faint")
 ROWS = 3
-QUERY = """{ viewer { assignedIssues(first: 100, filter: {state: {type: {in: ["unstarted", "started"]}}}) {
-  nodes { title url priority sortOrder dueDate state { name type } project { name } } } } }"""
+FIELDS = "nodes { title url priority sortOrder prioritySortOrder dueDate state { name type } }"
+QUERY = """{ home: issues(first: 50, filter: {labels: {some: {name: {eqIgnoreCase: "home"}}}, state: {type: {nin: ["completed", "canceled", "duplicate"]}}}) { %s }
+  viewer { assignedIssues(first: 100, filter: {state: {type: {in: ["unstarted", "started"]}}}) { %s } } }""" % (FIELDS, FIELDS)
 
 
 # ---- what ------------------------------------------------------------------------------------------------------
+row = lambda i: {"t": i["title"], "url": i["url"]}
+
+
+def chosen(issues, today):
+    """picked by hand with the label: only urgent or due makes it Now, being started does not"""
+    now = lambda i: i["priority"] == 1 or (i["dueDate"] or "9") <= str(today)
+    all_ = sorted(issues, key=lambda i: (i["priority"] or 9, i["prioritySortOrder"]))
+    a, b = [i for i in all_ if now(i)], [i for i in all_ if not now(i)]
+    return {"now": [*map(row, a[:ROWS])], "next": [*map(row, b[:ROWS])], "later": [*map(row, b[ROWS:ROWS * 2])]}
+
+
 def sort_out(issues, today):
     soon = str(today + datetime.timedelta(days=3))
     now = lambda i: i["state"]["type"] == "started" or i["priority"] == 1 or (i["dueDate"] or "9") <= str(today)
     nxt = lambda i: i["priority"] == 2 or i["state"]["name"].lower() == "next" or (i["dueDate"] or "9") <= soon
     order = lambda i: (i["state"]["type"] != "started", i["dueDate"] or "9", i["priority"] or 9, i["sortOrder"])
-    row = lambda i: {"t": i["title"], "url": i["url"], "on": i["state"]["type"] == "started", "p": (i["project"] or {}).get("name", "")}
     a = sorted(filter(now, issues), key=order)
     b = sorted((i for i in issues if nxt(i) and not now(i)), key=order)
     c = sorted((i for i in issues if not now(i) and not nxt(i)), key=order)
@@ -46,6 +61,11 @@ def say(text):
     write(OUT, {"now": [{"t": text, "url": "https://linear.app/settings/account/security", "on": False, "p": ""}]})
 
 
+def tune(**k):
+    f = STATE + "/yotland/todo-look.json"
+    write(f, {**(json.load(open(f)) if os.path.exists(f) else {}), **k})
+
+
 def fetch():
     if os.path.exists(OFF):
         return
@@ -55,14 +75,16 @@ def fetch():
     req = urllib.request.Request(URL, json.dumps({"query": QUERY}).encode(), {"Authorization": key, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            issues = json.load(r)["data"]["viewer"]["assignedIssues"]["nodes"]
+            got = json.load(r)["data"]
+        home, mine = got["home"]["nodes"], got["viewer"]["assignedIssues"]["nodes"]
     except urllib.error.HTTPError as e:
         if e.code not in (400, 401, 403):
             sys.exit(f"yot-todo: Linear said {e.code}")
         return say("Linear did not take the key in ~/.config/yotland/linear.key")
     except (OSError, ValueError, KeyError, TypeError):  # no network: the old list stays
         sys.exit("yot-todo: Linear did not answer")
-    write(OUT, sort_out(issues, datetime.date.today()))
+    today = datetime.date.today()
+    write(OUT, chosen(home, today) if home else sort_out(mine, today))
 
 
 # ---- where -----------------------------------------------------------------------------------------------------
@@ -93,7 +115,7 @@ def picture(name, aspect):
 
 
 def judge(frames, x, y, w, h):
-    """(cost, dark letters?, shade) of a box given in samples"""
+    """{dark letters?: (cost, shade)} of a box given in samples"""
     box = [[f[r * COLS + x:r * COLS + x + w] for r in range(y, y + h)] for f in frames]
     flat = [v for f in box for row in f for v in row]
     rough = sum(abs(a - b) for f in box for row in f for a, b in zip(row, row[1:])) + sum(abs(a - b) for f in box for p, q in zip(f, f[1:]) for a, b in zip(p, q))
@@ -104,25 +126,23 @@ def judge(frames, x, y, w, h):
         worst = min(spots) if dark else max(spots)
         ok = lambda a: contrast(lin(INK[dark]), lin(worst * (1 - a) + VEIL[dark] * a)) >= WANT
         return next((a / 50 for a in range(50) if ok(a / 50)), 1.)
-    light, dark = need(False), need(True)
-    use = dark + .08 < light  # light letters unless dark ones read clearly better
-    shade = dark if use else light
-    return rough / 9 + moves / 40 + shade, use, min(shade, MOST)
+    return {dark: (rough / 9 + moves / 40 + shade, min(shade, MOST)) for dark, shade in ((d, need(d)) for d in (False, True))}
 
 
 def place(name, W, H, w, h):
+    """{"light": place for light letters, "dark": for dark ones}"""
     frames = picture(name, W / H)
     bw, bh = max(2, min(COLS, -(-w * COLS // W))), max(2, min(LINES, -(-h * LINES // H)))
     m = round(SIDE * COLS)
     first, last = round(TOP * LINES), LINES - round(FOOT * LINES) - bh
-    spots = []
+    spots = {False: [], True: []}
     for side, x in (("right", COLS - m - bw), ("left", m)):
         for y in range(first, max(first, last) + 1):
-            cost, dark, shade = judge(frames, max(0, x), y, bw, bh)
             home = side == "right" and y == first
-            spots.append((cost + (0 if home else AWAY + (y - first) / LINES * .25 + (.12 if side == "left" else 0)), side, y, dark, shade))
-    _, side, y, dark, shade = min(spots)
-    return {"side": side, "x": round(SIDE * W), "y": round(y / LINES * H), "dark": dark, "shade": round(shade, 2)}
+            for dark, (cost, shade) in judge(frames, max(0, x), y, bw, bh).items():
+                spots[dark].append((cost + (0 if home else AWAY + (y - first) / LINES * .25 + (.12 if side == "left" else 0)), side, y, shade))
+    best = lambda dark: (lambda cost, side, y, shade: {"side": side, "x": round(SIDE * W), "y": round(y / LINES * H), "shade": round(shade, 2)})(*min(spots[dark]))
+    return {"light": best(False), "dark": best(True)}
 
 
 def main(argv):
@@ -130,11 +150,14 @@ def main(argv):
         fetch()
     elif argv == ["place"]:
         if os.path.exists(BOX):
-            write(SPOT, place(open(STATE + "/wallpick/current").read().strip(), *map(int, open(BOX).read().split())))
+            name, boxes = open(STATE + "/wallpick/current").read().strip(), [[*map(int, l.split())] for l in open(BOX) if l.strip()]
+            write(SPOT, {f"{b[0]}x{b[1]}": place(name, *b) for b in boxes})
     elif argv[0] == "place" and len(argv) == 6:
         print(json.dumps(place(argv[5], *map(int, argv[1:5]))))
     elif argv[0] == "look" and argv[1:] and argv[1] in LOOKS:
-        write(STATE + "/yotland/todo-look.json", {"look": argv[1]})
+        tune(look=argv[1])
+    elif argv[0] == "long" and argv[1:] and argv[1] in LONG:
+        tune(long=argv[1])
     elif argv == ["off"]:
         write(OUT, {}); open(OFF, "w").close()
     elif argv == ["on"]:

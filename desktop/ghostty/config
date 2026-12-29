@@ -5,6 +5,9 @@
 # light/dark follows DMS: it sets GTK color-scheme (prefer-dark | default) on mode toggle
 theme = light:yotland-light,dark:yotland-dark
 
+# written by bin/glass-level: the same two from the colours of the wallpaper. Off: term-colours fixed
+config-file = ?~/.config/ghostty/now
+
 # DejaVu Sans Mono = what alacritty drew ("monospace"); icons come from ghostty's built-in Nerd symbols
 font-family = DejaVu Sans Mono
 font-size = 11

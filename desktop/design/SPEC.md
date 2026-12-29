@@ -14,8 +14,8 @@ Corners: `design corner 0..20` per machine (default `radius`), windows + bar + m
 | bar    | 28    | bar height (the pill; plain bar the same)            |
 | edge   | 4     | screen edge to bar                                   |
 | label  | 16.5  | letters of the bar: read from further away than a menu |
-| dock, lift | 37, 12 | an icon in the dock, the air under and around it |
-| rest | .88 | how strong a dock icon is while its program is not running; its colour goes down three times as much (to .64) |
+| dock, lift | 37, 10 | an icon in the dock, the air under and around it |
+| rest | .92 | how strong a dock icon is while its program is not running; its colours stay. .72 looked faded (2026-12-28) |
 | icon   | 18    | panel and bar icons                                  |
 | pad    | 8     | padding inside a pill, sides                         |
 | gap    | 4     | between pills                                        |
@@ -76,6 +76,9 @@ One base, one step up. Every window DMS draws (settings, control centre, popups,
 
 ## Top bar: plain | pills
 `bars style [pills|plain|toggle]`, kept in `~/.local/state/yotland/bar-style`. Plain = text alone, no fills, no blur, no glow.
+The dock goes with it: under pills it has nothing behind it. One moment for both (`Theme.barPlain` → `Tokens.pills`): the new bar is built and painted unseen over the
+old one, then takes its place in one step, for the compositor's glass is there or not; the strips and the dock's ground go softly, in `calm` (`BarSet.qml`; two
+windows, because a window's layer name, by which the glass goes, cannot change). The old one stays until the new one has been shown. The room at the screen's edge is held by a third, empty window (`bar-room`), so no window moves. Letters in a pill follow light / dark mode, not the wallpaper.
 What lies behind the letters: `bars set shade fade|none|glass|islands` (`bar.json`, live; Arpeggio `, b h`):
 - **fade** (default): each part (left, middle, right) takes dark or light letters, over ONE even strip, edge to edge (`BarShade.qml`): on the wallpaper,
   under the windows, gone at 8 × the letters' depth. The faintest strip on which all three read (contrast 4.5); one ink for all unless two save .12 of it.
@@ -107,8 +110,12 @@ Music: four bars in one icon square (20): 2 wide, 4.6 apart, 4 to 16.6 high, rou
 closed after 8 s; 15 steps a second by a timer, so the bar is drawn 15 times a second and not at the screen's rate; no sound is read. Paused: down to dots in
 .44 s, .8 strong, nothing drawn after that. Reduced motion: one still pose. No player: no square. Pointer on it = name and keys.
 
-The bar takes height from the top gap, not on top of it: gap v is measured from the screen edge, so windows start as far from the
-top as from the bottom (`outer` in hyprland.lua).
+The gap at the bar (`outer` in hyprland.lua): small gaps are measured from the bar, so top and bottom are equally wide and each press of Super+= moves both.
+Large ones are measured from the screen edge, so windows start as far from the top as from the bottom. Between 12 and 82 px it eases from one to the other.
+
+Temperature: on a computer with a battery, nothing while all is well; from 92°, or slowing down for heat, a solid red tag with the degrees, first of the bar's right side (`dms/plugins/heat`).
+Mean of 8 s, so one busy moment does not blink.
+Battery: last, its percentage with the sign; a bolt before it while the cable is in, also when full.
 
 Pills and dock: least tint that keeps the text readable, solved in `legibility.py › PILL`. hyprglass darkens only the bright parts of
 the wallpaper (dark mode) or lifts only the dark parts (light), so the tint is about half of before and the picture shows. Worst case
@@ -126,18 +133,44 @@ you are on. The middle holds on (in at .04, out at .08) and light turns to dark 
   moves towards the first as the glass clears. `Theme.popupGlass` = the popup itself; `popupTransparency` = what lies inside one, as before.
 - Tests: `tests/glass_level_test.py` (scratch home), `tests/legibility_test.py` (9 positions, every measured wallpaper).
 
+## Logo
+Picked 2026-12-28: **side-glass** is the logo, side-white where nothing lies behind to shine through, above-* in a square, full-* with what the name stands for.
+Capitals at weight 380 (300 was too thin beside the star). In the bar the star alone, glass (`Knot { glass: true }`): the picture shows through, the edge is lit from the top left, also while it turns; one turn when its menu opens.
+
 ## Logo menu
-One flat list of words, no icons, no second mark. Yotland + the day it was built from + commit (`/etc/yotland/version`) · computer, memory, free disk ·
-Settings · the ways to leave. Arrows, Tab, Enter, Esc. `dms/plugins/yotlandMenu/YotlandMenu.qml`.
+One flat list of words, no icons, no second mark, no facts: About Yotland (opens Settings there: version, computer,
+memory, free space) · Settings · the ways to leave. Arrows, Tab, Enter, Esc. `dms/plugins/yotlandMenu/YotlandMenu.qml`.
 
 **Ways to leave** (`Services/Leaving.qml` in dms-menu.patch): Lock, Sleep, Log out, Restart, Power off. Same words, same order in the logo menu,
 the control centre (power button, opens in place), Super+D, Super+Shift+Esc and the letter menu. Each acts at once; only Power off asks, in its own row
 ("Power off? press again"), 4 seconds, then forgotten. A double click or held Enter is one press.
 
 ## Letter menu
-Tap Super. Two columns on every page, letter and word close together, no icons; `+word` = a page of its own, as in Emacs. The direct key (`M-f`) very quiet at the
-right end: the menu is where you learn it. Last line: the keys that lead out, only those that do something here. The popups' glass (`Theme.card`, read from
+Tap Super. A compact block, bottom centre: three rows on every page, more only where its columns would grow wider than 62 letters' height (`arpeggio/shell/Fit.qml`;
+one line across the screen was too wide, 2026-12-28). Letter and word close together, no icons; `+word` = a page of its own, as in Emacs. The direct key (`M-f`) very quiet at the
+right end: the menu is where you learn it. At the right end, small: the keys that lead out, only those that do something here. They never add a row. The popups' glass (`Theme.card`, read from
 `glass.json`), letters in one ink, three strengths. Over the dock where the dock stands. `arpeggio/shell/Menu.qml`.
+
+One line to type in (search, the name of a workspace: Super+Shift+N) = `Field.qml`, the same glass at the same place. Empty name = no name.
+
+## Super+D
+Opens as one quiet line. ↓, Tab or the small ⌄ in the box: every installed app under it, a to z, web apps too, in colour, icon over name, five across. The same
+key, ↑ from the first line or Esc: away again. Typing searches as always, and results keep their one-ink icons. `dms-apps.patch › AllApps.qml` (`across` 1 or 2 = lines).
+
+**Listening** (`dms-listen.patch`): the microphone is on from the moment the box is open until the first key, Esc or a minute of silence. Only sign: a microphone
+where the magnifying glass was; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.
+What a line means = `design/qml/spoken.js`, no AI: "open Linear for me" → Linear, "log me out" → Log out, "good night" → Lock; none of these goes to `bin/ask`.
+Said and clear → done .8 s after the last word. Log out, Restart and Power off are only chosen: Enter does them. Overheard talk is searched, never sent;
+a question is. Off: `listen off` or the settings. Tests: `tests/spoken_test.js`, `bin/tests/listen_test.py`, `nix build .#checks.x86_64-linux.listen`.
+
+## Overview, Exposé
+As few words as work. Overview: key and name under each workspace, `/ find  r name  esc` at the bottom. A last row that is not full stands in the middle
+(`expose.js › grid`). Exposé: the app's icon under each window, the title only under the chosen one; in the strip key and name, the empty one is a faint pane.
+
+## Keys on screen
+`show-keys on|off`, for films; off by default and after logging out. The keys just pressed, bottom right, 1.3 s. Nothing reads the keyboard: our own bindings
+(`keys.lua › K.pressed`) and panels (`Ear.qml`) report themselves, `pressed.js` lets through Super with a key, and Enter, Esc, arrows. Letters typed in the
+letter menu are not shown either.
 
 ## Settings
 `arpeggio/shell/Settings.qml`: one window, one list, search on top, on the right a small desktop that shows what the chosen setting does. Opened by `, s`,
@@ -148,28 +181,49 @@ searches (/ first for h j k l), Esc.
 - The picture is drawn from the values (`SettingsPicture.qml`), so it is never out of date and shows a choice before it is made.
 - About thirty rows. What is rarely changed stays in the shell's own settings, the last row.
 
+## Notifications
+As drawn on the website (2026-12-29). `pkgs/patches/dms-notes.patch`. em = the menus' text size (15; 18 at Size 1.2):
+- card 20 wide, about 4 high (360 × 73 at 1.2), corner `radius`, hairline .12 of the ink; .6 between two; top right under the bar.
+- the program's one-ink mark 1.5, in the middle of the height, else a bell; critical = a red sign. Then .9, then the text; 1 to each side, .85 above and below.
+- title 1, weight 500; under it ONE line, .87, at .78 of the ink. Too long: "…"; line breaks become spaces. A click, or the arrow under the pointer, opens the whole text.
+- ground = `surfaceContainer` at .84 at least (`legibility.py › NOTE`), in dark and light; the Glass slider only adds to it. 4.5:1 over every grey, glass below or not.
+- pointer on it: it stays, cross and arrow on the title's line, the actions in a row below.
+The notification centre's list is not this card.
+
 ## Dock
-Icons on the picture: no plate, no line, no dots. Under them the top bar's strip, mirrored (`BarShade.qml`, `low`): edge to edge, on the wallpaper under the
-windows, full to the icons' top edge, then 168 px of the same slow way out. Own measure behind the dock (`dock` in `ink.json`, `bin/bar-ink`), so that the
-outline of every icon, resting ones too, stands at least 3:1 on what is behind it. In this order, only as far as needed: the strip (.2 at the least, .3 at the
-most, .42 on leaves: on an even picture that is a dark band), a soft shade past the icon's edge in its own shape (`soft`, `DockGround.qml`), a little light in the icon itself (`tone`, at most .35). On a white picture
-(`bright`) no shades: strip .14, the icons drawn for a light ground, and ink in them (`tone` < 0). The ground decides, not the light / dark mode.
-Inside a resting icon lies the picture's average colour, so no leaf shows through. Under the pointer = as running. All of it moves on the dock's own spring.
-No hairline, as the top has none. Running = full colour, only pinned = `rest`. Icon = `dock`, air = `lift`; from one centre to
+What is behind it, `bars set ground` (2026-12-28): **blur** is the default. **fade** the top bar's strip, mirrored (`BarShade.qml`,
+`low`): edge to edge, on the wallpaper under the windows, full to the icons' top edge, then 168 px of the same slow way out. **shelf** grey glass, `lift`
+round the icons, corner `radius`, as thick as the bar's plates. **blur** the strip over a blurred picture, both melting upwards; the wallpaper's thumbnail,
+since the compositor's blur can only end in a line (a moving wallpaper blurs as a still). **none**. Pills in the bar = none, whatever is chosen: below.
+Never a shade round an icon: it is a halo (until 2026-12-27 `soft`). `dock` in `ink.json` (`bin/bar-ink`) helps in this order, only as far as needed: the strip
+(.2 at the least, .3 at the most, .42 on leaves: on an even picture that is a dark band), a little light in the icon itself (`tone`, at most .2). On a white
+picture (`bright`): strip .14, the icons drawn for a light ground, and a little ink (at most .3). More of either and the colours go that Calendar, Maps and
+Gmail are known by. So on dark pictures every outline stands 3:1; on greys in the middle its colour does it. The ground decides, not the light / dark mode;
+`bare` = the same without a strip. Inside a resting icon lies the picture's average colour, so no leaf shows through. Under the pointer = as running.
+All of it moves on the dock's own spring.
+No hairline at its edge, as the top has none. One between what stays and what is only open, in the ink of the ground at .3, .6 icons high; nothing right of it → no line. Icon = `dock`, air = `lift`; from one centre to
 the next 1.55 icons; too many for the screen → all shrink. It follows Size, with the bar. `dms-design` writes its numbers at every start: change them here, not in the settings.
+It stands on every empty workspace and goes once a window is open. Super+N turns it over on the workspace you are on, and there only (`pressDock` in dms-dock-wish.patch).
+What stays, open or closed: `~/.config/yotland/dock.txt`, one program per line (name, id or window class), `#` = a note. `dms-design` makes it once from
+`dms/dock.txt` or the old pins; right click (keep, remove) and dragging write it, a change by hand shows at once; session.json only mirrors it. Not installed = left out.
+By hand: pick an icon up (8 px, no waiting) and the others make room, on the spring `fast`. Its middle left of the line = kept, there; right of it, or lifted 1.2 icons off the dock (it pales) = no longer kept:
+it goes, or, while it runs, moves behind the line. An icon per window: a program's icons go together. The open ones keep the order of your hand until you log out. Where everything goes: `docklist.js › plan`, `tests/dock_test.py`.
+What is open, `bars set open` (2026-12-27): `strength` = closed ones a little paler (`rest`), their colours stay; `line` = all in full
+strength, a short line under the open ones in the ink of the ground. No dots.
 One icon per window, an app's windows side by side, oldest first, so icons stay put when windows move. `bars set dock apps` = one per program.
 There on an empty workspace, gone once it has a window (it then takes no space, so the gap below windows equals the one above);
 push the bottom edge to see it. M-n turns it off.
 Bar at the bottom too (`bars edge bottom`): the dock stands on it and slides away behind its line, never over the letters; no pushing then, the edge is the
 bar's. The letters are measured at that edge, and the gap below windows is the one the top had.
 
-Hover: a card with a small live picture and its title, over the icon: of that window, or with an icon per program of all its windows, the bright title the one the pointer is on. After 150 ms, glides from app to app, gone when the pointer leaves both; the dock stays still. No window = only the name. Click = go there, middle click or × = close it. Three pictures a second, only
+Hover: a card with a small live picture and its title, over the icon: of that window, or with an icon per program of all its windows, the bright title the one the pointer is on. After 150 ms, glides from app to app, gone when the pointer leaves both (the air between icon and card counts as the card); the dock stays still. No window = only the name. Click = go there, middle click or × = close it. Three pictures a second, only
 while it is open. `qml/Peek.qml` (knows nothing of the dock: `show([{ top, title, icon, shape }])`, `go`, `shut`), `Modules/Dock/DockPeek.qml` in dms-peek.patch.
 
 ## App icons
 One program, one folder: `logos/` (`yot-logos`, README there). Runs on rebuild and when an app arrives.
-- soft (default): no tiles. Each logo cut down to its mark, chroma held to one ceiling (OKLCH ≤ 0.105), black-and-white logos in paper or ink, box
+- soft (default): no tiles. Each logo cut down to its mark, chroma held to one ceiling (OKLCH ≤ 0.14), black-and-white logos in paper or ink, box
   92% of the canvas ± weight so all look equally large. Drawn for dark and for light ground.
+  Three colours or more are the logo itself (Calendar, Maps, Gmail): they stay, only softened, off a white disc if there is one.
 - off: the apps' own icons.
 - one colour, always made as well: tab strip, tray, notifications. Shaded where shown, in the ink of the letters beside it.
 Source art stays on the machine; the repo holds the generator and the few one-colour logos Simple Icons lacks.
@@ -178,6 +232,15 @@ Source art stays on the machine; the repo holds the generator and the few one-co
 - Apple's system colours are too bright. Reference = VS Code's UI colours, a little more pastel.
 - Dark: accent blue #8fb1d9 · green #93c79c · terracotta #d9a07c · red #e09080. Light, the same hues darker: blue #4a76a8 · green #5f9e6e · terracotta #c0784f.
 - Selection = neutral fill, not an accent fill. Accent marks focus, never a big surface.
+
+## Terminal colours
+From the wallpaper (`termcolours.py`, written by `bin/glass-level` → `ghostty/themes/wall-*`, `ghostty/now`). `term-colours fixed` = the ones in `yotland-*`.
+- Red, green and yellow keep their hue (25, 150, 90), so errors and diffs stay what they are; how strong follows the picture.
+- Blue, magenta, cyan = the picture's own colours by area × strength, moved clear of red and green, each in the slot it changes least. Too few → the quiet opposite.
+- No colour in the picture → greys, and a pale red, green, yellow.
+- All but black (0, a ground) read ≥ 4.5:1 at the hardest 2 % of the blurred picture: solved for 4.9, the blur strengthens colours. Glass gets thicker only as far as needed.
+- Programs that bring colours of their own (Neovim's theme) are not touched.
+
 
 ## Legibility: glass is solved, not tuned
 Theory, code `legibility.py`, data `backdrop.json`:
@@ -191,3 +254,15 @@ Theory, code `legibility.py`, data `backdrop.json`:
 - **Blur contrast can't fix it**: Hyprland `blur:contrast` gain keeps 0 at 0; solved α unchanged for k .89 → .55.
 - **Tiers**: `tiers(mode, L)` gives one α each for sidebar, content, popover. Bar + dock + browser sidebar + page sidebar = sidebar; terminal + page = content; popups + page menus = popover. Pages follow within 1 s.
 - **Consumers** (bin/glass-level writes all on every L change): ghostty themes bg + opacity (body; live via SIGUSR2), the browser's sidebar. Recalibrate after wallpaper changes: `nix-shell -p "python3.withPackages(p:[p.numpy p.pillow])" --run "python3 legibility.py walls <frames>.png"`.
+- **The line**: solid light … clear … solid dark, one slider, no separate blur. Clear = α 0 on every tier, only blur, on every picture; menus keep a trace (.12) so nested ones stand apart. α grows evenly to `MIDDLE` at .5; the reading floors come in from .5 and count in full from .75 (`held`). Blur brightness/contrast/vibrancy follow the slider in hyprland.lua and meet at 1.0 / 1.0 / .2 in the middle, so light ⇄ dark does not jump. Light glass brightens what is behind it (1.25) instead of painting it white.
+- **Bar**: one ink for the whole bar, always (`bin/bar-ink`).
+
+## Zen's bars
+
+**Row**: the space's name, back, forward, 17 of air, tabs, `+`. Back and forward stand by the name in every arrangement (tabs at the side: at the end of its line) and
+no longer in the address bar; there they come back only where the side is hidden or under 170 wide. Nowhere to go = faint. Every button 28, picture 16.
+**Address bar**: reload, address, `⋯`. All extensions are behind `⋯`, 6 from the right edge; its last line is Zen's own menu. Pref `zz.ext.row` = `⋯` in the row, after `+`.
+**New tab**: the page is free, the keyboard in the address bar; the command bar comes with the first letter or Ctrl+L. `zen/config.js › arrows, dots`, `tests/keys.py`.
+
+## Files in colour
+Folders and the sidebar's icons take the wallpaper's one colour (`accent.json`, as the Super menu's letters; `accent none` = grey); folders 20 % calmer, being large. Text, glass and what is picked stay grey.

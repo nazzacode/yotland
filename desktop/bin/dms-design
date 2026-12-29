@@ -27,16 +27,37 @@ look = {"workspaceColorMode": "custom", "workspaceFocusedCustomColor": "#664e5a6
         "dockAutoHide": False}
 
 # the bar: the mark (system menu, updates), time and date · workspaces · what plays, what listens, programs, machine. Handed out once per number, and only over
-# the bar we shipped before: one you rearrange in the settings stays yours. Weather and temperatures live behind the clock and in Super+D
+# the bar we shipped before: one you rearrange in the settings stays yours. Weather lives behind the clock; the temperature stands first on the right (a laptop too
+# hot, else nothing), a laptop's battery last
 g = lambda i, **k: {"id": i, "enabled": True, "group": "sys", "sep": "none", **k}
-SIDES = (5, {"leftWidgets": [g("yotlandMenu"), g("clock", clockCompactMode=False, clockDateOrder="timeFirst")],
-             "rightWidgets": [g("music"), g("privacyIndicator"), g("systemTray", trayUseInlineExpansion=False, trayMaxVisibleItems=0), g("notificationButton"), g("controlCenterButton", controlCenterGroupOrder=["audio", "bluetooth", "network"]), g("battery")]})
+SIDES = (5, {"leftWidgets": [g("yotlandMenu"), g("clock", clockCompactMode=False, clockDateOrder="timeFirst"), g("timer")],
+             "rightWidgets": [g("heat"), g("music"), g("privacyIndicator"), g("systemTray", trayUseInlineExpansion=False, trayMaxVisibleItems=0),
+                              g("notificationButton"), g("controlCenterButton", controlCenterGroupOrder=["audio", "bluetooth", "network"]), g("battery")]})
 
 # handed out once by name, then yours: change it in the settings or with a command and it stays
 GIVEN = STATE.with_name("given")
 ONCE = {"dock": {"showDock": True},
         "dock-windows": {"dockGroupByApp": False},  # an icon per window; `bars set dock apps` = one per program
         "dock-empty": {"dockSmartAutoHide": True}}  # on empty workspaces, or push the bottom edge; M-n turns it off; Settings: always, never
+
+KEPT = {}  # joined dms/dock.txt later: put at the end of a list you already have, once
+LEFT = {"timer": "clock"}  # the same on the bar's left side
+LATER = {"heat": "battery"}  # a part that came later: put once after this one, the rest of a bar stays as you left it
+FIRST = {"heat-first": "heat"}  # moved to the front, once (2026-12-28: away from the battery, two numbers side by side read as one)
+
+def later(bar):
+    had, right = GIVEN.read_text().split() if GIVEN.exists() else [], bar.get("rightWidgets", [])
+    name = lambda w: w["id"] if isinstance(w, dict) else w
+    for new, before in LATER.items():
+        ids = [name(w) for w in right]
+        if new not in had and new not in ids and before in ids: right = [*right[:ids.index(before) + 1], g(new), *right[ids.index(before) + 1:]]
+    for mark, part in FIRST.items():
+        if mark not in had: right = [w for w in right if name(w) == part] + [w for w in right if name(w) != part]
+    left = bar.get("leftWidgets", [])
+    for new, before in LEFT.items():
+        ids = [name(w) for w in left]
+        if new not in had and new not in ids and before in ids: left = [*left[:ids.index(before) + 1], g(new), *left[ids.index(before) + 1:]]
+    return {**bar, **({"rightWidgets": right} if right else {}), **({"leftWidgets": left} if left else {})}
 
 def once():
     had = GIVEN.read_text().split() if GIVEN.exists() else []
@@ -54,12 +75,26 @@ def style():
     return {"noBackground": plain}
 
 def apply(s, t, st):
-    return {**s, **top(t), **look, **once(), "barConfigs": [{**b, **bar(t), **st, **layout(b)} for b in s.get("barConfigs", [])]}
+    return {**s, **top(t), **look, **once(), "barConfigs": [later({**b, **bar(t), **st, **layout(b)}) for b in s.get("barConfigs", [])]}
 
 def plugins(f=SETTINGS.with_name("plugin_settings.json")):
     """the mark in the bar is a plugin of ours: on, unless you turned it off"""
     old = json.loads(f.read_text()) if f.exists() else {}
-    if "yotlandMenu" not in old: write(f, {**old, "yotlandMenu": {"enabled": True}})
+    new = {**{n: {"enabled": True} for n in ("yotlandMenu", "heat", "timer")}, **old}
+    if new != old: write(f, new)
+
+def dock():
+    """what stays in the dock: ~/.config/yotland/dock.txt, yours from the first time on; right click on an icon writes it too"""
+    f, s = Path.home() / ".config/yotland/dock.txt", Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "DankMaterialShell/session.json"
+    if f.exists():
+        had, text = GIVEN.read_text().split() if GIVEN.exists() else [], f.read_text()
+        new = [app for name, app in KEPT.items() if name not in had and not any(l.split(" #")[0].strip() == app for l in text.splitlines())]
+        if new and had: f.write_text(text.rstrip("\n") + "\n" + "\n".join(new) + "\n")
+        return
+    old = json.loads(s.read_text()).get("pinnedApps") if s.exists() else None
+    text = (REPO / "dms/dock.txt").read_text()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text if not old else text.split("\n\n")[0] + "\n\n" + "\n".join(old) + "\n")
 
 def write(path, d):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,12 +119,13 @@ def main(argv):
     t = tokens.resolve()
     write(tokens.STATE / "design.json", t)
     plugins()
+    dock()
     s = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else None
     new = apply(s or seed(), t, style())
     if new != s:
         write(SETTINGS, new)
     LAYOUT.write_text(f"{SIDES[0]}\n")
-    GIVEN.write_text("\n".join(ONCE) + "\n")
+    GIVEN.write_text("\n".join([*ONCE, *KEPT, *LEFT, *LATER, *FIRST]) + "\n")
     if new == s:
         return 0
     print("dms-design:", bar(t), top(t), style())

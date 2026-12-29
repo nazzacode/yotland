@@ -1,5 +1,5 @@
-// Yotland's mark in the bar = the system menu, one flat list: version and computer · settings · lock, sleep, log out, restart, power off.
-// The mark says nothing by itself: no badge, no motion, no hover text.
+// Yotland's mark in the bar = the system menu, one flat list: an update, if there is one · about Yotland · settings · lock, sleep, log out, restart, power off.
+// The mark is glass and turns once when its menu opens. It says nothing by itself: no badge, no hover text; updates (nix-sync, $XDG_RUNTIME_DIR/nix-sync/state) are in the menu.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -13,9 +13,8 @@ import qs.DankCommon.Ds as Ds
 PluginComponent {
     id: root
 
-    property string version: ""     // day it was built from
-    property string commit: ""
-    property string computer: ""    // name · memory · disk
+    property string syncState: ""   // ok | due | updating | failed | logout | reboot | "" (not checked yet)
+    property string syncCount: ""   // how many changes wait
 
     // CenterSection.applyJoins sets these on the plugin item; forward to our BasePills (settings "group").
     property bool joinPrev: false
@@ -28,30 +27,54 @@ PluginComponent {
             }
     }
 
+    property int turns: 0
+    property double turnedAt: 0
+    function whirl() {
+        if (Date.now() - turnedAt < 900) return;
+        turnedAt = Date.now();
+        turns++;
+    }
+
     function sh(cmd) {
         Quickshell.execDetached(["sh", "-c", cmd]);
     }
+    function sync(verb) {
+        return `systemctl --user stop nix-sync-${verb}; systemd-run --user --quiet --collect --unit=nix-sync-${verb} "$(command -v nix-sync)" ${verb}`;
+    }
+
+    // An update shows only while there is something to do or see
+    readonly property var updates: ({
+        "due": [{ name: "Update", sh: sync("apply"), note: syncCount }],
+        "updating": [{ name: "Updating…", sh: "nix-sync log" }],
+        "failed": [{ name: "Update failed, try again", sh: sync("apply") }, { name: "Show what went wrong", sh: "nix-sync log" }],
+        "logout": [{ name: "Log out to finish the update", way: "logout" }],
+        "reboot": [{ name: "Restart to finish the update", way: "restart" }]
+    })[syncState] ?? []
     readonly property var rows: [
-        null,
+        ...(updates.length && Tokens.signs !== false ? [...updates, null] : []),
+        { name: "About Yotland", sh: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings version" }, // version, computer, memory, disk stand there
         { name: "Settings", sh: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings" },
         null,
         ...Leaving.rows // lock, sleep, log out, restart, power off: the same in the control centre and Super+D
     ]
 
-    FileView { // written at build (modules/base.nix): "2026.12.26 64be5ec"
-        id: versionFile
-        path: "/etc/yotland/version"
+    FileView {
+        id: stateFile
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/nix-sync/state"
+        watchChanges: true
         printErrors: false
-        onLoaded: [root.version, root.commit] = text().trim().replace("-dirty", "+").split(" ")
+        onFileChanged: reload()
+        onLoaded: {
+            const [state, n] = text().trim().split(" ");
+            root.syncState = state;
+            root.syncCount = n > 0 ? `${n} ${n === "1" ? "change" : "changes"}` : "";
+        }
+        onLoadFailed: if (root.syncState === "") root.sh("systemctl --user start --no-block nix-sync") // no state yet: check now
     }
 
-    Process {
-        id: facts // memory as it is sold: what the kernel counts, up to the next 4 GB
-        command: ["sh", "-c", `
-            m=$(awk '/MemTotal/{g=$2/1048576; print g<4 ? int(g+.99) : int((g+3.99)/4)*4}' /proc/meminfo)
-            d=$(df -B1000000000 --output=avail / | awk 'NR==2{print $1}')
-            echo "$(uname -n) · $m GB memory · $d GB free"`]
-        stdout: StdioCollector { onStreamFinished: root.computer = text.trim() }
+    Timer { // watch misses a file created after load (fresh login)
+        interval: 30000; repeat: true; running: true
+        onTriggered: stateFile.reload()
     }
 
     readonly property Component mark: Component {
@@ -59,7 +82,10 @@ PluginComponent {
             implicitWidth: size
             implicitHeight: size
             color: Theme.barInk(root.section, Theme.widgetIconColor)
-            size: Math.round(root.iconSize * 1.2) // it has more in it than an icon: a fifth bigger to read as well
+            glass: true
+            angle: root.turns * 360
+            Behavior on angle { NumberAnimation { duration: 800; easing.type: Easing.OutCubic } }
+            size: Math.round(root.iconSize * .95) // it fills its box, an icon leaves air: so as large as the bell
         }
     }
     horizontalBarPill: mark
@@ -85,8 +111,8 @@ PluginComponent {
                 do i = (i + by + n) % n; while (!root.rows[i]);
                 at = i;
             }
-            Component.onCompleted: { facts.running = true; versionFile.reload(); }
-            onVisibleChanged: { at = -1; Leaving.forget(); }
+            onVisibleChanged: { at = -1; Leaving.forget(); if (visible) root.whirl(); }
+            Component.onCompleted: if (visible) root.whirl()
 
             Keys.onPressed: e => {
                 e.accepted = true;
@@ -96,33 +122,6 @@ PluginComponent {
                 else e.accepted = false;
             }
 
-            Item { // what this is
-                width: parent.width
-                height: name.height + line.height + Tokens.pad * 1.5
-                StyledText {
-                    id: name
-                    x: Tokens.pad; y: Tokens.pad / 2
-                    text: `Yotland ${root.version}`
-                    font.pixelSize: Tokens.text
-                    color: Theme.surfaceText
-                }
-                StyledText {
-                    anchors { right: parent.right; rightMargin: Tokens.pad; baseline: name.baseline }
-                    text: root.commit
-                    font.pixelSize: Tokens.small
-                    color: Theme.surfaceVariantText
-                }
-                StyledText {
-                    id: line
-                    anchors { top: name.bottom; topMargin: Tokens.pad / 4 }
-                    x: Tokens.pad
-                    width: parent.width - 2 * x
-                    elide: Text.ElideRight
-                    text: root.computer
-                    font.pixelSize: Tokens.small
-                    color: Theme.surfaceVariantText
-                }
-            }
             Repeater {
                 model: root.rows
                 Loader {

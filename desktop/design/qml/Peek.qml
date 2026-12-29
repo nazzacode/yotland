@@ -1,5 +1,5 @@
-// what an icon in the dock stands for: a small picture of each window, its title under it. Knows nothing of the dock: give it
-// windows, place it, listen. show([{ top, title, icon, shape }]): top = a Wayland toplevel, shape = width / height; [] = nothing left.
+// what an icon in the dock stands for: a small picture of each window, under it its title and the workspace it is on; a + for one more. Knows nothing of the dock: give it
+// windows, place it, listen. show([{ top, title, icon, shape, place }]): top = a Wayland toplevel, shape = width / height; [] = nothing left.
 // at: the one the icon under the pointer stands for, its title is the bright one.
 // Pictures are taken only while it is shown, three a second; one page fades into the next once the next has something to show
 import QtQuick
@@ -14,6 +14,7 @@ Item {
     readonly property bool shown: windows.length > 0
     signal go(var top)
     signal shut(var top)
+    signal fresh() // one more window
     readonly property alias hovered: over.hovered
 
     readonly property int tall: Math.round(Tokens.text * 10) // a picture at most
@@ -112,12 +113,23 @@ Item {
                 }
                 Text {
                     x: w.start; y: w.pad + pg.high; height: p.title
-                    width: w.inner - (here.hovered ? cross.width : 0)
+                    width: w.inner - (here.hovered ? cross.width : 0) - (where.text ? where.implicitWidth + Tokens.pad : 0)
                     verticalAlignment: Text.AlignBottom
                     text: w.modelData.title ?? ""
                     elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText
                     font.family: Tokens.font; font.pixelSize: Tokens.small
                     color: here.hovered || !over.hovered && p.at === w.modelData.top ? Ink.fg : Ink.soft
+                    renderType: Text.CurveRendering
+                }
+                Text { // the workspace it is on
+                    id: where
+                    anchors { right: parent.right; rightMargin: w.pad + (here.hovered ? cross.width - w.pad / 2 : 0) }
+                    y: w.pad + pg.high; height: p.title
+                    verticalAlignment: Text.AlignBottom
+                    text: w.modelData.place ?? ""
+                    textFormat: Text.PlainText
+                    font.family: Tokens.font; font.pixelSize: Tokens.small
+                    color: Ink.soft
                     renderType: Text.CurveRendering
                 }
                 MouseArea {
@@ -144,6 +156,27 @@ Item {
                     MouseArea { id: x; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: p.shut(w.modelData.top) }
                 }
             }
+        }
+        Item { // one more window
+            visible: pg.windows.length > 0
+            width: Tokens.dock; height: pg.high + 2 * Tokens.pad
+            Rectangle {
+                x: 0; y: Tokens.pad
+                width: parent.width - Tokens.pad; height: pg.high
+                radius: Tokens.inner
+                color: Ink.wash(more.containsMouse ? Tokens.hover : 0)
+            }
+            Repeater {
+                model: [0, 90]
+                Rectangle {
+                    required property real modelData
+                    x: Math.round((parent.width - Tokens.pad - width) / 2); y: Math.round((parent.height - height) / 2)
+                    width: Tokens.small; height: 1.5; radius: 1
+                    rotation: modelData; antialiasing: true
+                    color: more.containsMouse ? Ink.fg : Ink.soft
+                }
+            }
+            MouseArea { id: more; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: p.fresh() }
         }
     }
     Page { id: a }

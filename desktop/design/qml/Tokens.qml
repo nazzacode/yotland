@@ -24,7 +24,7 @@ Singleton {
     readonly property int edge: d.edge ?? 4 // bar and dock to the screen edge
     readonly property int dock: d.dock ?? 36 // an icon in the dock
     readonly property int lift: d.lift ?? 12 // air under the dock, and around its icons
-    readonly property real rest: d.rest ?? 0.88 // how strong a dock icon is while its program is not running; its colour follows
+    readonly property real rest: open === "strength" ? d.rest ?? 0.72 : 1 // how strong a dock icon is while its program is closed; its colours stay
     readonly property int radius: d.radius ?? 8
     readonly property int inner: Math.max(2, radius - 3) // inside a card or strip
     // one ink over glass, by strength
@@ -36,21 +36,28 @@ Singleton {
     readonly property string mono: d.mono ?? "JetBrainsMono Nerd Font"
     readonly property int quick: 120 // ms
     readonly property int calm: 220 // light to dark, one page to the next
-    // what the bar shows: ~/.local/state/yotland/bar.json, set by `bars set ws|shade …`
+    // what bar and dock show: ~/.local/state/yotland/bar.json, set by `bars set ws|shade|open|ground|signs …`
     property var bar_: ({})
     readonly property string ws: bar_.ws ?? "words" // words | strip | boxes | outlines
     readonly property string back: bar_.shade ?? "fade" // behind the plain bar: none | fade | glass | islands
+
+    readonly property bool signs: bar_.signs !== "off" // Claude's chats, copied files, updates: off while a film is made
+    readonly property string open: bar_.open === "line" ? "line" : "strength" // how the dock tells what is open: strength (closed = a little paler) | line
+
+    property bool pills: false // the bar's other style, `bars style`; turned by the bar the moment it changes (DankBar.qml)
+    readonly property string ground: pills ? "none" : ["blur", "shelf", "none"].includes(bar_.ground) ? bar_.ground : "fade" // behind the dock; pills in the bar: nothing
 
     // letters of the plain bar, measured on the wallpaper by bin/bar-ink
     property var ink_: ({})
     readonly property bool barDark: ink_.dark ?? false
     readonly property real barShade: back === "fade" ? ink_.shade ?? 0 : 0 // the strip behind the bar, 0 … 0.5
     readonly property color barTint: { const [r, g, b] = ink_.tint ?? [16, 16, 20]; return Qt.rgba(r / 255, g / 255, b / 255, 1); }
-    readonly property real dockShade: ink_.dock?.shade ?? 0.2 // its sister under the dock, never none
-    readonly property real dockSoft: ink_.dock?.soft ?? 0 // more of it in the shape of the icons
-    readonly property real dockTone: ink_.dock?.tone ?? 0 // light (+) or ink (-) in the icons themselves
-    readonly property var dockBright: ink_.dock?.bright // a white picture; undefined = not measured yet
-    readonly property color dockEven: { const [r, g, b, a] = ink_.dock?.even ? [...ink_.dock.even, 255] : [0, 0, 0, 0]; return Qt.rgba(r / 255, g / 255, b / 255, a / 255); } // the picture there, strip and all, as one colour
+    readonly property var dock_: (ground === "shelf" ? undefined : ground === "none" ? ink_.dock?.bare : ink_.dock) ?? {} // on a shelf nothing has to help
+    readonly property real dockShade: ground === "fade" || ground === "blur" ? dock_.shade ?? 0.2 : 0 // the bar's strip, under the dock
+    readonly property string dockPicture: ground === "blur" ? ink_.dock?.picture ?? "" : ""
+    readonly property real dockTone: dock_.tone ?? 0 // light (+) or ink (-) in the icons themselves
+    readonly property var dockBright: dock_.bright // a white picture; undefined = by light or dark mode
+    readonly property color dockEven: { const [r, g, b, a] = dock_.even ? [...dock_.even, 255] : [0, 0, 0, 0]; return Qt.rgba(r / 255, g / 255, b / 255, a / 255); } // the picture there, strip and all, as one colour
     readonly property color dockTint: { const [r, g, b] = ink_.dock?.tint ?? [16, 16, 20]; return Qt.rgba(r / 255, g / 255, b / 255, 1); }
     readonly property var word_: back === "none" ? ink_.bare ?? {} : plate ? {} : ink_ // the shade in the shape of the workspace letters
     readonly property real barSoft: word_.soft ?? 0

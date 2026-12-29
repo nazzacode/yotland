@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
-"""glass-level [0..1 | +d | -d | default | show | sync | at P | pos | follow] — one glass level for the desktop and the web pages on it.
-0 = clear, 0.5 = default, 1 = tinted/frosted. No arg: print level. show: only bring up the slider. sync: write everything again at the current level (after a
+"""glass-level [0..1 | +d | -d | default | show | sync | at P | glide P SECONDS | stream | pos | follow] — one glass level for the desktop and the web pages on it.
+0 = clear: no tint, only blur. 0.5 = default, 1 = tinted/frosted. No arg: print level. show: only bring up the slider. sync: write everything again at the current level (after a
 light/dark switch: DMS holds one alpha for both modes).
 One line from light to dark: P = -1 solid light … 0 clear … 1 solid dark. at P: go there, light/dark switches (once) if the side is another
 one. pos: where it is, from the level and DMS's mode, so M-S-t and the Dark switch only mirror P. Within ±STICK it rests on 0, and there the
-picture says which letters (bin/bar-ink). A plain level, +d and -d stay on the side they are on. follow: another wallpaper (yot-ink unit):
+picture says which letters (bin/bar-ink). A plain level, +d and -d stay on the side they are on. glide: there in so many seconds, softly. stream: a level a line on stdin, the
+newest counts (the slider, while a hand is on it). follow: another wallpaper (yot-ink unit):
 solve again for it, and at clear take its letters.
 design/legibility.py › tiers() turns level + mode into one alpha per tier (window, sidebar, content, popover); every
 surface below draws its tier, so the bar, the Zen sidebar and a page's sidebar carry the same tint, and so do terminal and page.
   state     ~/.local/state/yotland/glass-level (number) + glass.json (level + solved tiers: any other app can read it; "zero" = the mode
             at clear, "popup"/"soft" = the popup's curve in 21 steps of the level, which the shell follows while the slider moves)
   DMS       settings.json, live-watched: pills + dock = sidebar, popups = popover, minus the tint hyprglass already lays under them
-  ghostty   theme files, live (SIGUSR2): content
+  ghostty   theme files, live (SIGUSR2): content. Its colours follow the wallpaper (design/termcolours.py) unless bin/term-colours says fixed
   Zen       chrome/yotland-{glass,page-glass}.css: sidebar, and glass.css inputs for pages. zen/config.js re-reads both
             within a second, no restart
-  hyprglass hypr/glass.lua reads the number on `hyprctl reload`"""
-import glob, json, os, subprocess, sys
+  Files     glass.json "files" (content): files/glass.py watches it, no restart
+  zathura   ~/.config/zathura/glass (paper tint = Files' alpha, ink), live over D-Bus: pdf/zathurarc includes it
+  Hyprland  blur, hyprglass, tab frames: YOT_GLASS() in hypr/hyprland.lua reads the number, no reload"""
+import glob, hashlib, json, os, select, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "design"))
-import legibility as lg
+import legibility as lg, termcolours as tc
 
 HOME = Path(os.environ.get("GLASS_HOME", Path.home()))  # tests: a scratch home, nothing live touched
 STATE = HOME / ".local/state/yotland/glass-level"
@@ -102,6 +105,11 @@ def apply_dms(L, mode):
     if new != s: write_atomic(SETTINGS, json.dumps(new, indent=2) + "\n")
 
 TERMINAL = 0.10  # a step more solid than pages: long stretches of small text
+
+def term(m, L, env=None):
+    """a terminal's alpha: that step grows with the tint, so clear is clear here too"""
+    return min(1, lg.tiers(m, L, env)["content"] + TERMINAL * min(1, 2 * L))
+
 TERM_TINT = {**lg.TINT, "dark": "#101012"}  # and a step darker, so letters are what you see
 GHOSTTY = HOME / ".config/ghostty/themes"
 ZEN_CHROME = HOME / ".var/app/app.zen_browser.zen/.zen"
@@ -112,14 +120,55 @@ def apply_ghostty(L):
     paint() compensates the bg colour."""
     for mode in ("light", "dark"):
         f = GHOSTTY / f"yotland-{mode}"
-        if not f.exists(): continue  # terminal part off
-        alpha = min(1, lg.tiers(mode, L)["content"] + TERMINAL)
+        if not f.exists(): continue
+        alpha = term(mode, L)
         bg = lg.paint(TERM_TINT[mode], alpha, linear=True)
         lines = [f"background = {bg}" if l.startswith("background =") else
                  f"background-opacity = {alpha:.2f}" if l.startswith("background-opacity =") else l
                  for l in f.read_text().splitlines()]
         write_atomic(f, "\n".join(lines) + "\n")
-    if HOME == Path.home(): subprocess.run(["pkill", "-USR2", "-f", "^ghostty( |$)"])  # live reload; argv0 anchored (comm = .ghostty-wrapped), never this script
+
+def seen():
+    """what the terminal needs to know of this wallpaper, measured once: wall.json. None = no thumbnail yet"""
+    try: name = (HOME / ".local/state/wallpick/current").read_text().strip()
+    except OSError: return None
+    thumb = HOME / ".cache/wallpick" / hashlib.md5(name.encode()).hexdigest()[:16]  # as bin/bar-ink, source()
+    ways = [thumb.with_suffix(".strip.jpg"), thumb.with_suffix(".jpg"), Path(name).with_suffix(".jpg") if name.endswith(".glsl") else Path(name)]
+    f = next((p for p in ways if name and p.is_file()), None)
+    if not f: return None
+    keep, key = STATE.with_name("wall.json"), [f.name, f.stat().st_mtime_ns]
+    old = read_json(keep) or {}
+    if old.get("of") == key: return old
+    try: new = {"of": key, **tc.look(tc.samples(str(f)))}
+    except (OSError, subprocess.SubprocessError, ZeroDivisionError, IndexError): return None
+    write_atomic(keep, json.dumps(new) + "\n")
+    return new
+
+def apply_colours(L):
+    """themes/wall-{light,dark} + `now`, the line that chooses them (ghostty/config reads it last). None of the three is in git. → changed?"""
+    def put(f, text):
+        if f.exists() and f.read_text() == text: return False
+        write_atomic(f, text); return True
+    if not GHOSTTY.exists(): return False
+    now, choice = GHOSTTY.parent / "now", STATE.with_name("term-colours")
+    if choice.exists() and choice.read_text().strip() == "fixed": return put(now, "# fixed colours. They follow the wallpaper again: term-colours wall\n")
+    pic = seen()
+    if not pic: return False
+    e = {"lo": max(0, pic["light"] - lg.TAILS), "hi": min(255, pic["dark"] + lg.TAILS)}
+    new = [put(GHOSTTY / f"wall-{m}", tc.theme(tc.palette(pic, m, TERM_TINT[m], term(m, L, e), lg.held(L)), TERM_TINT[m])) for m in ("light", "dark")]
+    return put(now, "theme = light:wall-light,dark:wall-dark\n") or any(new)
+
+def reload_ghostty():
+    if HOME == Path.home(): return subprocess.Popen(["pkill", "-USR2", "-f", "^ghostty( |$)"])  # live reload; argv0 anchored (comm = .ghostty-wrapped), never this script
+
+def apply_accent(L):
+    """accent.json {dark, light}: from the wallpaper, or what bin/accent says (none, or one colour for both)"""
+    f, choice = STATE.with_name("accent.json"), STATE.with_name("accent")
+    own = choice.read_text().strip() if choice.exists() else "wall"
+    pic = seen() if own == "wall" else None
+    if own == "wall" and not pic: return
+    new = json.dumps({m: tc.accent(pic, m, L, HYPRGLASS) for m in ("dark", "light")} if pic else {} if own == "none" else {"dark": own, "light": own}) + "\n"
+    if not f.exists() or f.read_text() != new: write_atomic(f, new)
 
 GEN = "/* GENERATED by bin/glass-level (L=%s) from design/legibility.py: do not edit. */\n"
 
@@ -137,48 +186,94 @@ def page_css(L):
     def block(m):
         t, rgb = lg.tiers(m, L, picture()), "%d, %d, %d" % lg.hexrgb(lg.TINT[m])
         v = {"rgb": rgb, "rgb-raised": rgb, "floor-chrome": t["sidebar"], "floor-content": t["content"], "floor-popover": t["popover"]}
+        k = min(1, t["content"] / lg.MIDDLE[m]["content"])  # a page's cards are half strength at the default: they go to nothing with the glass
+        v["card"] = f"rgba({rgb}, {0.5 * k:.3f})"
         return "".join(f"  --g-{k}: {x} !important;\n" for k, x in v.items())
     return (GEN % L + f":root[data-tz-glass] {{\n{block('dark')}}}\n"
             f":root[data-tz-glass=\"light\"] {{\n{block('light')}}}\n")
 
-# stop-gap: Glass Mode 1.1.0 frosted the text layer over YouTube's film, and the sheet with role=dialog across the player. Fixed in 1.1.1; delete once Zen has it (it updates daily)
-FILM = """@-moz-document domain("youtube.com") {
-  .ytp-overlays-container { background: transparent !important; backdrop-filter: none !important; }
-  .html5-video-player [data-tz-frost]:not(.ytp-overlays-container) { background: rgb(0 0 0 / .6) !important; backdrop-filter: none !important; }
-  .html5-video-player :is([role="dialog"], [role="listbox"]) { background: transparent !important; backdrop-filter: none !important; box-shadow: none !important; }
-  #cinematics { display: none !important; }
-}
-"""
-
 def apply_zen(L):
-    css, page = zen_css(L), page_css(L) + FILM
+    css, page = zen_css(L), page_css(L)
     for chrome in glob.glob(str(ZEN_CHROME / "*/chrome")):  # profile dir: sandbox can't follow symlinks out
         write_atomic(Path(chrome) / "yotland-glass.css", css)
         write_atomic(Path(chrome) / "yotland-page-glass.css", page)
 
-def reload_hypr():
+def apply_zathura(L, mode):
+    """PDF pages on glass: Files' ink at Files' alpha. Running viewers take it over D-Bus, `i` stays as set."""
+    tint = "rgba(%d,%d,%d,%.3f)" % (*lg.hexrgb(lg.TINT[mode]), lg.files(mode, L, picture()))
+    cmds = [f'set default-bg "{tint}"', f'set recolor-darkcolor "{lg.FILES_INK[mode]}"']
+    f, text = HOME / ".config/zathura/glass", "\n".join(cmds) + "\n"
+    if f.exists() and f.read_text() == text: return  # every set redraws the pages
+    f.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(f, text)
+    if HOME != Path.home(): return
+    bus = subprocess.run(["busctl", "--user", "list", "--no-legend"], capture_output=True, text=True).stdout
+    for name in (w[0] for w in map(str.split, bus.splitlines()) if w and w[0].startswith("org.pwmt.zathura.PID-")):
+        for c in cmds:
+            subprocess.run(["busctl", "--user", "call", name, "/org/pwmt/zathura", "org.pwmt.zathura", "ExecuteCommand", "s", c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+def follow_hypr():
     if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         run = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())) / "hypr"
         sigs = sorted(run.glob("*/.socket.sock"), key=lambda p: p.stat().st_mtime, reverse=True) if run.exists() else []
         if not sigs: return
         os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = sigs[0].parent.name
-    # a drag calls us many times a second and a reload shuts an open menu: only the last call of a burst reloads
-    me, last = str(os.getpid()), STATE.with_name("glass-level.last")
-    last.write_text(me)
-    subprocess.Popen(["sh", "-c", 'sleep .3; [ "$(cat "$1")" = "$2" ] && exec hyprctl reload', "sh", str(last), me],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    # at every step of a drag, so no reload. A config from before 2026-12-28 has no YOT_GLASS: then one
+    try: return subprocess.Popen(["hyprctl", "eval", "YOT_GLASS()"], stdout=subprocess.PIPE, text=True)
+    except OSError: return None
+
+def followed(asked):
+    if asked and asked.communicate()[0].strip() != "ok": subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
 
 def apply_state(L):
     """the solved numbers, for apps that draw their own glass and for the shell"""
     def solved(m):
         curve = [lg.popup(m, i / 20, HYPRGLASS) for i in range(21)]
-        return {"tint": lg.TINT[m], **lg.tiers(m, L, picture()), "popup": [c["fill"] for c in curve], "soft": [c["soft"] for c in curve]}
+        return {"tint": lg.TINT[m], **lg.tiers(m, L, picture()), "files": lg.files(m, L, picture()), "popup": [c["fill"] for c in curve], "soft": [c["soft"] for c in curve]}
     write_atomic(STATE.with_name("glass.json"), json.dumps({"level": L, "zero": zero(), **{m: solved(m) for m in ("light", "dark")}}) + "\n")
+
+class Live:
+    """many steps by one process. What the eye follows (pages, blur, tabs) at every step; what is heavy to take in (terminal, shell, PDF) SLOW apart, and at the end"""
+    SLOW = 0.09
+    def __init__(self): self.at, self.mode, self.due = 0, dms_mode(), None
+    def step(self, L, mode, last=False):
+        write_atomic(STATE, f"{L}\n"); apply_zen(L); asked = follow_hypr() if HOME == Path.home() else None
+        self.due = L
+        if last or time.monotonic() - self.at > self.SLOW: self.rest(mode)
+        followed(asked)
+    def rest(self, mode):
+        if self.due is None: return
+        L, self.due, self.at = self.due, None, time.monotonic()
+        apply_state(L); apply_accent(L); apply_dms(L, mode); apply_ghostty(L); apply_colours(L); reload_ghostty(); apply_zathura(L, mode)
+
+def glide(to, secs):
+    live, a, t0, seen_ = Live(), pos(read_level(), dms_mode()), time.monotonic(), None
+    while True:
+        t = min(1, (time.monotonic() - t0) / max(secs, 0.01)); L, mode = place(a + (to - a) * t * t * (3 - 2 * t))
+        if (L, mode) != seen_ or t == 1:
+            live.step(L, mode, last=t == 1 or mode != live.mode)
+            if mode != live.mode: switch(mode); live.mode = mode
+            seen_ = (L, mode)
+        if t == 1: return pos(L, mode)
+        time.sleep(max(0, 1 / 40 - (time.monotonic() - t0) % (1 / 40)))
+
+def stream(fd=0, idle=0.12):
+    live, buf = Live(), b""
+    while True:
+        if not select.select([fd], [], [], idle)[0]: live.rest(dms_mode()); idle = None; continue
+        got = os.read(fd, 65536)
+        if not got: live.rest(dms_mode()); return
+        *lines, buf = (buf + got).split(b"\n"); idle = 0.12
+        if lines: live.step(r3(clamp(float(lines[-1]))), dms_mode())
 
 def main(argv):
     cur = read_level()
     if not argv:
         print(cur); return 0
+    if argv[0] == "colours":  # bin/term-colours, bin/accent
+        apply_accent(cur)
+        if apply_colours(cur): reload_ghostty()
+        return 0
     if argv[0] == "pos":
         print(pos(cur, dms_mode())); return 0
     STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -186,17 +281,23 @@ def main(argv):
         old = STATE.read_text() if STATE.exists() else ""
         write_atomic(STATE, f"{cur}\n" if old != f"{cur}\n" else f"{cur} \n")  # the slider's file watch skips an unchanged text: flip a trailing space
         return 0
+    if argv[0] == "glide": print(glide(float(argv[1]), float(argv[2]))); return 0
+    if argv[0] == "stream": stream(); return 0
     again = argv[0] in ("sync", "follow")
     if again: L, mode = cur, zero() if argv[0] == "follow" and cur == 0 else dms_mode()
     elif argv[0] == "at": L, mode = place(float(argv[1]))
     else: L, mode = r3(clamp(parse(argv[0], cur))), dms_mode()
     if not again: write_atomic(STATE, f"{L}\n")  # the level OSD pops up on every write
     apply_state(L)
+    apply_accent(L)
     apply_dms(L, mode)
-    if not again: apply_ghostty(L)  # its files hold both modes
+    if not again: apply_ghostty(L)  # its files are tracked in git and hold both modes: a sync would only dirty the repo
     apply_zen(L)
+    if apply_colours(L) or not again: reload_ghostty()
+    asked = follow_hypr() if HOME == Path.home() and not again else None  # sync runs from Hyprland's own reload. Side by side: a step has to be quick
+    apply_zathura(L, mode)
     if argv[0] in ("at", "follow"): switch(mode)
-    if HOME == Path.home() and not again: reload_hypr()  # sync runs from Hyprland's own reload
+    followed(asked)
     print(pos(L, mode) if argv[0] == "at" else L)
     return 0
 

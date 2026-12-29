@@ -4,6 +4,7 @@
 // and tells the program what only a Wayland client can see.
 // IPC: qs ipc -p <this dir> call wallpick toggle [screen] | open | hide | reread | step <±n> | only <all | fav | video | shader | still>
 // Keys: ←→ / wheel browse · ⏎ / click centre = set + close · Tab / 1-5 group · / search all · f favourite · p stand still · Esc / click outside close
+// Started at login and stays. Shut for three minutes → it lets go of the pictures (300 MB); the next Super+W reads them again, the ones you see first.
 // Cheap: the wallpaper is held while the shelf is up; only the two panes are blurred, never the full screen; a list that says nothing
 // new does not build the cards again.
 import QtQuick
@@ -28,6 +29,8 @@ ShellRoot {
     property string query: ""
     property bool searching: false
     readonly property bool up: open || stage.opacity > 0
+    property bool awake: false    // the pictures are in memory
+    property bool rested: false   // open long enough: now the slow things (the pictures further along, missing thumbs)
     property bool picking: false  // zoom-out beat between pick and close
     property string listed: ""    // last cards: unchanged → keep the model
     onOpenChanged: run(["flag", "open", open ? "1" : "0"])
@@ -81,11 +84,11 @@ ShellRoot {
     }
     function show(name) {
         win.screen = Quickshell.screens.find(s => s.name === name) ?? Quickshell.screens[0];
+        root.awake = true; root.rested = false;
         root.query = ""; root.searching = false; root.picking = false; root.lead = root.favs;
         root.open = true;
         shelf.focusOn(root.cur);
         read(); // new files, current pick
-        thumber.running = true; // draw missing thumbnails, then read again
     }
     function setFilter(f) { root.lead = root.favs; root.filter = f; Qt.callLater(() => shelf.focusOn(root.cur)); }
     function cycle(d) {
@@ -125,6 +128,8 @@ ShellRoot {
     property bool stale: false // asked again while reading: read once more
     function read() { if (lister.running) stale = true; else lister.running = true; }
     Timer { id: closer; interval: 260; onTriggered: { root.open = false; root.picking = false; } }
+    Timer { interval: 700; running: root.open && !root.rested; onTriggered: { root.rested = true; thumber.running = true; } } // draw missing thumbnails, then read again
+    Timer { interval: 180000; running: root.awake && !root.up; onTriggered: { root.awake = false; gc(); } }
 
     IpcHandler {
         target: "wallpick"
@@ -162,7 +167,7 @@ ShellRoot {
         MouseArea { anchors.fill: parent; onClicked: root.open = false }
 
         Repeater { // warm the pixmap cache (same url as Shelf's cards; thumbs are 960×600 already): reopening is instant
-            model: root.walls
+            model: root.awake && root.rested ? root.walls : []
             Image { required property var modelData; visible: false; asynchronous: true; source: modelData.thumb ? "file://" + modelData.thumb : "" }
         }
 
@@ -202,7 +207,7 @@ ShellRoot {
                 width: parent.width
                 height: Math.round(Math.min(parent.height * 0.32, parent.width * 0.24))
                 y: Math.round((parent.height - height) / 2)
-                model: root.shown
+                model: root.awake ? root.shown : []
                 cur: root.cur
                 picking: root.picking
                 frozen: root.frozen
@@ -238,10 +243,10 @@ ShellRoot {
                         onPicked: v => root.setFilter(v)
                     }
                     Rectangle { width: 1; height: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; color: Theme.ink(0.2) }
-                    Words { // every live wallpaper stands still; P does the same
-                        options: [["on", root.frozen ? "Frozen" : "Freeze"]]
-                        value: root.frozen ? "on" : ""
-                        onPicked: root.freeze()
+                    Toggle { // every live wallpaper stands still; P does the same
+                        text: "Freeze"
+                        on: root.frozen
+                        onClicked: root.freeze()
                     }
                 }
             }

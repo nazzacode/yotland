@@ -1,5 +1,5 @@
 // Yotland Control Center tile: one Liquid Glass level, like Apple's iOS/macOS 27 slider (left clearer, right more tinted).
-// State lives in ~/.local/state/yotland/glass-level; bin/glass-level applies it (DMS alpha + hyprglass).
+// State lives in ~/.local/state/yotland/glass-level; bin/glass-level applies it.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -18,7 +18,8 @@ PluginComponent {
     function setLevel(v) {
         level = Math.max(0, Math.min(1, v));
         wanted = level;
-        debounce.restart();
+        if (!later.running)
+            later.start(); // while it moves, not once it stops
     }
 
     function apply() {
@@ -46,8 +47,8 @@ PluginComponent {
     }
 
     Timer {
-        id: debounce
-        interval: 150
+        id: later
+        interval: 60
         onTriggered: root.apply()
     }
 

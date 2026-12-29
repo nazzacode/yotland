@@ -8,6 +8,9 @@ Item {
     property color color: "white"
     property real turn: 1
     property int size: 18
+    property bool glass: false // the picture shows through; each piece catches as much light as it faces the sun, top left, also while it turns (`angle`)
+    property real angle: 0
+    rotation: angle
     readonly property string arm: size < 40
         ? "M-99.0,7.2L13.9,202.8L-40.2,202.8L-65.5,158.9L-90.8,202.8L-132.2,202.8L-138.6,191.8L-92.5,112.1L-126.0,54.1z"
         : "M-97.708,5.535l122.197,211.675 -56.157,.527 -32.624,-56.869 -32.856,56.565 -27.902,-.011 -14.291,-24.69 46.81,-80.49 -33.229,-57.826z"
@@ -21,8 +24,11 @@ Item {
                 required property int index
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
-                    strokeWidth: -1
-                    fillColor: k.color
+                    readonly property real light: 0.5 + 0.5 * Math.cos((index * 60 + k.angle - 111) * Math.PI / 180)
+                    strokeWidth: k.glass ? 11 : -1
+                    strokeColor: k.glass ? Qt.alpha(k.color, 0.75 + 0.25 * light) : "transparent"
+                    joinStyle: ShapePath.MiterJoin
+                    fillColor: k.glass ? Qt.alpha(k.color, 0.5 + 0.38 * light) : k.color
                     PathSvg { path: k.arm }
                 }
                 transform: [ // its own turn first, then its place in the ring (as `rotation` it would come first, and all six turn about one point)

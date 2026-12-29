@@ -13,12 +13,12 @@ with tempfile.TemporaryDirectory() as h:
     dock = lambda: [json.loads(cfg.read_text())[k] for k in ("dockIconSize", "dockMargin", "dockSpacing", "dockBottomGap")]
     (st / "size.json").write_text('{"size": 1.15, "corner": 6}')
     assert ui() == "5"  # a size between two notches
-    run(BIN / "dms-design"); assert dock() == [42, 14, 14, 2], dock()
+    run(BIN / "dms-design"); assert dock() == [42, 12, 12, 2], dock()
     s = json.loads(cfg.read_text()); assert s["dockGroupByApp"] is False and s["dockSmartAutoHide"] is True and s["clockFormat"] == "mine" and s["barConfigs"][0]["leftWidgets"] == ["mine"]
     cfg.write_text(json.dumps({**s, "dockGroupByApp": True, "dockSmartAutoHide": False})); run(BIN / "dms-design")
     assert json.loads(cfg.read_text())["dockGroupByApp"] is True and json.loads(cfg.read_text())["dockSmartAutoHide"] is False  # given once, then yours
     assert [ui("+"), ui("-"), ui("-")] == ["6", "5", "4"] and ui("9") == ui("+") == "9" and ui("1") == ui("-") == "1" and ui("5") == "5"
-    assert dock() == [42, 14, 14, 2] and json.loads((st / "size.json").read_text())["corner"] == 6
+    assert dock() == [42, 11, 11, 2] and json.loads((st / "size.json").read_text())["corner"] == 6
     assert json.loads((st / "design.json").read_text())["label"] == 19
     assert ui("x") == "" and ui() == "5" and ui("show") == "5"
 print("ui-size ok")

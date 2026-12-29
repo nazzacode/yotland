@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as h:
         assert b["text"] == a["text"] + 1 and b["bar"] == a["bar"] + 2 and 2 <= b["dock"] - a["dock"] <= 4, (a, b)
         assert 1.27 < b["dock"] / b["bar"] < 1.36, b
     m = steps[4]
-    assert (m["text"], m["label"], m["bar"], m["dock"], m["lift"]) == (17, 19, 32, 42, 14), m
+    assert (m["text"], m["label"], m["bar"], m["dock"], m["lift"]) == (17, 19, 32, 42, 11), m
     r = tk.resolve(c={"size": 1.6, "tab": 20})
     assert r["tab"] >= r["text"] + 5, r  # never cuts its text
 print(f"tokens: {len(cases)} sizes agree")

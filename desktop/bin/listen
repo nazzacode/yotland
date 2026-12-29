@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# listen [on|off]  — does Super+D listen when it opens? On by default; without an argument it says which. Kept in ~/.local/state/yotland/listen
+# listen hear      — for the shell (Listening.qml in dms-listen.patch): record until its input closes, then throw the recording away.
+#                    Says "on" once the microphone is open, then "= <words so far>" whenever they change, "taken" when the voice bar has it now. Exit 3 = not now (off, no voxtype, busy)
+# Same way as the voice bar (quickshell/voice/CmdBar.qml): voxtype record start --file, its state and preview files. Never `stop`: that would
+# clean the text with a paid model. One process per opening, so start and cancel cannot overtake each other, and a shell that dies closes the microphone.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/listen"
+dir="${XDG_RUNTIME_DIR:-/run/user/$UID}/voxtype"
+mark="$dir/search.open" # while this is there the recording is Super+D's: the voice shell shows no pill for it. The voice bar takes over by removing it
+quiet=60 # seconds without a new word, then the microphone goes off
+
+now() { [ "$(cat "$state" 2>/dev/null)" = off ] && echo off || echo on; }
+get() { REPLY=; [ -r "$dir/$1" ] && IFS= read -r -d '' REPLY 2>/dev/null < "$dir/$1"; REPLY=${REPLY//$'\n'/ }; REPLY=${REPLY%% }; }
+active() { get state; [ "$REPLY" = streaming ] || [ "$REPLY" = recording ]; }
+ours() { [ -e "$mark" ]; }
+beat() { read -r -t 0.1 _; [ $? -gt 128 ]; } # a tenth of a second; false = the shell closed the pipe (or wrote), so stop
+
+# a cancel that comes before voxtype has begun is swept away by its start → ask again until it has been seen to stop
+drop() {
+  trap '' TERM INT HUP PIPE
+  local seen=$1 i
+  for i in $(seq 100); do
+    ours || return 0
+    if active; then seen=1; [ $((i % 4)) = 1 ] && voxtype record cancel >/dev/null 2>&1
+    elif [ "$REPLY" != transcribing ] && [ "$REPLY" != outputting ] && { [ "$seen" ] || [ "$i" -gt 15 ]; }; then break; fi
+    sleep 0.1
+  done
+  rm -f "$mark"
+}
+hear() {
+  [ "$(now)" = on ] && command -v voxtype >/dev/null || exit 3
+  get "${mark##*/}"; [ "$REPLY" ] && ! kill -0 "$REPLY" 2>/dev/null && drop 1 && trap - TERM INT HUP PIPE # left by one that was killed
+  get state; [ "$REPLY" = idle ] || exit 3 # no daemon, or somebody dictates
+  local seen='' last='' i=0 still=0
+  trap 'drop "$seen"; exit 0' TERM INT HUP PIPE
+  echo $$ > "$mark"; rm -f "$dir/search.txt"
+  voxtype record start --file="$dir/search.txt" >/dev/null 2>&1 || { rm -f "$mark"; exit 3; }
+  while beat; do
+    ours || { echo taken; exit 0; }
+    if active; then
+      [ "$seen" ] || { seen=1; echo on; }
+      get preview; [[ $REPLY =~ ([Yy]acht|[Yy]ot|[Yy]ott)\ ?[Ll]and ]] && REPLY=${REPLY/"${BASH_REMATCH[0]}"/Yotland} # the ear knows boats, not this desktop
+      if [ "$REPLY" ] && [ "$REPLY" != "$last" ]; then last=$REPLY; still=0; echo "= $last"; fi
+      [ $((still += 1)) -gt $((quiet * 10)) ] && break
+    elif [ "$seen" ]; then rm -f "$mark"; exit 0 # it ended by itself
+    elif [ $((i += 1)) -gt 30 ]; then break; fi # three seconds and no microphone
+  done
+  drop "$seen"
+}
+case "${1:-}" in
+  "") now ;;
+  on|off) mkdir -p "$(dirname "$state")" && echo "$1" > "$state" ;;
+  hear) hear ;;
+  *) echo "usage: listen [on|off]" >&2; exit 2 ;;
+esac

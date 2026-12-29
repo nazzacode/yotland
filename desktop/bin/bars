@@ -1,11 +1,15 @@
 #!/bin/sh
 # bars top|dock [toggle|show|hide] — top bar(s) / dock on or off. No hover reveal (dms-design).
-# bars style [toggle|pills|plain]  — plain text with hairlines (default), or pills. Kept in ~/.local/state/yotland/bar-style
+# bars style [toggle|pills|plain]  — plain text with hairlines (default), or pills; the dock goes with it: under pills it has no ground. Kept in ~/.local/state/yotland/bar-style
 # bars edge [top|bottom]          — where the bar is; its letters are measured there, windows keep the same air
 # bars set dock windows|apps  — an icon per window, or one per program (= Group by App in the settings)
 # bars set ws words|strip|boxes|outlines  — workspaces: key + name (default), the same in one box or in a box each, or drawn small with their windows
 # bars set shade fade|none|glass|islands  — behind the letters: a soft even fade where the wallpaper needs one (default), nothing, a grey glass strip, three plates
-# bars get ws|shade  — what it is now
+# bars set open strength|line  — how the dock tells which of its programs are open: closed ones a little paler (default), or a short line under the open ones
+# bars set ground blur|fade|shelf|none  — behind the dock: a blur that melts away, the bar's soft fade (default), a grey glass shelf, nothing
+#   with pills in the bar the dock has nothing behind it, whatever this says
+# bars set signs off|on  — for a film: no Claude, no copied files in the bar, no update in its menu; on = all back as it was
+# bars get ws|shade|open|ground|signs  — what it is now
 #   (~/.local/state/yotland/bar.json, read live by the shell; design/qml/Tokens.qml)
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yotland/bar-style"
 style() {
@@ -20,7 +24,7 @@ shown() { case $1 in dock) [ "$(dms ipc call dock status)" = visible ] ;; *) [ "
 choose() {
   case "$1 $2" in "dock windows") dms ipc call settings set dockGroupByApp false >/dev/null; return ;; "dock apps") dms ipc call settings set dockGroupByApp true >/dev/null; return ;; esac
   case "$1 $2" in
-    "ws words"|"ws strip"|"ws boxes"|"ws outlines"|"shade fade"|"shade none"|"shade glass"|"shade islands") ;;
+    "ws words"|"ws strip"|"ws boxes"|"ws outlines"|"shade fade"|"shade none"|"shade glass"|"shade islands"|"open strength"|"open line"|"ground fade"|"ground shelf"|"ground blur"|"ground none"|"signs on"|"signs off") ;;
     *) sed -n 's/^# \(bars set\)/\1/p' "$0" >&2; exit 2 ;;
   esac
   python3 - "$(dirname "$state")/bar.json" "$1" "$2" <<'PY'
@@ -39,7 +43,7 @@ edge() {
   hyprctl eval "yotland_size()" >/dev/null 2>&1 || true
 }
 now() {
-  case "$1" in ws) d=words ;; shade) d=fade ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
+  case "$1" in ws) d=words ;; shade) d=fade ;; open) d=strength ;; signs) d=on ;; ground) d=fade ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
   python3 -c 'import json, os, sys; f, k, d = sys.argv[1:]; print((json.load(open(f)) if os.path.exists(f) else {}).get(k, d))' "$(dirname "$state")/bar.json" "$1" "$d"
 }
 case "${1:-}" in edge) edge "${2:-}"; exit ;; get) now "${2:-}"; exit ;; set) choose "${2:-}" "${3:-}"; exit ;; style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style|edge|get|set …" >&2; exit 2 ;; esac

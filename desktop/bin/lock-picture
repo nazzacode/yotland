@@ -12,8 +12,8 @@ CACHE = (os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache") + "/wallpick/"
 W, H = 480, 300  # measured on this many cells: a column behind a thin letter still counts
 LIGHT, DARK, BOX = 242, 26, 28  # letters, letters, the box's grey
 # where the letters lie, in parts of the screen (Modules/Lock/LockClock, LockCorner), and the contrast they need there:
-# the clock is huge, the day and the quote are small text. least = veil under light letters in any case, as drawn
-PARTS = {"clock": ([((.33, .13, .67, .31), 3.2), ((.42, .33, .58, .39), 5.5)], .20), "corner": ([((.03, .83, .34, .96), 5.0)], .26)}
+# the clock is large, the day and the corner are small text. least = veil under light letters in any case
+PARTS = {"clock": ([((.42, .28, .58, .38), 3.4), ((.43, .40, .57, .445), 5.0)], 0), "corner": ([((.03, .83, .34, .96), 5.0)], .26)}
 STATUS = (.86, .02, .99, .08)  # lies under the clock's veil
 lin = lambda c: (c / 255) ** 2.2
 contrast = lambda a, b: (max(lin(a), lin(b)) + .05) / (min(lin(a), lin(b)) + .05)
@@ -53,18 +53,23 @@ def veil(ink, over, greys, want):
     return next((a / 100 for a in range(0, 81) if ok(a / 100)), .8)
 
 
+def worst(ink, greys):
+    return sorted(contrast(ink, g) for g in greys)[len(greys) // 20]
+
+
 def judge(spots, least):
     """dark letters only on a picture that is pale by itself: a white veil over a middling one is fog. Light letters read better
-    on middling tones than the ratio says, so they need three quarters of it"""
+    on middling tones than the ratio says, so they need three quarters of it. Both read without a veil → the clearer ones"""
     dark, light = max(veil(DARK, 255, g, w) for g, w in spots), max(veil(LIGHT, 0, g, w * .75) for g, w in spots)
-    return {"dark": True, "veil": dark} if dark <= .12 and dark < light else {"dark": False, "veil": max(light, least)}
+    clearer = min(worst(DARK, g) / w for g, w in spots) > min(worst(LIGHT, g) / (w * .75) for g, w in spots)
+    return {"dark": True, "veil": dark} if dark <= .12 and (dark < light or dark == light and clearer) else {"dark": False, "veil": max(light, least)}
 
 
 def scene(path):
     pic = still(path)
     views = [cells(pic, a) for a in (16 / 9, 16 / 10)]
     under = lambda box: [c for v in views for c in zone(v, box)]
-    box = sorted(under((.40, .85, .60, .93)))
+    box = sorted(under((.39, .55, .61, .625)))
     bright = box[-len(box) // 20]
     low = next(a / 100 for a in range(55, 96) if contrast(LIGHT, mix(bright, BOX, a / 100)) >= 8.5 or a == 95)
     parts = {k: judge([(under(b), w) for b, w in spots], l) for k, (spots, l) in PARTS.items()}

@@ -44,5 +44,18 @@ s = json.loads((conf / "settings.json").read_text()); eq(s["keep"], 1); assert 0
 s = solved(); eq(s["level"], 0.4)
 for m in ("light", "dark"):
     eq({k: s[m][k] for k in ("window", "sidebar", "content", "popover")}, g.tiers(m, 0.4)); eq(s[m]["tint"], g.TINT[m]); eq(len(s[m]["popup"]), 21)
-(state / "wallpick/current").write_text("/x/earth-iss.mp4\n"); run("at", "0"); assert solved()["dark"]["sidebar"] < 0.02  # clear where the picture lets it
+run("at", "0.4"); pdf = (H / ".config/zathura/glass").read_text()  # PDF pages: Files' alpha and ink, so Files' 4.5:1 holds for them
+s = solved(); assert ',%.3f)"' % s["dark"]["files"] in pdf and g.FILES_INK["dark"] in pdf, pdf
+run("at", "-0.4"); pdf = (H / ".config/zathura/glass").read_text()
+assert ',%.3f)"' % solved()["light"]["files"] in pdf and g.FILES_INK["light"] in pdf, pdf
+run("at", "0.4")
+(state / "wallpick/current").write_text("/x/earth-iss.mp4\n"); run("at", "0"); s = solved()
+assert all(s[m][k] == 0 for m in ("light", "dark") for k in ("window", "sidebar", "content", "files")), s  # clear = only blur, on any picture
+assert "background-opacity = 0.00" in (H / ".config/ghostty/themes/yotland-dark").read_text()
+for m in ("light", "dark"):  # Files: readable on every picture on tinted glass
+    for pic in (None, *json.loads((D / "design/backdrop.json").read_text())["walls"]):
+        e = g.envelope(pic)
+        for L in (0, 0.25, 0.5, 0.75, 1):
+            a = g.files(m, L, e)
+            assert a >= g.tiers(m, L, e)["content"] and (L < 0.75 or g.files_worst(m, a, e) >= 4.5), (m, pic, L, a, g.files_worst(m, a, e))
 print("ok")

@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""yot-widgets: what stands on the empty desktop, away and back
+  yot-widgets                          each one, and whether it shows
+  yot-widgets hide | show | toggle     all of them. toggle: one is there → all go
+  yot-widgets toggle todo              only that one
+The to-dos (yot-todo), and any desktop widget added in the shell's own settings. For Super+D, the word Hide on the list, a key."""
+import os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+OFF = (os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")) + "/yotland/todo-off"
+sh = lambda *a: subprocess.run(a, capture_output=True, text=True)
+ipc = lambda *a: sh("dms", "ipc", "call", "desktopWidget", *a).stdout
+
+
+def widgets():
+    """name → (shows?, turn(on))"""
+    todo = {"todo": (not os.path.exists(OFF), lambda on: sh(sys.executable, HERE + "/yot-todo", "on" if on else "off"))}
+    try:  # one line each: id [type] name [enabled|disabled]
+        rows = [(l.split()[0], "[disabled]" not in l) for l in ipc("list").splitlines() if re.search(r"\[(en|dis)abled\]", l)]
+    except OSError:
+        rows = []
+    return todo | {i: (on, lambda want, i=i: ipc("enable" if want else "disable", i)) for i, on in rows}
+
+
+def main(argv):
+    all_ = widgets()
+    if not argv:
+        return print("\n".join(f"{n}\t{'shown' if on else 'hidden'}" for n, (on, _) in all_.items()))
+    act, only = argv[0], argv[1:2]
+    if act not in ("hide", "show", "toggle") or (only and only[0] not in all_):
+        sys.exit(__doc__)
+    mine = {n: w for n, w in all_.items() if not only or n == only[0]}
+    want = not any(on for on, _ in mine.values()) if act == "toggle" else act == "show"
+    for on, turn in mine.values():
+        if on != want:
+            turn(want)
+    if not want:  # gone from the screen: say how it comes back
+        what = "To-dos" if only == ["todo"] else "Widgets"
+        try: sh("notify-send", "-a", "Yotland", "-t", "5000", what + " hidden", f"Super+D, then “{what.lower()}”, brings them back.")
+        except OSError: pass
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

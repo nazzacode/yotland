@@ -1,0 +1,12 @@
+#!/bin/sh
+# show-keys on|off — for a film: the keys just pressed, small in the bottom right corner. Off until asked, and off again after logging out.
+# Only Super with another key, and Enter, Esc, arrows in our own panels: each reports itself (hypr/keys.lua, apgo/shell/Shown.qml).
+# Nothing reads the keyboard, so nothing typed can show up.
+flag="${XDG_RUNTIME_DIR:?}/yotland-show-keys"
+case "${1:-}" in
+  on) echo 1 > "$flag" ;;
+  off) echo 0 > "$flag" ;;
+  "") [ "$(cat "$flag" 2>/dev/null)" = 1 ] && echo on || echo off; exit ;;
+  *) echo "usage: show-keys [on|off]" >&2; exit 2 ;;
+esac
+hyprctl dispatch "hl.dsp.event([[ks $1]])" >/dev/null

@@ -1,0 +1,12 @@
+{
+    "id": "heat",
+    "name": "Heat",
+    "description": "A red tag in the bar when a laptop is too hot",
+    "version": "1.0.0",
+    "author": "Yotland",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./Heat.qml",
+    "icon": "device_thermostat",
+    "permissions": ["settings_read", "process"]
+}

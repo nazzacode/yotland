@@ -32,7 +32,11 @@ def lc(text, bg):  # |APCA-W3 0.0.98G Lc|
     s = 1.14 * (yb ** 0.56 - yt ** 0.57) if yb > yt else 1.14 * (yt ** 0.62 - yb ** 0.65)
     return max(0.0, s - 0.027) * 100 if s >= 0.1 else 0.0
 
-HOLD = 60  # APCA Lc no text goes under, however clear the glass is asked to be: the surface stops there
+HOLD = 60  # APCA Lc no text goes under on tinted glass. Under the middle of the slider you decide, not the text: clear = no tint at all (2026-12-28)
+
+def held(L):
+    """how much of a floor counts: none up to the default, all of it from .75 on"""
+    return max(0.0, min(1.0, (L - 0.5) / 0.25))
 
 def target(role, L):
     return max(HOLD, ROLE[role] + 30 * (L - 0.5))
@@ -83,18 +87,45 @@ POPOVER_MIN = 0.8  # below this the surface underneath reads through a menu's la
 SOLID = 0.96  # alpha at L = 1
 seg = lambda a, m, b, L: a + (m - a) * 2 * L if L < 0.5 else m + (b - m) * (2 * L - 1)  # a | m @ 0.5 | b
 
-def strength(need, L):
-    """the line: 0 at clear, what the worst wallpaper needs at .5, SOLID at 1. need(L) = least alpha that reads: never under it"""
-    return max(need(L), seg(0, need(0.5, None), SOLID, L))
+MIDDLE = {"light": {"sidebar": 0.46, "content": 0.56}, "dark": {"sidebar": 0.42, "content": 0.60}}  # tint at .5: more hides the picture
+
+def strength(need, L, half):
+    """the line: nothing at clear, `half` at .5, SOLID at 1; the same on every picture, so the slider always does something. need(L) = least alpha that reads"""
+    a = seg(0, half, SOLID, L)
+    return a + max(0.0, need(L) - a) * held(L)
 
 def tiers(mode, L, env=None):
     """→ {window, sidebar, content, popover}: total alpha of TINT[mode] over the blurred wallpaper. Ordered thin → thick.
-    env = envelope(picture): on a picture that lets the text read, the glass may clear all the way"""
+    env = envelope(picture): a picture that lets the text read needs less"""
     need = lambda c: lambda l, e=env: max(solve(mode, role, l, text[mode], e)["alpha"] for role, text in c)
-    side = strength(need(CONSUMERS["sidebar"]), L)
-    content = max(side, strength(need(CONSUMERS["content"]), L))
-    out = {"window": 0.6 * side, "sidebar": side, "content": content, "popover": max(POPOVER_MIN, content + 0.4 * (1 - content))}
+    side = strength(need(CONSUMERS["sidebar"]), L, MIDDLE[mode]["sidebar"])
+    content = max(side, strength(need(CONSUMERS["content"]), L, MIDDLE[mode]["content"]))
+    out = {"window": 0.6 * side, "sidebar": side, "content": content, "popover": max(seg(0.35, POPOVER_MIN, POPOVER_MIN, L), content + 0.4 * (1 - content))}
     return {k: round(v, 3) for k, v in out.items()}
+
+# ---- Files (Nautilus): small text, also on a selected row ---------------------------------------------------------
+# files/glass.py paints this alpha under Hyprland's blur. The content tier; on tinted glass never under WCAG 4.5:1.
+FILES_INK = {"light": "#333338", "dark": "#dfdfe3"}  # the weaker of its two text colours
+FILES_PICK = 0.13  # a selected, hovered row: this much of the text colour laid over the glass
+
+def wcag(a, b):
+    """WCAG 2 contrast of two sRGB colours"""
+    y = lambda c: sum(k * (v / 255 / 12.92 if v <= 10.31 else ((v / 255 + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), c))
+    hi, lo = sorted((y(a), y(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+def files_worst(mode, a, env):
+    """contrast of the weaker text on a picked row over the hardest grey of the envelope"""
+    ink, T = hexrgb(FILES_INK[mode]), hexrgb(TINT[mode])
+    B = env["lo" if mode == "light" else "hi"]
+    seen = [(1 - FILES_PICK) * (a * t + (1 - a) * B) + FILES_PICK * i for t, i in zip(T, ink)]
+    return wcag(ink, seen)
+
+def files(mode, L, env=None):
+    env = env or envelope()
+    need = next((i / 200 for i in range(201) if files_worst(mode, i / 200, env) >= 4.5), 1.0)
+    a = tiers(mode, L, env)["content"]
+    return round(a + max(0.0, need - a) * held(L), 3)
 
 # ---- bar pills + dock: see-through first ---------------------------------------------------------------------------
 # A tint alone needs ~.5 to keep white numbers over a bright sky, and then it is a slab. hyprglass can instead dim only the bright
@@ -128,6 +159,7 @@ def pill_lc(mode, L):
 POPUP = {"dark": {"tint": (0.0, 0.25, 0.35), "dim": (0.6, 0.5, 0.4), "boost": (0, 0, 0), "brightness": 0.8},
          "light": {"tint": (0.0, 0.375, 0.55), "dim": (0, 0, 0), "boost": (0.8, 0, 0), "brightness": 1.05}}
 POPUP_INK = {"dark": ("#d4d6db", "#a1a1a6", "#1c1c1e"), "light": ("#1d1d1f", "#6e6e73", "#f2f2f7")}  # text, second text, fill: dms/yotland-theme.json
+NOTE = 0.84  # least fill of a notification, at every glass level: it comes unasked, over anything. pkgs/patches/dms-notes.patch › ground
 POPUP_LEAST, SOFT = 0.12, 45  # glass.lua drops the glass under .1 (soft shadows) · Lc of the second text
 
 def popup_seen(mode, L, fill, B, glass=True):
@@ -146,7 +178,7 @@ def popup(mode, L, glass=True):
     ink, soft, T = (hexrgb(c) for c in POPUP_INK[mode])
     v = (max if mode == "dark" else min)(popup_seen(mode, L, 0, b, glass) for b in range(0, 256, 3))  # the grey that is hardest on the text
     line = over(seg(0, tiers(mode, 0.5)["popover"], SOLID, L), seg(*POPUP[mode]["tint"], L) if glass else 0)
-    fill = min(1.0, max(POPUP_LEAST, line, (threshold(ink, HOLD, mode) - v) / (T[1] - v)) + 0.0005)
+    fill = min(1.0, max(POPUP_LEAST, line, (threshold(ink, HOLD, mode) - v) / (T[1] - v) * min(1.0, 4 * L)) + 0.0005)
     E = (v * (1 - fill) + T[1] * fill,) * 3
     mix = lambda s: [a + (b - a) * s for a, b in zip(soft, ink)]
     s = next((i / 20 for i in range(20) if lc(mix(i / 20), E) >= SOFT), 1.0)
@@ -158,7 +190,7 @@ def over(total, under):
 
 def paint(tint, a, linear=False):
     """colour to request so the compositor adds a·tint. linear: renderer premultiplies in linear light (ghostty)."""
-    if not linear: return tint
+    if not linear or a <= 0: return tint
     return rgbhex(enc(lin(a * v) / a) for v in hexrgb(tint))  # enc(a·lin(P)) = a·T  →  P = enc(lin(a·T)/a)
 
 def calibrate(paths, quota_drop=("night", "southern-lights", "earth-iss")):

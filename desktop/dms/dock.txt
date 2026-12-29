@@ -1,0 +1,8 @@
+# What stays in the dock, open or closed, in this order. One program per line: its name as Super+D shows it, or its id.
+# Saved = there at once. Right click or dragging an icon writes here too: along the dock, over the line, or off. Not installed here = left out.
+
+Firefox
+Zen Browser
+Ghostty
+Files
+Text Editor
