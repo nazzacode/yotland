@@ -102,6 +102,12 @@ def write(path, d):
     tmp.write_text(json.dumps(d, indent=2) + "\n")
     os.replace(tmp, path)
 
+def zen(css, root=Path.home() / ".var/app/app.zen_browser.zen/.zen"):
+    """the menu's sizes, into every profile; an open Zen reads the file again (zen/config.js, glassLive)"""
+    for f in (d / "yotland-menu.css" for d in root.glob("*/chrome")):
+        if f.exists() and f.read_text() == css: continue
+        tmp = f.with_suffix(".tmp"); tmp.write_text(css); os.replace(tmp, f)
+
 def seed():
     return {**json.loads(DEFAULT.read_text()), "customThemeFile": str(REPO / THEME)}
 
@@ -125,6 +131,7 @@ def main(argv):
     import tokens
     t = tokens.resolve()
     write(tokens.STATE / "design.json", t)
+    zen(tokens.zen_menu(t))
     plugins()
     dock()
     s = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else None

@@ -26,4 +26,12 @@ with tempfile.TemporaryDirectory() as h:
     assert (m["text"], m["label"], m["bar"], m["dock"], m["lift"]) == (17, 19, 32, 42, 11), m
     r = tk.resolve(c={"size": 1.6, "tab": 20})
     assert r["tab"] >= r["text"] + 5, r  # never cuts its text
+for s, c in [(s / 100, c) for s in range(65, 170, 5) for c in (0, 3, 8, 20)]:  # menus: any size, any corner
+    t = tk.resolve(c={"size": s, "corner": c})
+    assert t["menuRow"] >= t["text"] + 5 and t["menuRow"] % 2 == 0 and t["menuLine"] % 2 == 1 and t["menuIcon"] <= t["menuRow"] - 6, t
+    assert t["menuRow"] <= max(30 * t["size"], t["text"] + 7), t  # tighter than a panel's row
+    css = tk.zen_menu(t)
+    assert f"--zz-menu-row: {t['menuRow']}px" in css and f"--zz-menu-corner: {max(0, c - t['menuEdge'])}px" in css, css
+m = tk.resolve(c={})
+assert [m[k] for k in ("menuRow", "menuEdge", "menuPad", "menuIcon", "menuGap", "menuLine", "menuWide")] == [26, 4, 8, 16, 6, 7, 180], m
 print(f"tokens: {len(cases)} sizes agree")

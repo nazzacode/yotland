@@ -1,0 +1,3472 @@
+diff --git a/quickshell/Modals/Clipboard/ClipboardContextMenu.qml b/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
+index bcf85c0..0ef4f1b 100644
+--- a/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
++++ b/quickshell/Modals/Clipboard/ClipboardContextMenu.qml
+@@ -7,6 +7,7 @@ import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ Item {
+     id: root
+@@ -90,23 +91,8 @@ Item {
+         return items;
+     }
+ 
+-    readonly property real minMenuWidth: 140
+     readonly property real maxMenuWidth: Math.max(0, (targetScreen?.width ?? 500) - menuMargin * 2)
+     readonly property real maxMenuHeight: Math.max(0, (targetScreen?.height ?? 600) - menuMargin * 2)
+-    readonly property string longestMenuText: {
+-        let longest = "";
+-        for (let i = 0; i < menuItems.length; i++) {
+-            const text = menuItems[i].text || "";
+-            if (text.length > longest.length)
+-                longest = text;
+-        }
+-        return longest;
+-    }
+-    readonly property real naturalMenuWidth: Math.max(minMenuWidth, menuTextMetrics.width + Tokens.icon + Theme.spacingS * 5)
+-    readonly property real effectiveMenuWidth: Math.max(0, Math.min(maxMenuWidth, naturalMenuWidth))
+-    readonly property real naturalMenuHeight: menuItemsHeight() + Theme.spacingS * 2
+-    readonly property real effectiveMenuHeight: Math.min(maxMenuHeight, naturalMenuHeight)
+-    readonly property bool menuScrolls: naturalMenuHeight > effectiveMenuHeight + 0.5
+ 
+     onRenderActiveChanged: transientSurfaceTracker?.setActive(root, renderActive, contextWindow)
+     Component.onDestruction: transientSurfaceTracker?.unregister(root)
+@@ -120,23 +106,6 @@ Item {
+         }
+     }
+ 
+-    TextMetrics {
+-        id: menuTextMetrics
+-        text: root.longestMenuText
+-        font.pixelSize: Tokens.text
+-        font.weight: Font.Normal
+-    }
+-
+-    function menuItemsHeight() {
+-        let h = 0;
+-        for (let i = 0; i < menuItems.length; i++) {
+-            h += menuItems[i].type === "separator" ? 5 : Tokens.row;
+-        }
+-        if (menuItems.length > 1)
+-            h += menuItems.length - 1;
+-        return h;
+-    }
+-
+     function show(x, y, targetEntry) {
+         if (!targetEntry)
+             return;
+@@ -164,7 +133,7 @@ Item {
+         renderActive = true;
+         openState = true;
+ 
+-        Qt.callLater(() => menuFlickable.contentY = 0);
++        Qt.callLater(() => menuContainer.list.top());
+     }
+ 
+     function hide() {
+@@ -292,16 +261,12 @@ Item {
+         Item {
+             anchors.fill: parent
+ 
+-            Rectangle {
++            MenuCard {
+                 id: menuContainer
+                 x: Math.max(root.menuMargin, Math.min(menuWindow.width - width - root.menuMargin, root.anchorX))
+                 y: Math.max(root.menuMargin, Math.min(menuWindow.height - height - root.menuMargin, root.anchorY))
+-                width: root.effectiveMenuWidth
+-                height: root.effectiveMenuHeight
+-                color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-                radius: Theme.cornerRadius
+-                border.color: BlurService.borderColor
+-                border.width: BlurService.borderWidth
++                most: root.maxMenuWidth
++                tallest: root.maxMenuHeight
+                 opacity: root.openState ? 1 : 0
+ 
+                 Behavior on opacity {
+@@ -316,113 +281,15 @@ Item {
+                     }
+                 }
+ 
+-                Flickable {
+-                    id: menuFlickable
+-                    anchors.fill: parent
+-                    anchors.margins: Theme.spacingS
+-                    clip: true
+-                    contentWidth: width
+-                    contentHeight: menuColumn.implicitHeight
+-                    boundsBehavior: Flickable.StopAtBounds
+-                    interactive: root.menuScrolls
+-
+-                    Column {
+-                        id: menuColumn
+-                        width: menuFlickable.width
+-                        spacing: 1
+-
+-                        Repeater {
+-                            model: root.menuItems
+-
+-                            Item {
+-                                id: menuItemDelegate
+-                                required property var modelData
+-
+-                                width: menuColumn.width
+-                                height: modelData.type === "separator" ? 5 : Tokens.row
+-
+-                                Rectangle {
+-                                    visible: menuItemDelegate.modelData.type === "separator"
+-                                    width: parent.width - Theme.spacingS * 2
+-                                    height: parent.height
+-                                    anchors.horizontalCenter: parent.horizontalCenter
+-                                    color: "transparent"
+-
+-                                    Rectangle {
+-                                        anchors.centerIn: parent
+-                                        width: parent.width
+-                                        height: 1
+-                                        color: Theme.outlineHeavy
+-                                    }
+-                                }
+-
+-                                Rectangle {
+-                                    visible: menuItemDelegate.modelData.type === "item"
+-                                    width: parent.width
+-                                    height: parent.height
+-                                    radius: Theme.cornerRadius
+-                                    color: itemMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                                    Row {
+-                                        anchors.left: parent.left
+-                                        anchors.leftMargin: Theme.spacingS
+-                                        anchors.right: parent.right
+-                                        anchors.rightMargin: Theme.spacingS
+-                                        anchors.verticalCenter: parent.verticalCenter
+-                                        spacing: Theme.spacingS
+-
+-                                        Item {
+-                                            width: Tokens.icon
+-                                            height: Tokens.icon
+-                                            anchors.verticalCenter: parent.verticalCenter
+-
+-                                            DankIcon {
+-                                                visible: (menuItemDelegate.modelData?.icon ?? "").length > 0
+-                                                name: menuItemDelegate.modelData?.icon ?? ""
+-                                                size: Tokens.icon
+-                                                color: Theme.surfaceText
+-                                                opacity: 0.7
+-                                                anchors.verticalCenter: parent.verticalCenter
+-                                            }
+-                                        }
+-
+-                                        StyledText {
+-                                            text: menuItemDelegate.modelData.text || ""
+-                                            font.pixelSize: Tokens.text
+-                                            color: Theme.surfaceText
+-                                            font.weight: Font.Normal
+-                                            anchors.verticalCenter: parent.verticalCenter
+-                                            elide: Text.ElideRight
+-                                            width: parent.width - (Tokens.icon) - Theme.spacingS
+-                                        }
+-                                    }
+-
+-                                    DankRipple {
+-                                        id: menuItemRipple
+-                                        rippleColor: Theme.surfaceText
+-                                        cornerRadius: Theme.cornerRadius
+-                                    }
+-
+-                                    MouseArea {
+-                                        id: itemMouseArea
+-                                        anchors.fill: parent
+-                                        hoverEnabled: true
+-                                        cursorShape: Qt.PointingHandCursor
+-                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+-                                        onPressed: mouse => menuItemRipple.trigger(mouse.x, mouse.y)
+-                                        onClicked: mouse => {
+-                                            if (mouse.button === Qt.RightButton) {
+-                                                root.hide();
+-                                                return;
+-                                            }
+-                                            const menuItem = menuItemDelegate.modelData;
+-                                            if (menuItem.action)
+-                                                menuItem.action();
+-                                        }
+-                                    }
+-                                }
+-                            }
+-                        }
++                Repeater {
++                    model: root.menuItems
++
++                    Ds.MenuRow {
++                        required property var modelData
++                        rule: modelData.type === "separator"
++                        icon: modelData.icon ?? ""
++                        text: modelData.text ?? ""
++                        onClicked: modelData.action()
+                     }
+                 }
+             }
+diff --git a/quickshell/Modals/DankLauncherV2/LauncherContextMenu.qml b/quickshell/Modals/DankLauncherV2/LauncherContextMenu.qml
+index 7021006..5f648f8 100644
+--- a/quickshell/Modals/DankLauncherV2/LauncherContextMenu.qml
++++ b/quickshell/Modals/DankLauncherV2/LauncherContextMenu.qml
+@@ -6,6 +6,7 @@ import Quickshell.Wayland
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ Item {
+     id: root
+@@ -29,23 +30,8 @@ Item {
+     readonly property alias contextWindow: menuWindow
+     readonly property bool blurActive: renderActive && openState && BlurService.enabled && Theme.connectedSurfaceBlurEnabled
+ 
+-    readonly property real minMenuWidth: 180
+     readonly property real maxMenuWidth: Math.max(0, (targetScreen?.width ?? 500) - menuMargin * 2)
+     readonly property real maxMenuHeight: Math.max(0, (targetScreen?.height ?? 600) - menuMargin * 2)
+-    readonly property string longestMenuText: {
+-        let longest = "";
+-        for (let i = 0; i < menuItems.length; i++) {
+-            const text = menuItems[i].text || "";
+-            if (text.length > longest.length)
+-                longest = text;
+-        }
+-        return longest;
+-    }
+-    readonly property real naturalMenuWidth: Math.max(minMenuWidth, menuTextMetrics.width + Theme.iconSize + Theme.spacingS * 5)
+-    readonly property real effectiveMenuWidth: Math.max(0, Math.min(maxMenuWidth, naturalMenuWidth))
+-    readonly property real naturalMenuHeight: menuItemsHeight() + Theme.spacingS * 2
+-    readonly property real effectiveMenuHeight: Math.min(maxMenuHeight, naturalMenuHeight)
+-    readonly property bool menuScrolls: naturalMenuHeight > effectiveMenuHeight + 0.5
+ 
+     signal hideRequested
+     signal editAppRequested(var app)
+@@ -62,13 +48,6 @@ Item {
+         }
+     }
+ 
+-    TextMetrics {
+-        id: menuTextMetrics
+-        text: root.longestMenuText
+-        font.pixelSize: Theme.fontSizeSmall
+-        font.weight: Font.Normal
+-    }
+-
+     function hasContextMenuActions(spotlightItem) {
+         if (!spotlightItem)
+             return false;
+@@ -234,16 +213,6 @@ Item {
+         return items;
+     }
+ 
+-    function menuItemsHeight() {
+-        let h = 0;
+-        for (let i = 0; i < menuItems.length; i++) {
+-            h += menuItems[i].type === "separator" ? 5 : 32;
+-        }
+-        if (menuItems.length > 1)
+-            h += menuItems.length - 1;
+-        return h;
+-    }
+-
+     function show(x, y, spotlightItem, fromKeyboard) {
+         if (!spotlightItem?.data)
+             return;
+@@ -269,7 +238,7 @@ Item {
+             parentHandler.enabled = false;
+ 
+         Qt.callLater(() => {
+-            menuFlickable.contentY = 0;
++            menuContainer.list.top();
+             keyboardHandler.forceActiveFocus();
+             ensureSelectedVisible();
+         });
+@@ -409,45 +378,27 @@ Item {
+ 
+     function ensureSelectedVisible() {
+         Qt.callLater(() => {
+-            if (!menuFlickable || !menuRepeater)
+-                return;
+-            const delegateIndex = selectedDelegateIndex();
+-            if (delegateIndex < 0)
+-                return;
+-            const delegate = menuRepeater.itemAt(delegateIndex);
+-            if (!delegate)
+-                return;
+-            const top = delegate.y;
+-            const bottom = top + delegate.height;
+-            const viewTop = menuFlickable.contentY;
+-            const viewBottom = viewTop + menuFlickable.height;
+-            if (top < viewTop) {
+-                menuFlickable.contentY = Math.max(0, top);
+-            } else if (bottom > viewBottom) {
+-                menuFlickable.contentY = Math.min(Math.max(0, menuFlickable.contentHeight - menuFlickable.height), bottom - menuFlickable.height);
+-            }
++            const row = menuRepeater?.itemAt(selectedDelegateIndex());
++            if (row)
++                menuContainer.list.reach(row);
+         });
+     }
+ 
+     function activateSelected() {
+-        let itemIndex = 0;
+-        for (let i = 0; i < menuItems.length; i++) {
+-            if (menuItems[i].type !== "item")
+-                continue;
+-            if (itemIndex === selectedMenuIndex) {
+-                const menuItem = menuItems[i];
+-                if (menuItem.action)
+-                    menuItem.action();
+-                else if (menuItem.pluginAction)
+-                    executePluginAction(menuItem.pluginAction);
+-                else if (menuItem.launcherActionData)
+-                    executeLauncherAction(menuItem.launcherActionData);
+-                else if (menuItem.actionData)
+-                    executeDesktopAction(menuItem.actionData);
+-                return;
+-            }
+-            itemIndex++;
+-        }
++        const menuItem = menuItems[selectedDelegateIndex()];
++        if (menuItem)
++            activate(menuItem);
++    }
++
++    function activate(menuItem) {
++        if (menuItem.action)
++            menuItem.action();
++        else if (menuItem.pluginAction)
++            executePluginAction(menuItem.pluginAction);
++        else if (menuItem.launcherActionData)
++            executeLauncherAction(menuItem.launcherActionData);
++        else if (menuItem.actionData)
++            executeDesktopAction(menuItem.actionData);
+     }
+ 
+     PanelWindow {
+@@ -523,16 +474,12 @@ Item {
+                 }
+             }
+ 
+-            Rectangle {
++            MenuCard {
+                 id: menuContainer
+                 x: Math.max(root.menuMargin, Math.min(menuWindow.width - width - root.menuMargin, root.anchorX))
+                 y: Math.max(root.menuMargin, Math.min(menuWindow.height - height - root.menuMargin, root.anchorY))
+-                width: root.effectiveMenuWidth
+-                height: root.effectiveMenuHeight
+-                color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-                radius: Theme.cornerRadius
+-                border.color: BlurService.borderColor
+-                border.width: BlurService.borderWidth
++                most: root.maxMenuWidth
++                tallest: root.maxMenuHeight
+                 opacity: root.openState ? 1 : 0
+ 
+                 Behavior on opacity {
+@@ -551,145 +498,23 @@ Item {
+                     }
+                 }
+ 
+-                Rectangle {
+-                    anchors.fill: parent
+-                    anchors.topMargin: 4
+-                    anchors.leftMargin: 2
+-                    anchors.rightMargin: -2
+-                    anchors.bottomMargin: -4
+-                    radius: parent.radius
+-                    color: Qt.rgba(0, 0, 0, 0.15)
+-                    z: -1
+-                }
+-
+-                Flickable {
+-                    id: menuFlickable
+-                    anchors.fill: parent
+-                    anchors.margins: Theme.spacingS
+-                    clip: true
+-                    contentWidth: width
+-                    contentHeight: menuColumn.implicitHeight
+-                    boundsBehavior: Flickable.StopAtBounds
+-                    interactive: root.menuScrolls
+-
+-                    Column {
+-                        id: menuColumn
+-                        width: menuFlickable.width
+-                        spacing: 1
+-
+-                        Repeater {
+-                            id: menuRepeater
+-                            model: root.menuItems
+-
+-                            Item {
+-                                id: menuItemDelegate
+-                                required property var modelData
+-                                required property int index
+-
+-                                width: menuColumn.width
+-                                height: modelData.type === "separator" ? 5 : 32
+-
+-                                readonly property int itemIndex: {
+-                                    let count = 0;
+-                                    for (let i = 0; i < index; i++) {
+-                                        if (root.menuItems[i].type === "item")
+-                                            count++;
+-                                    }
+-                                    return count;
+-                                }
+-
+-                                Rectangle {
+-                                    visible: menuItemDelegate.modelData.type === "separator"
+-                                    width: parent.width - Theme.spacingS * 2
+-                                    height: parent.height
+-                                    anchors.horizontalCenter: parent.horizontalCenter
+-                                    color: "transparent"
+-
+-                                    Rectangle {
+-                                        anchors.centerIn: parent
+-                                        width: parent.width
+-                                        height: 1
+-                                        color: Theme.outlineHeavy
+-                                    }
+-                                }
+-
+-                                Rectangle {
+-                                    visible: menuItemDelegate.modelData.type === "item"
+-                                    width: parent.width
+-                                    height: parent.height
+-                                    radius: Theme.cornerRadius
+-                                    color: {
+-                                        if (root.keyboardNavigation && root.selectedMenuIndex === menuItemDelegate.itemIndex) {
+-                                            return Theme.primaryPressed;
+-                                        }
+-                                        return itemMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0);
+-                                    }
+-
+-                                    Row {
+-                                        anchors.left: parent.left
+-                                        anchors.leftMargin: Theme.spacingS
+-                                        anchors.right: parent.right
+-                                        anchors.rightMargin: Theme.spacingS
+-                                        anchors.verticalCenter: parent.verticalCenter
+-                                        spacing: Theme.spacingS
+-
+-                                        Item {
+-                                            width: Theme.iconSize - 2
+-                                            height: Theme.iconSize - 2
+-                                            anchors.verticalCenter: parent.verticalCenter
+-
+-                                            DankIcon {
+-                                                visible: (menuItemDelegate.modelData?.icon ?? "").length > 0
+-                                                name: menuItemDelegate.modelData?.icon ?? ""
+-                                                size: Theme.iconSize - 2
+-                                                color: Theme.surfaceText
+-                                                opacity: 0.7
+-                                                anchors.verticalCenter: parent.verticalCenter
+-                                            }
+-                                        }
+-
+-                                        StyledText {
+-                                            text: menuItemDelegate.modelData.text || ""
+-                                            font.pixelSize: Theme.fontSizeSmall
+-                                            color: Theme.surfaceText
+-                                            font.weight: Font.Normal
+-                                            anchors.verticalCenter: parent.verticalCenter
+-                                            elide: Text.ElideRight
+-                                            width: parent.width - (Theme.iconSize - 2) - Theme.spacingS
+-                                        }
+-                                    }
+-
+-                                    DankRipple {
+-                                        id: menuItemRipple
+-                                        rippleColor: Theme.surfaceText
+-                                        cornerRadius: Theme.cornerRadius
+-                                    }
+-
+-                                    MouseArea {
+-                                        id: itemMouseArea
+-                                        anchors.fill: parent
+-                                        hoverEnabled: true
+-                                        cursorShape: Qt.PointingHandCursor
+-                                        onEntered: {
+-                                            root.keyboardNavigation = false;
+-                                            root.selectedMenuIndex = menuItemDelegate.itemIndex;
+-                                        }
+-                                        onPressed: mouse => menuItemRipple.trigger(mouse.x, mouse.y)
+-                                        onClicked: {
+-                                            const menuItem = menuItemDelegate.modelData;
+-                                            if (menuItem.action)
+-                                                menuItem.action();
+-                                            else if (menuItem.pluginAction)
+-                                                root.executePluginAction(menuItem.pluginAction);
+-                                            else if (menuItem.launcherActionData)
+-                                                root.executeLauncherAction(menuItem.launcherActionData);
+-                                            else if (menuItem.actionData)
+-                                                root.executeDesktopAction(menuItem.actionData);
+-                                        }
+-                                    }
+-                                }
+-                            }
++                Repeater {
++                    id: menuRepeater
++                    model: root.menuItems
++
++                    Ds.MenuRow {
++                        required property var modelData
++                        required property int index
++                        rule: modelData.type === "separator"
++                        icon: modelData.icon ?? ""
++                        text: modelData.text ?? ""
++                        lit: root.keyboardNavigation && root.selectedDelegateIndex() === index
++                        still: root.keyboardNavigation
++                        onEntered: {
++                            root.keyboardNavigation = false;
++                            root.selectedMenuIndex = root.menuItems.slice(0, index).filter(i => i.type === "item").length;
+                         }
++                        onClicked: root.activate(modelData)
+                     }
+                 }
+             }
+diff --git a/quickshell/Modules/DankBar/Widgets/AppsDockContextMenu.qml b/quickshell/Modules/DankBar/Widgets/AppsDockContextMenu.qml
+index e2f5033..75229e4 100644
+--- a/quickshell/Modules/DankBar/Widgets/AppsDockContextMenu.qml
++++ b/quickshell/Modules/DankBar/Widgets/AppsDockContextMenu.qml
+@@ -1,10 +1,10 @@
+ import QtQuick
+ import Quickshell
+ import Quickshell.Wayland
+-import Quickshell.Widgets
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ PanelWindow {
+     id: root
+@@ -26,6 +26,8 @@ PanelWindow {
+     property bool hidePin: false
+     property var desktopEntry: null
+     property bool isDmsWindow: appData?.appId === "org.quickshell" || appData?.appId === "com.danklinux.dms"
++    readonly property bool onCard: !isDmsWindow && !!desktopEntry && !!SessionService.nvidiaCommand // the other graphics card
++    readonly property bool running: appData?.type === "window" || appData?.type === "grouped" && appData.windowCount > 0
+ 
+     property bool isVertical: false
+     property string edge: "top"
+@@ -85,7 +87,7 @@ PanelWindow {
+         }
+     }
+ 
+-    Rectangle {
++    MenuCard {
+         id: menuContainer
+ 
+         x: {
+@@ -117,12 +119,7 @@ PanelWindow {
+             }
+         }
+ 
+-        width: Math.min(400, Math.max(180, menuColumn.implicitWidth + Theme.spacingS * 2))
+-        height: Math.max(60, menuColumn.implicitHeight + Theme.spacingS * 2)
+-        color: Theme.floatingSurface
+-        radius: Theme.cornerRadius
+-        border.color: BlurService.borderColor
+-        border.width: BlurService.borderWidth
++        most: 400
+ 
+         opacity: root.visible ? 1 : 0
+         visible: opacity > 0
+@@ -134,395 +131,117 @@ PanelWindow {
+             }
+         }
+ 
+-        Rectangle {
+-            anchors.fill: parent
+-            anchors.topMargin: 4
+-            anchors.leftMargin: 2
+-            anchors.rightMargin: -2
+-            anchors.bottomMargin: -4
+-            radius: parent.radius
+-            color: Qt.rgba(0, 0, 0, 0.15)
+-            z: -1
+-        }
+-
+-        Column {
+-            id: menuColumn
+-            width: parent.width - Theme.spacingS * 2
+-            anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.top: parent.top
+-            anchors.topMargin: Theme.spacingS
+-            spacing: 1
+-
+-            // Window list for grouped apps
+-            Repeater {
+-                model: {
+-                    if (!root.appData || root.appData.type !== "grouped")
+-                        return [];
+-
+-                    const toplevels = [];
+-                    const allToplevels = CompositorService.isAqueous && AqueousService.available ? CompositorService.sortedToplevels : ToplevelManager.toplevels.values;
+-                    for (let i = 0; i < allToplevels.length; i++) {
+-                        const toplevel = allToplevels[i];
+-                        if (toplevel.appId === root.appData.appId) {
+-                            toplevels.push(toplevel);
+-                        }
+-                    }
+-                    return toplevels;
+-                }
+-
+-                Rectangle {
+-                    implicitWidth: Theme.spacingS + windowTitle.implicitWidth + Theme.spacingXS + (minimizeButton.visible ? minimizeButton.width + 2 : 0) + closeButton.width + Theme.spacingXS
+-                    width: parent.width
+-                    height: 28
+-                    radius: Theme.cornerRadius
+-                    color: windowArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                    StyledText {
+-                        id: windowTitle
+-                        anchors.left: parent.left
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.right: minimizeButton.visible ? minimizeButton.left : closeButton.left
+-                        anchors.rightMargin: Theme.spacingXS
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        text: (modelData && modelData.title) ? modelData.title : I18n.tr("(Unnamed)")
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        color: Theme.surfaceText
+-                        font.weight: Font.Normal
+-                        elide: Text.ElideRight
+-                        wrapMode: Text.NoWrap
+-                    }
+-
+-                    Rectangle {
+-                        id: minimizeButton
+-                        visible: CompositorService.canMinimize(modelData)
+-                        anchors.right: closeButton.left
+-                        anchors.rightMargin: 2
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        width: 20
+-                        height: 20
+-                        radius: 10
+-                        color: minimizeMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : "transparent"
+-
+-                        DankIcon {
+-                            anchors.centerIn: parent
+-                            name: modelData.minimized ? "expand_content" : "minimize"
+-                            size: 12
+-                            color: Theme.surfaceText
+-                        }
+-
+-                        MouseArea {
+-                            id: minimizeMouseArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: {
+-                                if (modelData.minimized) {
+-                                    CompositorService.activateToplevel(modelData);
+-                                } else {
+-                                    modelData.minimized = true;
+-                                }
+-                                root.close();
+-                            }
+-                        }
++        Repeater {
++            model: {
++                if (!root.appData || root.appData.type !== "grouped")
++                    return [];
++
++                const toplevels = [];
++                const allToplevels = CompositorService.isAqueous && AqueousService.available ? CompositorService.sortedToplevels : ToplevelManager.toplevels.values;
++                for (let i = 0; i < allToplevels.length; i++) {
++                    const toplevel = allToplevels[i];
++                    if (toplevel.appId === root.appData.appId) {
++                        toplevels.push(toplevel);
+                     }
+-
+-                    Rectangle {
+-                        id: closeButton
+-                        anchors.right: parent.right
+-                        anchors.rightMargin: Theme.spacingXS
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        width: 20
+-                        height: 20
+-                        radius: 10
+-                        color: closeMouseArea.containsMouse ? Theme.errorPressed : Theme.withAlpha(Theme.errorPressed, 0)
+-
+-                        DankIcon {
+-                            anchors.centerIn: parent
+-                            name: "close"
+-                            size: 12
+-                            color: closeMouseArea.containsMouse ? Theme.error : Theme.surfaceText
+-                        }
+-
+-                        MouseArea {
+-                            id: closeMouseArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: {
+-                                if (modelData && modelData.close) {
+-                                    modelData.close();
+-                                }
+-                                root.close();
+-                            }
+-                        }
+-                    }
+-
+-                    DankRipple {
+-                        id: windowRipple
+-                        rippleColor: Theme.surfaceText
+-                        cornerRadius: Theme.cornerRadius
+-                    }
+-
+-                    MouseArea {
+-                        id: windowArea
+-                        anchors.fill: parent
+-                        anchors.rightMargin: minimizeButton.visible ? 46 : 24
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onPressed: mouse => windowRipple.trigger(mouse.x, mouse.y)
+-                        onClicked: {
+-                            CompositorService.activateToplevel(modelData);
+-                            root.close();
+-                        }
+-                    }
+-                }
+-            }
+-
+-            Rectangle {
+-                visible: {
+-                    if (!root.appData)
+-                        return false;
+-                    if (root.appData.type !== "grouped")
+-                        return false;
+-                    return root.appData.windowCount > 0;
+                 }
+-                width: parent.width
+-                height: 1
+-                color: Theme.outlineHeavy
++                return toplevels;
+             }
+ 
+-            Repeater {
+-                model: root.desktopEntry && root.desktopEntry.actions ? root.desktopEntry.actions : []
+-
+-                Rectangle {
+-                    implicitWidth: Theme.spacingS * 2 + (actionIcon.visible ? actionIcon.width + Theme.spacingXS : 0) + actionLabel.implicitWidth
+-                    width: parent.width
+-                    height: 28
+-                    radius: Theme.cornerRadius
+-                    color: actionArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                    Item {
+-                        id: actionIcon
+-                        anchors.left: parent.left
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        width: 16
+-                        height: 16
+-                        visible: modelData.icon && modelData.icon !== ""
+-
+-                        IconImage {
+-                            anchors.fill: parent
+-                            source: modelData.icon ? Paths.resolveIconPath(modelData.icon) : ""
+-                            smooth: true
+-                            asynchronous: true
+-                            visible: status === Image.Ready
+-                        }
+-                    }
+-
+-                    StyledText {
+-                        id: actionLabel
+-                        anchors.left: actionIcon.visible ? actionIcon.right : parent.left
+-                        anchors.leftMargin: actionIcon.visible ? Theme.spacingXS : Theme.spacingS
+-                        anchors.right: parent.right
+-                        anchors.rightMargin: Theme.spacingS
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        text: modelData.name || ""
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        color: Theme.surfaceText
+-                        font.weight: Font.Normal
+-                        elide: Text.ElideRight
+-                        wrapMode: Text.NoWrap
+-                    }
+-
+-                    DankRipple {
+-                        id: actionRipple
+-                        rippleColor: Theme.surfaceText
+-                        cornerRadius: Theme.cornerRadius
+-                    }
+-
+-                    MouseArea {
+-                        id: actionArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onPressed: mouse => actionRipple.trigger(mouse.x, mouse.y)
+-                        onClicked: {
+-                            if (modelData) {
+-                                SessionService.launchDesktopAction(root.desktopEntry, modelData);
+-                            }
+-                            root.close();
+-                        }
+-                    }
++            Ds.MenuRow {
++                id: win
++                required property var modelData
++                text: modelData?.title || I18n.tr("(Unnamed)")
++                onClicked: {
++                    CompositorService.activateToplevel(modelData);
++                    root.close();
+                 }
+-            }
+ 
+-            Rectangle {
+-                visible: {
+-                    if (!root.desktopEntry?.actions || root.desktopEntry.actions.length === 0) {
+-                        return false;
++                MenuButton {
++                    visible: CompositorService.canMinimize(win.modelData)
++                    name: win.modelData?.minimized ? "expand_content" : "minimize"
++                    onClicked: {
++                        if (win.modelData.minimized)
++                            CompositorService.activateToplevel(win.modelData);
++                        else
++                            win.modelData.minimized = true;
++                        root.close();
+                     }
+-                    return !root.hidePin || (!root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand);
+-                }
+-                width: parent.width
+-                height: 1
+-                color: Theme.outlineHeavy
+-            }
+-
+-            Rectangle {
+-                visible: !root.hidePin
+-                implicitWidth: Theme.spacingS * 2 + pinLabel.implicitWidth
+-                width: parent.width
+-                height: 28
+-                radius: Theme.cornerRadius
+-                color: pinArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                StyledText {
+-                    id: pinLabel
+-                    anchors.left: parent.left
+-                    anchors.leftMargin: Theme.spacingS
+-                    anchors.right: parent.right
+-                    anchors.rightMargin: Theme.spacingS
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    text: root.appData && root.appData.isPinned ? I18n.tr("Unpin from Dock") : I18n.tr("Pin to Dock")
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: Theme.surfaceText
+-                    font.weight: Font.Normal
+-                    elide: Text.ElideRight
+-                    wrapMode: Text.NoWrap
+-                }
+-
+-                DankRipple {
+-                    id: pinRipple
+-                    rippleColor: Theme.surfaceText
+-                    cornerRadius: Theme.cornerRadius
+                 }
+-
+-                MouseArea {
+-                    id: pinArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onPressed: mouse => pinRipple.trigger(mouse.x, mouse.y)
++                MenuButton {
++                    name: "close"
++                    bad: true
+                     onClicked: {
+-                        if (!root.appData) {
+-                            return;
+-                        }
+-                        if (root.appData.isPinned) {
+-                            SessionData.removeBarPinnedApp(root.appData.appId);
+-                        } else {
+-                            SessionData.addBarPinnedApp(root.appData.appId);
+-                        }
++                        win.modelData?.close?.();
+                         root.close();
+                     }
+                 }
+             }
++        }
+ 
+-            Rectangle {
+-                visible: {
+-                    const hasNvidia = !root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand;
+-                    const hasWindow = root.appData && (root.appData.type === "window" || (root.appData.type === "grouped" && root.appData.windowCount > 0));
+-                    const hasPinOption = !root.hidePin;
+-                    const hasContentAbove = hasPinOption || hasNvidia;
+-                    return hasContentAbove && hasWindow;
+-                }
+-                width: parent.width
+-                height: 1
+-                color: Theme.outlineHeavy
+-            }
++        Ds.MenuRow {
++            rule: true
++            visible: root.appData?.type === "grouped" && root.appData.windowCount > 0
++        }
+ 
+-            Rectangle {
+-                visible: !root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand
+-                implicitWidth: Theme.spacingS * 2 + nvidiaLabel.implicitWidth
+-                width: parent.width
+-                height: 28
+-                radius: Theme.cornerRadius
+-                color: nvidiaArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                StyledText {
+-                    id: nvidiaLabel
+-                    anchors.left: parent.left
+-                    anchors.leftMargin: Theme.spacingS
+-                    anchors.right: parent.right
+-                    anchors.rightMargin: Theme.spacingS
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    text: I18n.tr("Launch on dGPU")
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: Theme.surfaceText
+-                    font.weight: Font.Normal
+-                    elide: Text.ElideRight
+-                    wrapMode: Text.NoWrap
+-                }
++        Repeater {
++            model: root.desktopEntry?.actions ?? []
+ 
+-                DankRipple {
+-                    id: nvidiaRipple
+-                    rippleColor: Theme.surfaceText
+-                    cornerRadius: Theme.cornerRadius
++            Ds.MenuRow {
++                required property var modelData
++                text: modelData?.name ?? ""
++                picture: modelData?.icon ? Paths.resolveIconPath(modelData.icon) : ""
++                onClicked: {
++                    if (modelData)
++                        SessionService.launchDesktopAction(root.desktopEntry, modelData);
++                    root.close();
+                 }
++            }
++        }
+ 
+-                MouseArea {
+-                    id: nvidiaArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onPressed: mouse => nvidiaRipple.trigger(mouse.x, mouse.y)
+-                    onClicked: {
+-                        if (root.desktopEntry) {
+-                            SessionService.launchDesktopEntry(root.desktopEntry, true);
+-                        }
+-                        root.close();
+-                    }
+-                }
++        Ds.MenuRow {
++            rule: true
++            visible: root.desktopEntry?.actions?.length > 0 && (!root.hidePin || root.onCard)
++        }
++
++        Ds.MenuRow {
++            visible: !root.hidePin
++            text: root.appData?.isPinned ? I18n.tr("Unpin from Dock") : I18n.tr("Pin to Dock")
++            onClicked: {
++                if (!root.appData)
++                    return;
++                if (root.appData.isPinned)
++                    SessionData.removeBarPinnedApp(root.appData.appId);
++                else
++                    SessionData.addBarPinnedApp(root.appData.appId);
++                root.close();
+             }
++        }
+ 
+-            Rectangle {
+-                visible: root.appData && (root.appData.type === "window" || (root.appData.type === "grouped" && root.appData.windowCount > 0))
+-                implicitWidth: Theme.spacingS * 2 + closeLabel.implicitWidth
+-                width: parent.width
+-                height: 28
+-                radius: Theme.cornerRadius
+-                color: closeArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0)
+-
+-                StyledText {
+-                    id: closeLabel
+-                    anchors.left: parent.left
+-                    anchors.leftMargin: Theme.spacingS
+-                    anchors.right: parent.right
+-                    anchors.rightMargin: Theme.spacingS
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    text: {
+-                        if (root.appData && root.appData.type === "grouped") {
+-                            return I18n.tr("Close All Windows");
+-                        }
+-                        return I18n.tr("Close Window");
+-                    }
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: closeArea.containsMouse ? Theme.error : Theme.surfaceText
+-                    font.weight: Font.Normal
+-                    elide: Text.ElideRight
+-                    wrapMode: Text.NoWrap
+-                }
++        Ds.MenuRow {
++            rule: true
++            visible: root.running && (!root.hidePin || root.onCard)
++        }
+ 
+-                DankRipple {
+-                    id: closeRipple
+-                    rippleColor: Theme.error
+-                    cornerRadius: Theme.cornerRadius
+-                }
++        Ds.MenuRow {
++            visible: root.onCard
++            text: I18n.tr("Launch on dGPU")
++            onClicked: {
++                if (root.desktopEntry)
++                    SessionService.launchDesktopEntry(root.desktopEntry, true);
++                root.close();
++            }
++        }
+ 
+-                MouseArea {
+-                    id: closeArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onPressed: mouse => closeRipple.trigger(mouse.x, mouse.y)
+-                    onClicked: {
+-                        if (root.appData?.type === "window") {
+-                            root.appData?.toplevel?.close();
+-                        } else if (root.appData?.type === "grouped") {
+-                            root.appData?.allWindows?.forEach(window => window.toplevel?.close());
+-                        }
+-                        root.close();
+-                    }
+-                }
++        Ds.MenuRow {
++            visible: root.running
++            bad: true
++            text: root.appData?.type === "grouped" ? I18n.tr("Close All Windows") : I18n.tr("Close Window")
++            onClicked: {
++                if (root.appData?.type === "window")
++                    root.appData?.toplevel?.close();
++                else if (root.appData?.type === "grouped")
++                    root.appData?.allWindows?.forEach(window => window.toplevel?.close());
++                root.close();
+             }
+         }
+     }
+diff --git a/quickshell/Modules/DankBar/Widgets/ClipboardButton.qml b/quickshell/Modules/DankBar/Widgets/ClipboardButton.qml
+index 0b60a25..93a3c94 100644
+--- a/quickshell/Modules/DankBar/Widgets/ClipboardButton.qml
++++ b/quickshell/Modules/DankBar/Widgets/ClipboardButton.qml
+@@ -5,6 +5,7 @@ import qs.Common
+ import qs.Modules.Plugins
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ BasePill {
+     id: root
+@@ -237,7 +238,7 @@ BasePill {
+             onClicked: contextMenuWindow.closeMenu()
+         }
+ 
+-        Rectangle {
++        MenuCard {
+             id: menuContainer
+ 
+             x: {
+@@ -265,12 +266,7 @@ BasePill {
+                 return Math.max(10, contextMenuWindow.anchorPos.y - height);
+             }
+ 
+-            width: Math.min(240, Math.max(170, menuColumn.implicitWidth + Theme.spacingS * 2))
+-            height: Math.max(64, menuColumn.implicitHeight + Theme.spacingS * 2)
+-            color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-            radius: Theme.cornerRadius
+-            border.color: BlurService.borderColor
+-            border.width: BlurService.borderWidth
++            most: 400
+ 
+             opacity: contextMenuWindow.visible ? 1 : 0
+             visible: opacity > 0
+@@ -282,103 +278,21 @@ BasePill {
+                 }
+             }
+ 
+-            Rectangle {
+-                anchors.fill: parent
+-                anchors.topMargin: 4
+-                anchors.leftMargin: 2
+-                anchors.rightMargin: -2
+-                anchors.bottomMargin: -4
+-                radius: parent.radius
+-                color: Qt.rgba(0, 0, 0, 0.15)
+-                z: -1
+-            }
+-
+-            Column {
+-                id: menuColumn
+-                width: parent.width - Theme.spacingS * 2
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                anchors.top: parent.top
+-                anchors.topMargin: Theme.spacingS
+-                spacing: 1
+-
+-                Rectangle {
+-                    id: clearAllItem
+-                    width: parent.width
+-                    height: 30
+-                    radius: Theme.cornerRadius
+-                    color: clearAllArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                    Row {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.rightMargin: Theme.spacingS
+-                        spacing: Theme.spacingS
+-
+-                        DankIcon {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            name: "delete_sweep"
+-                            size: 16
+-                            color: Theme.surfaceText
+-                        }
+-
+-                        StyledText {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            text: I18n.tr("Clear All")
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            color: Theme.surfaceText
+-                        }
+-                    }
+-
+-                    MouseArea {
+-                        id: clearAllArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onClicked: {
+-                            contextMenuWindow.closeMenu();
+-                            root.clearAllRequested();
+-                        }
+-                    }
++            Ds.MenuRow {
++                icon: "delete_sweep"
++                text: I18n.tr("Clear All")
++                onClicked: {
++                    contextMenuWindow.closeMenu();
++                    root.clearAllRequested();
+                 }
++            }
+ 
+-                Rectangle {
+-                    id: savedItemsItem
+-                    width: parent.width
+-                    height: 30
+-                    radius: Theme.cornerRadius
+-                    color: savedItemsArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                    Row {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.rightMargin: Theme.spacingS
+-                        spacing: Theme.spacingS
+-
+-                        DankIcon {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            name: "push_pin"
+-                            size: 16
+-                            color: Theme.surfaceText
+-                        }
+-
+-                        StyledText {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            text: I18n.tr("Show Saved Items")
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            color: Theme.surfaceText
+-                        }
+-                    }
+-
+-                    MouseArea {
+-                        id: savedItemsArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onClicked: {
+-                            contextMenuWindow.closeMenu();
+-                            root.showSavedItemsRequested();
+-                        }
+-                    }
++            Ds.MenuRow {
++                icon: "push_pin"
++                text: I18n.tr("Show Saved Items")
++                onClicked: {
++                    contextMenuWindow.closeMenu();
++                    root.showSavedItemsRequested();
+                 }
+             }
+         }
+diff --git a/quickshell/Modules/DankBar/Widgets/FocusedWindowContextMenu.qml b/quickshell/Modules/DankBar/Widgets/FocusedWindowContextMenu.qml
+index 776aa57..77c8cff 100644
+--- a/quickshell/Modules/DankBar/Widgets/FocusedWindowContextMenu.qml
++++ b/quickshell/Modules/DankBar/Widgets/FocusedWindowContextMenu.qml
+@@ -4,6 +4,7 @@ import Quickshell.Widgets
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ DankPopout {
+     id: root
+@@ -173,106 +174,23 @@ DankPopout {
+                     }
+                 }
+ 
+-                Rectangle {
+-                    width: parent.width
+-                    height: 1
+-                    color: Theme.outlineVariant
++                Ds.MenuRow {
++                    rule: true
+                 }
+ 
+-                Item {
++                Ds.MenuRow {
+                     visible: CompositorService.isNiri || CompositorService.isHyprland || CompositorService.isMango
+-                    width: parent.width
+-                    height: 32
+-
+-                    Rectangle {
+-                        anchors.fill: parent
+-                        radius: Theme.cornerRadius
+-                        color: ruleArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-                    }
+-
+-                    Row {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Theme.spacingS
+-                        spacing: Theme.spacingS
+-
+-                        DankIcon {
+-                            name: "rule"
+-                            size: 16
+-                            color: Theme.surfaceText
+-                            anchors.verticalCenter: parent.verticalCenter
+-                        }
+-
+-                        StyledText {
+-                            text: I18n.tr("Add Window Rule")
+-                            color: Theme.surfaceText
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            anchors.verticalCenter: parent.verticalCenter
+-                        }
+-                    }
+-
+-                    DankRipple {
+-                        id: ruleRipple
+-                        anchors.fill: parent
+-                        rippleColor: Theme.surfaceText
+-                        cornerRadius: Theme.cornerRadius
+-                    }
+-
+-                    MouseArea {
+-                        id: ruleArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onPressed: mouse => ruleRipple.trigger(mouse.x, mouse.y)
+-                        onClicked: root.addWindowRule()
+-                    }
++                    icon: "rule"
++                    text: I18n.tr("Add Window Rule")
++                    onClicked: root.addWindowRule()
+                 }
+ 
+-                Item {
+-                    width: parent.width
+-                    height: 32
+-
+-                    Rectangle {
+-                        anchors.fill: parent
+-                        radius: Theme.cornerRadius
+-                        color: killArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0)
+-                    }
+-
+-                    Row {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Theme.spacingS
+-                        spacing: Theme.spacingS
+-
+-                        DankIcon {
+-                            name: "close"
+-                            size: 16
+-                            color: Theme.error
+-                            anchors.verticalCenter: parent.verticalCenter
+-                        }
+-
+-                        StyledText {
+-                            text: I18n.tr("Kill Process")
+-                            color: Theme.error
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            anchors.verticalCenter: parent.verticalCenter
+-                        }
+-                    }
+-
+-                    DankRipple {
+-                        id: killRipple
+-                        anchors.fill: parent
+-                        rippleColor: Theme.error
+-                        cornerRadius: Theme.cornerRadius
+-                    }
+-
+-                    MouseArea {
+-                        id: killArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        enabled: root.pid > 0
+-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+-                        onPressed: mouse => killRipple.trigger(mouse.x, mouse.y)
+-                        onClicked: root.killWindow()
+-                    }
++                Ds.MenuRow {
++                    enabled: root.pid > 0
++                    icon: "close"
++                    bad: true
++                    text: I18n.tr("Kill Process")
++                    onClicked: root.killWindow()
+                 }
+             }
+         }
+diff --git a/quickshell/Modules/DankBar/Widgets/NotepadButton.qml b/quickshell/Modules/DankBar/Widgets/NotepadButton.qml
+index 217bc64..00cf9fe 100644
+--- a/quickshell/Modules/DankBar/Widgets/NotepadButton.qml
++++ b/quickshell/Modules/DankBar/Widgets/NotepadButton.qml
+@@ -6,6 +6,7 @@ import qs.Common
+ import qs.Modules.Plugins
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ BasePill {
+     id: root
+@@ -242,7 +243,7 @@ BasePill {
+             onClicked: contextMenuWindow.closeMenu()
+         }
+ 
+-        Rectangle {
++        MenuCard {
+             id: menuContainer
+             z: 1
+ 
+@@ -271,12 +272,7 @@ BasePill {
+                 return Math.max(10, contextMenuWindow.anchorPos.y - height);
+             }
+ 
+-            width: Math.min(260, Math.max(180, menuColumn.implicitWidth + Theme.spacingS * 2))
+-            height: Math.max(60, menuColumn.implicitHeight + Theme.spacingS * 2)
+-            color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-            radius: Theme.cornerRadius
+-            border.color: BlurService.borderColor
+-            border.width: BlurService.borderWidth
++            most: 400
+ 
+             opacity: contextMenuWindow.visible ? 1 : 0
+             visible: opacity > 0
+@@ -288,109 +284,26 @@ BasePill {
+                 }
+             }
+ 
+-            Rectangle {
+-                anchors.fill: parent
+-                anchors.topMargin: 4
+-                anchors.leftMargin: 2
+-                anchors.rightMargin: -2
+-                anchors.bottomMargin: -4
+-                radius: parent.radius
+-                color: Qt.rgba(0, 0, 0, 0.15)
+-                z: -1
+-            }
++            Repeater {
++                model: root.savedTabEntries
+ 
+-            Column {
+-                id: menuColumn
+-                width: parent.width - Theme.spacingS * 2
+-                anchors.horizontalCenter: parent.horizontalCenter
+-                anchors.top: parent.top
+-                anchors.topMargin: Theme.spacingS
+-                spacing: 1
+-
+-                Repeater {
+-                    model: root.savedTabEntries
+-
+-                    Rectangle {
+-                        required property var modelData
+-
+-                        width: parent.width
+-                        height: 30
+-                        radius: Theme.cornerRadius
+-                        color: tabArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                        Row {
+-                            anchors.fill: parent
+-                            anchors.leftMargin: Theme.spacingS
+-                            anchors.rightMargin: Theme.spacingS
+-                            spacing: Theme.spacingS
+-
+-                            DankIcon {
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                name: "description"
+-                                size: 16
+-                                color: Theme.surfaceText
+-                            }
+-
+-                            StyledText {
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                text: modelData.tab?.title || I18n.tr("Saved Note")
+-                                font.pixelSize: Theme.fontSizeSmall
+-                                color: Theme.surfaceText
+-                                elide: Text.ElideRight
+-                                maximumLineCount: 1
+-                            }
+-                        }
+-
+-                        MouseArea {
+-                            id: tabArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: {
+-                                contextMenuWindow.closeMenu();
+-                                root.openTabByIndex(modelData.index);
+-                            }
+-                        }
++                Ds.MenuRow {
++                    required property var modelData
++                    icon: "description"
++                    text: modelData.tab?.title || I18n.tr("Saved Note")
++                    onClicked: {
++                        contextMenuWindow.closeMenu();
++                        root.openTabByIndex(modelData.index);
+                     }
+                 }
++            }
+ 
+-                Rectangle {
+-                    width: parent.width
+-                    height: 30
+-                    radius: Theme.cornerRadius
+-                    color: newNoteArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                    Row {
+-                        anchors.fill: parent
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.rightMargin: Theme.spacingS
+-                        spacing: Theme.spacingS
+-
+-                        DankIcon {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            name: "add"
+-                            size: 16
+-                            color: Theme.surfaceText
+-                        }
+-
+-                        StyledText {
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            text: I18n.tr("Open a new note")
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            color: Theme.surfaceText
+-                        }
+-                    }
+-
+-                    MouseArea {
+-                        id: newNoteArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onClicked: {
+-                            contextMenuWindow.closeMenu();
+-                            root.openNewNote();
+-                        }
+-                    }
++            Ds.MenuRow {
++                icon: "add"
++                text: I18n.tr("Open a new note")
++                onClicked: {
++                    contextMenuWindow.closeMenu();
++                    root.openNewNote();
+                 }
+             }
+         }
+diff --git a/quickshell/Modules/DankBar/Widgets/RunningApps.qml b/quickshell/Modules/DankBar/Widgets/RunningApps.qml
+index e3baac0..6994fbd 100644
+--- a/quickshell/Modules/DankBar/Widgets/RunningApps.qml
++++ b/quickshell/Modules/DankBar/Widgets/RunningApps.qml
+@@ -8,6 +8,7 @@ import qs.Common
+ import qs.Modules.Plugins
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ BasePill {
+     id: root
+@@ -857,7 +858,7 @@ BasePill {
+                 onClicked: contextMenuWindow.close()
+             }
+ 
+-            Rectangle {
++            MenuCard {
+                 id: contextMenuRect
+                 x: {
+                     if (contextMenuWindow.isVertical) {
+@@ -883,79 +884,27 @@ BasePill {
+                         return contextMenuWindow.anchorPos.y;
+                     }
+                 }
+-                width: 120
+-                height: menuColumn.height + Theme.spacingXS * 2
+-                color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-                radius: Theme.cornerRadius
+-                border.width: BlurService.borderWidth
+-                border.color: BlurService.borderColor
+-
+-                Column {
+-                    id: menuColumn
+-                    anchors.horizontalCenter: parent.horizontalCenter
+-                    anchors.top: parent.top
+-                    anchors.topMargin: Theme.spacingXS
+-                    width: parent.width - Theme.spacingXS * 2
+-                    spacing: 1
+ 
+-                    Rectangle {
+-                        visible: CompositorService.canMinimize(contextMenuWindow.currentWindow)
+-                        width: parent.width
+-                        height: 28
+-                        radius: Theme.cornerRadius
+-                        color: minimizeMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : "transparent"
+-
+-                        StyledText {
+-                            anchors.centerIn: parent
+-                            text: contextMenuWindow.currentWindow?.minimized ? I18n.tr("Restore") : I18n.tr("Minimize")
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            color: Theme.widgetTextColor
+-                        }
+-
+-                        MouseArea {
+-                            id: minimizeMouseArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: {
+-                                const targetWindow = contextMenuWindow.currentWindow;
+-                                if (targetWindow) {
+-                                    if (targetWindow.minimized) {
+-                                        CompositorService.activateToplevel(targetWindow);
+-                                    } else {
+-                                        targetWindow.minimized = true;
+-                                    }
+-                                }
+-                                contextMenuWindow.close();
+-                            }
++                Ds.MenuRow {
++                    visible: CompositorService.canMinimize(contextMenuWindow.currentWindow)
++                    text: contextMenuWindow.currentWindow?.minimized ? I18n.tr("Restore") : I18n.tr("Minimize")
++                    onClicked: {
++                        const targetWindow = contextMenuWindow.currentWindow;
++                        if (targetWindow) {
++                            if (targetWindow.minimized)
++                                CompositorService.activateToplevel(targetWindow);
++                            else
++                                targetWindow.minimized = true;
+                         }
++                        contextMenuWindow.close();
+                     }
++                }
+ 
+-                    Rectangle {
+-                        width: parent.width
+-                        height: 28
+-                        radius: Theme.cornerRadius
+-                        color: closeMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : "transparent"
+-
+-                        StyledText {
+-                            anchors.centerIn: parent
+-                            text: I18n.tr("Close")
+-                            font.pixelSize: Theme.fontSizeSmall
+-                            color: Theme.widgetTextColor
+-                        }
+-
+-                        MouseArea {
+-                            id: closeMouseArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: Qt.PointingHandCursor
+-                            onClicked: {
+-                                if (contextMenuWindow.currentWindow) {
+-                                    contextMenuWindow.currentWindow.close();
+-                                }
+-                                contextMenuWindow.close();
+-                            }
+-                        }
++                Ds.MenuRow {
++                    text: I18n.tr("Close")
++                    onClicked: {
++                        contextMenuWindow.currentWindow?.close();
++                        contextMenuWindow.close();
+                     }
+                 }
+             }
+diff --git a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
+index a2e4023..7db6cb3 100644
+--- a/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
++++ b/quickshell/Modules/DankBar/Widgets/SystemTrayBar.qml
+@@ -1,14 +1,15 @@
+ import QtQuick
+ import QtQuick.Effects
+-import QtQuick.Layouts
+ import Quickshell
+ import Quickshell.Services.SystemTray
+ import Quickshell.Wayland
+ import Quickshell.Widgets
++import qs.DankCommon.Common
+ import qs.Common
+ import qs.Modules.Plugins
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ BasePill {
+     id: root
+@@ -1809,12 +1810,8 @@ BasePill {
+                 Item {
+                     id: trayMenuContainer
+ 
+-                    readonly property real rawWidth: Math.min(500, Math.max(250, menuColumn.implicitWidth + Theme.spacingS * 2))
+-                    readonly property real rawHeight: {
+-                        const desiredHeight = Math.max(40, menuColumn.implicitHeight + Theme.spacingS * 2);
+-                        const maxHeight = Math.max(40, menuWindow.maskHeight - 20);
+-                        return Math.min(desiredHeight, maxHeight);
+-                    }
++                    readonly property real rawWidth: trayMenu.implicitWidth
++                    readonly property real rawHeight: trayMenu.implicitHeight
+ 
+                     readonly property real alignedWidth: Theme.px(rawWidth, menuWindow.dpr)
+                     readonly property real alignedHeight: Theme.px(rawHeight, menuWindow.dpr)
+@@ -1904,248 +1901,83 @@ BasePill {
+                         }
+                     }
+ 
+-                    DankFlickable {
+-                        id: menuFlickable
++                    Ds.MenuList {
++                        id: trayMenu
+                         anchors.fill: parent
+-                        anchors.margins: Theme.spacingS
+-                        contentWidth: width
+-                        contentHeight: menuColumn.implicitHeight
+-                        clip: true
+-                        interactive: contentHeight > height
+-
+-                        Column {
+-                            id: menuColumn
+-
+-                            width: menuFlickable.width
+-                            spacing: 1
+-
+-                            Rectangle {
+-                                visible: entryStack.count === 0
+-                                width: parent.width
+-                                height: 28
+-                                radius: Theme.cornerRadius
+-                                color: visibilityToggleArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(Theme.surfaceContainer, 0)
+-
+-                                StyledText {
+-                                    anchors.left: parent.left
+-                                    anchors.leftMargin: Theme.spacingS
+-                                    anchors.verticalCenter: parent.verticalCenter
+-                                    text: {
+-                                        const itemTitle = menuRoot.trayItem?.tooltipTitle || menuRoot.trayItem?.id || I18n.tr("Unknown");
+-                                        if (root.isAutoOverflowTrayItem(menuRoot.trayItem))
+-                                            return itemTitle + " · " + I18n.tr("Keep in Bar");
+-                                        return itemTitle;
+-                                    }
+-                                    font.pixelSize: Theme.fontSizeSmall
+-                                    color: Theme.surfaceTextMedium
+-                                    elide: Text.ElideMiddle
+-                                    wrapMode: Text.NoWrap
+-                                    maximumLineCount: 1
+-                                    width: parent.width - Theme.spacingS * 2 - (Theme.iconSizeSmall + Theme.spacingS)
+-                                }
+-
+-                                DankIcon {
+-                                    anchors.right: parent.right
+-                                    anchors.rightMargin: Theme.spacingS
+-                                    anchors.verticalCenter: parent.verticalCenter
+-                                    name: {
+-                                        if (root.isAutoOverflowTrayItem(menuRoot.trayItem))
+-                                            return "push_pin";
+-                                        return root.isManualHiddenTrayItem(menuRoot.trayItem) ? "visibility" : "visibility_off";
+-                                    }
+-                                    size: Theme.iconSizeSmall
+-                                    color: Theme.barInk(root.section, Theme.widgetTextColor)
+-                                }
++                        most: 500
++                        tallest: Math.max(40, menuWindow.maskHeight - 20)
+ 
+-                                MouseArea {
+-                                    id: visibilityToggleArea
+-                                    anchors.fill: parent
+-                                    hoverEnabled: true
+-                                    cursorShape: Qt.PointingHandCursor
+-                                    onClicked: {
+-                                        const itemKey = root.getTrayItemKey(menuRoot.trayItem);
+-                                        if (!itemKey)
+-                                            return;
+-                                        if (root.isAutoOverflowTrayItem(menuRoot.trayItem)) {
+-                                            root.promoteTrayItemToBar(menuRoot.trayItem);
+-                                        } else if (root.isManualHiddenTrayItem(menuRoot.trayItem)) {
+-                                            SessionData.showTrayId(itemKey);
+-                                        } else {
+-                                            SessionData.hideTrayId(itemKey);
+-                                        }
+-                                        menuRoot.close();
+-                                    }
+-                                }
++                        Ds.MenuRow {
++                            visible: entryStack.count === 0
++                            soft: true
++                            cut: Text.ElideMiddle
++                            text: {
++                                const itemTitle = menuRoot.trayItem?.tooltipTitle || menuRoot.trayItem?.id || I18n.tr("Unknown");
++                                return root.isAutoOverflowTrayItem(menuRoot.trayItem) ? itemTitle + " · " + I18n.tr("Keep in Bar") : itemTitle;
+                             }
+-
+-                            Rectangle {
+-                                visible: entryStack.count === 0
+-                                width: parent.width
+-                                height: 1
+-                                color: Theme.outlineHeavy
++                            onClicked: {
++                                const itemKey = root.getTrayItemKey(menuRoot.trayItem);
++                                if (!itemKey)
++                                    return;
++                                if (root.isAutoOverflowTrayItem(menuRoot.trayItem))
++                                    root.promoteTrayItemToBar(menuRoot.trayItem);
++                                else if (root.isManualHiddenTrayItem(menuRoot.trayItem))
++                                    SessionData.showTrayId(itemKey);
++                                else
++                                    SessionData.hideTrayId(itemKey);
++                                menuRoot.close();
+                             }
+ 
+-                            Rectangle {
+-                                visible: entryStack.count > 0
+-                                width: parent.width
+-                                height: 28
+-                                radius: Theme.cornerRadius
+-                                color: backArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(Theme.surfaceContainer, 0)
+-
+-                                Row {
+-                                    anchors.left: parent.left
+-                                    anchors.leftMargin: Theme.spacingS
+-                                    anchors.verticalCenter: parent.verticalCenter
+-                                    spacing: Theme.spacingXS
+-
+-                                    DankIcon {
+-                                        name: "arrow_back"
+-                                        size: Theme.iconSizeSmall
+-                                        color: Theme.barInk(root.section, Theme.widgetTextColor)
+-                                        anchors.verticalCenter: parent.verticalCenter
+-                                    }
+-
+-                                    StyledText {
+-                                        text: I18n.tr("Back")
+-                                        font.pixelSize: Theme.fontSizeSmall
+-                                        color: Theme.barInk(root.section, Theme.widgetTextColor)
+-                                        anchors.verticalCenter: parent.verticalCenter
+-                                    }
+-                                }
+-
+-                                MouseArea {
+-                                    id: backArea
+-                                    anchors.fill: parent
+-                                    hoverEnabled: true
+-                                    cursorShape: Qt.PointingHandCursor
+-                                    onClicked: menuRoot.goBack()
+-                                }
+-                            }
+-
+-                            Rectangle {
+-                                visible: entryStack.count > 0
+-                                width: parent.width
+-                                height: 1
+-                                color: Theme.outlineHeavy
++                            DankIcon {
++                                name: root.isAutoOverflowTrayItem(menuRoot.trayItem) ? "push_pin" : root.isManualHiddenTrayItem(menuRoot.trayItem) ? "visibility" : "visibility_off"
++                                size: Tokens.menuIcon
++                                color: Theme.surfaceVariantText
+                             }
++                        }
+ 
+-                            Repeater {
+-                                model: entryStack.count ? (subOpener.children ? subOpener.children : (menuRoot.topEntry()?.children || [])) : rootOpener.children
+-
+-                                Rectangle {
+-                                    property var menuEntry: modelData
++                        Ds.MenuRow {
++                            visible: entryStack.count > 0
++                            icon: "arrow_back"
++                            text: I18n.tr("Back")
++                            onClicked: menuRoot.goBack()
++                        }
+ 
+-                                    width: menuColumn.width
+-                                    height: menuEntry?.isSeparator ? 1 : 28
+-                                    radius: menuEntry?.isSeparator ? 0 : Theme.cornerRadius
+-                                    color: {
+-                                        if (menuEntry?.isSeparator)
+-                                            return Theme.outlineHeavy;
+-                                        return itemArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(Theme.surfaceContainer, 0);
+-                                    }
++                        Ds.MenuRow {
++                            rule: true
++                        }
+ 
+-                                    MouseArea {
+-                                        id: itemArea
+-                                        anchors.fill: parent
+-                                        hoverEnabled: true
+-                                        enabled: !menuEntry?.isSeparator && (menuEntry?.enabled !== false)
+-                                        cursorShape: Qt.PointingHandCursor
+-
+-                                        onClicked: {
+-                                            if (!menuEntry || menuEntry.isSeparator)
+-                                                return;
+-                                            if (menuEntry.hasChildren) {
+-                                                menuRoot.showSubMenu(menuEntry);
+-                                                return;
+-                                            }
+-
+-                                            if (typeof menuEntry.activate === "function") {
+-                                                menuEntry.activate();
+-                                            } else if (typeof menuEntry.triggered === "function") {
+-                                                menuEntry.triggered();
+-                                            }
+-                                            pendingActionCloseTimer.restart();
+-                                        }
++                        Repeater {
++                            model: entryStack.count ? (subOpener.children ? subOpener.children : (menuRoot.topEntry()?.children || [])) : rootOpener.children
++
++                            Ds.MenuRow {
++                                id: entryRow
++                                required property var modelData
++                                readonly property bool ticked: modelData?.checkState === 2
++                                rule: modelData?.isSeparator ?? false
++                                enabled: modelData?.enabled !== false
++                                // 1 = a box to tick, 2 = one of several
++                                icon: modelData?.buttonType === 1 ? (ticked ? "check_box" : "check_box_outline_blank") : modelData?.buttonType === 2 ? (ticked ? "radio_button_checked" : "radio_button_unchecked") : ""
++                                picture: icon ? "" : modelData?.icon ?? ""
++                                text: modelData?.text ?? ""
++                                onClicked: {
++                                    if (!modelData)
++                                        return;
++                                    if (modelData.hasChildren) {
++                                        menuRoot.showSubMenu(modelData);
++                                        return;
+                                     }
++                                    if (typeof modelData.activate === "function")
++                                        modelData.activate();
++                                    else if (typeof modelData.triggered === "function")
++                                        modelData.triggered();
++                                    pendingActionCloseTimer.restart();
++                                }
+ 
+-                                    RowLayout {
+-                                        anchors.left: parent.left
+-                                        anchors.leftMargin: Theme.spacingS
+-                                        anchors.right: parent.right
+-                                        anchors.rightMargin: Theme.spacingS
+-                                        anchors.verticalCenter: parent.verticalCenter
+-                                        spacing: Theme.spacingXS
+-                                        visible: !menuEntry?.isSeparator
+-
+-                                        Rectangle {
+-                                            Layout.preferredWidth: Theme.iconSizeSmall
+-                                            Layout.preferredHeight: Theme.iconSizeSmall
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                            visible: menuEntry?.buttonType !== undefined && menuEntry.buttonType !== 0
+-                                            radius: menuEntry?.buttonType === 2 ? width / 2 : 2
+-                                            border.width: 1
+-                                            border.color: Theme.outline
+-                                            color: "transparent"
+-
+-                                            Rectangle {
+-                                                anchors.centerIn: parent
+-                                                width: parent.width - 6
+-                                                height: parent.height - 6
+-                                                radius: parent.radius - 3
+-                                                color: Theme.primary
+-                                                visible: menuEntry?.checkState === 2
+-                                            }
+-
+-                                            DankIcon {
+-                                                anchors.centerIn: parent
+-                                                name: "check"
+-                                                size: Theme.iconSizeSmall - 6
+-                                                color: Theme.primaryText
+-                                                visible: menuEntry?.buttonType === 1 && menuEntry?.checkState === 2
+-                                            }
+-                                        }
+-
+-                                        Item {
+-                                            Layout.preferredWidth: Theme.iconSizeSmall
+-                                            Layout.preferredHeight: Theme.iconSizeSmall
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                            visible: (menuEntry?.icon ?? "") !== ""
+-
+-                                            Image {
+-                                                anchors.fill: parent
+-                                                source: menuEntry?.icon || ""
+-                                                sourceSize.width: Theme.iconSizeSmall
+-                                                sourceSize.height: Theme.iconSizeSmall
+-                                                fillMode: Image.PreserveAspectFit
+-                                                smooth: true
+-                                            }
+-                                        }
+-
+-                                        StyledText {
+-                                            text: menuEntry?.text || ""
+-                                            font.pixelSize: Theme.fontSizeSmall
+-                                            color: (menuEntry?.enabled !== false) ? Theme.surfaceText : Theme.surfaceTextMedium
+-                                            elide: Text.ElideRight
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                            Layout.fillWidth: true
+-                                            Layout.minimumWidth: 0
+-                                            wrapMode: Text.NoWrap
+-                                        }
+-
+-                                        Item {
+-                                            Layout.preferredWidth: Theme.iconSizeSmall
+-                                            Layout.preferredHeight: Theme.iconSizeSmall
+-                                            Layout.alignment: Qt.AlignVCenter
+-                                            visible: menuEntry?.hasChildren ?? false
+-
+-                                            DankIcon {
+-                                                anchors.centerIn: parent
+-                                                name: "chevron_right"
+-                                                size: Theme.iconSizeSmall - 2
+-                                                color: Theme.barInk(root.section, Theme.widgetTextColor)
+-                                            }
+-                                        }
+-                                    }
++                                DankIcon {
++                                    visible: entryRow.modelData?.hasChildren ?? false
++                                    name: "chevron_right"
++                                    size: Tokens.menuIcon
++                                    color: Theme.surfaceVariantText
+                                 }
+                             }
+                         }
+diff --git a/quickshell/Modules/Dock/DockContextMenu.qml b/quickshell/Modules/Dock/DockContextMenu.qml
+index 8b2351e..dd9ac23 100644
+--- a/quickshell/Modules/Dock/DockContextMenu.qml
++++ b/quickshell/Modules/Dock/DockContextMenu.qml
+@@ -1,8 +1,8 @@
+ import QtQuick
+-import Quickshell.Widgets
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ DockContextMenuBase {
+     id: root
+@@ -13,6 +13,9 @@ DockContextMenuBase {
+     property var dockApps: null
+     readonly property bool isDmsWindow: appData?.appId === "org.quickshell" || appData?.appId === "com.danklinux.dms"
+ 
++    readonly property bool onCard: !isDmsWindow && !!desktopEntry && !!SessionService.nvidiaCommand // the other graphics card
++    readonly property bool running: appData?.type === "window" || appData?.type === "grouped" && appData.windowCount > 0
++
+     layerNamespace: "dms:dock-context-menu"
+ 
+     function showForButton(button, data, dockHeight, hidePinOption, entry, dockScreen, parentDockApps) {
+@@ -30,386 +33,104 @@ DockContextMenuBase {
+             return (root.appData.allWindows || []).map(w => w.toplevel).filter(t => t != null);
+         }
+ 
+-        Rectangle {
+-            implicitWidth: Theme.spacingS + windowTitle.implicitWidth + Theme.spacingXS + (minimizeButton.visible ? minimizeButton.width + 2 : 0) + closeButton.width + Theme.spacingXS
+-            width: parent.width
+-            height: 28
+-            radius: Theme.cornerRadius
+-            color: windowArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-            StyledText {
+-                id: windowTitle
+-                anchors.left: parent.left
+-                anchors.leftMargin: Theme.spacingS
+-                anchors.right: minimizeButton.visible ? minimizeButton.left : closeButton.left
+-                anchors.rightMargin: Theme.spacingXS
+-                anchors.verticalCenter: parent.verticalCenter
+-                text: (modelData && modelData.title) ? modelData.title : I18n.tr("(Unnamed)")
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                font.weight: Font.Normal
+-                elide: Text.ElideRight
+-                wrapMode: Text.NoWrap
+-            }
+-
+-            Rectangle {
+-                id: minimizeButton
+-                visible: CompositorService.canMinimize(modelData)
+-                anchors.right: closeButton.left
+-                anchors.rightMargin: 2
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: 20
+-                height: 20
+-                radius: 10
+-                color: minimizeMouseArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : "transparent"
+-
+-                DankIcon {
+-                    anchors.centerIn: parent
+-                    name: modelData.minimized ? "expand_content" : "minimize"
+-                    size: 12
+-                    color: Theme.surfaceText
+-                }
+-
+-                MouseArea {
+-                    id: minimizeMouseArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onClicked: {
+-                        if (modelData.minimized) {
+-                            CompositorService.activateToplevel(modelData);
+-                        } else {
+-                            modelData.minimized = true;
+-                        }
+-                        root.close();
+-                    }
+-                }
+-            }
+-
+-            Rectangle {
+-                id: closeButton
+-                anchors.right: parent.right
+-                anchors.rightMargin: Theme.spacingXS
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: 20
+-                height: 20
+-                radius: 10
+-                color: closeMouseArea.containsMouse ? Theme.errorPressed : Theme.withAlpha(Theme.errorPressed, 0)
+-
+-                DankIcon {
+-                    anchors.centerIn: parent
+-                    name: "close"
+-                    size: 12
+-                    color: closeMouseArea.containsMouse ? Theme.error : Theme.surfaceText
+-                }
+-
+-                MouseArea {
+-                    id: closeMouseArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onClicked: {
+-                        if (modelData && modelData.close) {
+-                            modelData.close();
+-                        }
+-                        root.close();
+-                    }
+-                }
+-            }
+-
+-            DankRipple {
+-                id: windowRipple
+-                rippleColor: Theme.surfaceText
+-                cornerRadius: Theme.cornerRadius
++        Ds.MenuRow {
++            id: win
++            required property var modelData
++            text: modelData?.title || I18n.tr("(Unnamed)")
++            onClicked: {
++                CompositorService.activateToplevel(modelData);
++                root.close();
+             }
+ 
+-            MouseArea {
+-                id: windowArea
+-                anchors.fill: parent
+-                anchors.rightMargin: minimizeButton.visible ? 46 : 24
+-                hoverEnabled: true
+-                cursorShape: Qt.PointingHandCursor
+-                onPressed: mouse => windowRipple.trigger(mouse.x, mouse.y)
++            MenuButton {
++                visible: CompositorService.canMinimize(win.modelData)
++                name: win.modelData?.minimized ? "expand_content" : "minimize"
+                 onClicked: {
+-                    CompositorService.activateToplevel(modelData);
++                    if (win.modelData.minimized)
++                        CompositorService.activateToplevel(win.modelData);
++                    else
++                        win.modelData.minimized = true;
+                     root.close();
+                 }
+             }
+-        }
+-    }
+-
+-    Rectangle {
+-        visible: {
+-            if (!root.appData)
+-                return false;
+-            if (root.appData.type !== "grouped")
+-                return false;
+-            return root.appData.windowCount > 0;
+-        }
+-        width: parent.width
+-        height: 1
+-        color: Theme.outlineHeavy
+-    }
+-
+-    Repeater {
+-        model: root.desktopEntry && root.desktopEntry.actions ? root.desktopEntry.actions : []
+-
+-        Rectangle {
+-            implicitWidth: Theme.spacingS * 2 + (actionIcon.visible ? actionIcon.width + Theme.spacingXS : 0) + actionLabel.implicitWidth
+-            width: parent.width
+-            height: 28
+-            radius: Theme.cornerRadius
+-            color: actionArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-            Item {
+-                id: actionIcon
+-                anchors.left: parent.left
+-                anchors.leftMargin: Theme.spacingS
+-                anchors.verticalCenter: parent.verticalCenter
+-                width: 16
+-                height: 16
+-                visible: modelData.icon && modelData.icon !== ""
+-
+-                IconImage {
+-                    anchors.fill: parent
+-                    source: modelData.icon ? Paths.resolveIconPath(modelData.icon) : ""
+-                    smooth: true
+-                    asynchronous: true
+-                    visible: status === Image.Ready
+-                }
+-            }
+-
+-            StyledText {
+-                id: actionLabel
+-                anchors.left: actionIcon.visible ? actionIcon.right : parent.left
+-                anchors.leftMargin: actionIcon.visible ? Theme.spacingXS : Theme.spacingS
+-                anchors.right: parent.right
+-                anchors.rightMargin: Theme.spacingS
+-                anchors.verticalCenter: parent.verticalCenter
+-                text: modelData.name || ""
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                font.weight: Font.Normal
+-                elide: Text.ElideRight
+-                wrapMode: Text.NoWrap
+-            }
+-
+-            DankRipple {
+-                id: actionRipple
+-                rippleColor: Theme.surfaceText
+-                cornerRadius: Theme.cornerRadius
+-            }
+-
+-            MouseArea {
+-                id: actionArea
+-                anchors.fill: parent
+-                hoverEnabled: true
+-                cursorShape: Qt.PointingHandCursor
+-                onPressed: mouse => actionRipple.trigger(mouse.x, mouse.y)
++            MenuButton {
++                name: "close"
++                bad: true
+                 onClicked: {
+-                    if (modelData) {
+-                        SessionService.launchDesktopAction(root.desktopEntry, modelData);
+-                    }
++                    win.modelData?.close?.();
+                     root.close();
+                 }
+             }
+         }
+     }
+ 
+-    Rectangle {
+-        visible: {
+-            if (!root.desktopEntry?.actions || root.desktopEntry.actions.length === 0) {
+-                return false;
+-            }
+-            return !root.hidePin || (!root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand);
+-        }
+-        width: parent.width
+-        height: 1
+-        color: Theme.outlineHeavy
++    Ds.MenuRow {
++        rule: true
++        visible: root.appData?.type === "grouped" && root.appData.windowCount > 0
+     }
+ 
+-    Rectangle {
+-        visible: !root.hidePin
+-        implicitWidth: Theme.spacingS * 2 + pinIcon.width + Theme.spacingXS + pinLabel.implicitWidth
+-        width: parent.width
+-        height: 28
+-        radius: Theme.cornerRadius
+-        color: pinArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-        DankIcon {
+-            id: pinIcon
+-            anchors.left: parent.left
+-            anchors.leftMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            name: root.appData && root.appData.isPinned ? "keep_off" : "push_pin"
+-            size: 14
+-            color: Theme.surfaceText
+-            opacity: 0.7
+-        }
+-
+-        StyledText {
+-            id: pinLabel
+-            anchors.left: pinIcon.right
+-            anchors.leftMargin: Theme.spacingXS
+-            anchors.right: parent.right
+-            anchors.rightMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            text: root.appData && root.appData.isPinned ? "Remove from the dock" : "Keep in the dock"
+-            font.pixelSize: Theme.fontSizeSmall
+-            color: Theme.surfaceText
+-            font.weight: Font.Normal
+-            elide: Text.ElideRight
+-            wrapMode: Text.NoWrap
+-        }
+-
+-        DankRipple {
+-            id: pinRipple
+-            rippleColor: Theme.surfaceText
+-            cornerRadius: Theme.cornerRadius
+-        }
++    Repeater {
++        model: root.desktopEntry?.actions ?? []
+ 
+-        MouseArea {
+-            id: pinArea
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onPressed: mouse => pinRipple.trigger(mouse.x, mouse.y)
++        Ds.MenuRow {
++            required property var modelData
++            text: modelData?.name ?? ""
++            picture: modelData?.icon ? Paths.resolveIconPath(modelData.icon) : ""
+             onClicked: {
+-                if (!root.appData)
+-                    return;
+-
+-                if (root.appData.isPinned) {
+-                    SessionData.removePinnedApp(root.appData.appId);
+-                } else {
+-                    SessionData.addPinnedApp(root.appData.appId);
+-                }
++                if (modelData)
++                    SessionService.launchDesktopAction(root.desktopEntry, modelData);
+                 root.close();
+             }
+         }
+     }
+ 
+-    Rectangle {
+-        visible: {
+-            const hasNvidia = !root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand;
+-            const hasWindow = root.appData && (root.appData.type === "window" || (root.appData.type === "grouped" && root.appData.windowCount > 0));
+-            const hasPinOption = !root.hidePin;
+-            const hasContentAbove = hasPinOption || hasNvidia;
+-            return hasContentAbove && hasWindow;
+-        }
+-        width: parent.width
+-        height: 1
+-        color: Theme.outlineHeavy
++    Ds.MenuRow {
++        rule: true
++        visible: root.desktopEntry?.actions?.length > 0 && (!root.hidePin || root.onCard)
+     }
+ 
+-    Rectangle {
+-        visible: !root.isDmsWindow && root.desktopEntry && SessionService.nvidiaCommand
+-        implicitWidth: Theme.spacingS * 2 + nvidiaIcon.width + Theme.spacingXS + nvidiaLabel.implicitWidth
+-        width: parent.width
+-        height: 28
+-        radius: Theme.cornerRadius
+-        color: nvidiaArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-        DankIcon {
+-            id: nvidiaIcon
+-            anchors.left: parent.left
+-            anchors.leftMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            name: "memory"
+-            size: 14
+-            color: Theme.surfaceText
+-            opacity: 0.7
+-        }
+-
+-        StyledText {
+-            id: nvidiaLabel
+-            anchors.left: nvidiaIcon.right
+-            anchors.leftMargin: Theme.spacingXS
+-            anchors.right: parent.right
+-            anchors.rightMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            text: I18n.tr("Launch on dGPU")
+-            font.pixelSize: Theme.fontSizeSmall
+-            color: Theme.surfaceText
+-            font.weight: Font.Normal
+-            elide: Text.ElideRight
+-            wrapMode: Text.NoWrap
+-        }
+-
+-        DankRipple {
+-            id: nvidiaRipple
+-            rippleColor: Theme.surfaceText
+-            cornerRadius: Theme.cornerRadius
+-        }
+-
+-        MouseArea {
+-            id: nvidiaArea
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onPressed: mouse => nvidiaRipple.trigger(mouse.x, mouse.y)
+-            onClicked: {
+-                if (root.desktopEntry) {
+-                    SessionService.launchDesktopEntry(root.desktopEntry, true);
+-                }
+-                root.close();
+-            }
++    Ds.MenuRow {
++        visible: !root.hidePin
++        icon: root.appData?.isPinned ? "keep_off" : "push_pin"
++        text: root.appData?.isPinned ? "Remove from the dock" : "Keep in the dock"
++        onClicked: {
++            if (!root.appData)
++                return;
++            if (root.appData.isPinned)
++                SessionData.removePinnedApp(root.appData.appId);
++            else
++                SessionData.addPinnedApp(root.appData.appId);
++            root.close();
+         }
+     }
+ 
+-    Rectangle {
+-        visible: root.appData && (root.appData.type === "window" || (root.appData.type === "grouped" && root.appData.windowCount > 0))
+-        implicitWidth: Theme.spacingS * 2 + closeIcon.width + Theme.spacingXS + closeLabel.implicitWidth
+-        width: parent.width
+-        height: 28
+-        radius: Theme.cornerRadius
+-        color: closeArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0)
+-
+-        DankIcon {
+-            id: closeIcon
+-            anchors.left: parent.left
+-            anchors.leftMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            name: "close"
+-            size: 14
+-            color: closeArea.containsMouse ? Theme.error : Theme.surfaceText
+-            opacity: 0.7
+-        }
+-
+-        StyledText {
+-            id: closeLabel
+-            anchors.left: closeIcon.right
+-            anchors.leftMargin: Theme.spacingXS
+-            anchors.right: parent.right
+-            anchors.rightMargin: Theme.spacingS
+-            anchors.verticalCenter: parent.verticalCenter
+-            text: root.appData && root.appData.type === "grouped" ? I18n.tr("Close All Windows") : I18n.tr("Close Window")
+-            font.pixelSize: Theme.fontSizeSmall
+-            color: closeArea.containsMouse ? Theme.error : Theme.surfaceText
+-            font.weight: Font.Normal
+-            elide: Text.ElideRight
+-            wrapMode: Text.NoWrap
+-        }
++    Ds.MenuRow {
++        rule: true
++        visible: root.running && (!root.hidePin || root.onCard)
++    }
+ 
+-        DankRipple {
+-            id: closeRipple
+-            rippleColor: Theme.error
+-            cornerRadius: Theme.cornerRadius
++    Ds.MenuRow {
++        visible: root.onCard
++        icon: "memory"
++        text: I18n.tr("Launch on dGPU")
++        onClicked: {
++            if (root.desktopEntry)
++                SessionService.launchDesktopEntry(root.desktopEntry, true);
++            root.close();
+         }
++    }
+ 
+-        MouseArea {
+-            id: closeArea
+-            anchors.fill: parent
+-            hoverEnabled: true
+-            cursorShape: Qt.PointingHandCursor
+-            onPressed: mouse => closeRipple.trigger(mouse.x, mouse.y)
+-            onClicked: {
+-                if (root.appData?.type === "window") {
+-                    root.appData?.toplevel?.close();
+-                } else if (root.appData?.type === "grouped") {
+-                    root.appData?.allWindows?.forEach(window => window.toplevel?.close());
+-                }
+-                root.close();
+-            }
++    Ds.MenuRow {
++        visible: root.running
++        icon: "close"
++        bad: true
++        text: root.appData?.type === "grouped" ? I18n.tr("Close All Windows") : I18n.tr("Close Window")
++        onClicked: {
++            if (root.appData?.type === "window")
++                root.appData?.toplevel?.close();
++            else if (root.appData?.type === "grouped")
++                root.appData?.allWindows?.forEach(window => window.toplevel?.close());
++            root.close();
+         }
+     }
+ }
+diff --git a/quickshell/Modules/Dock/DockContextMenuBase.qml b/quickshell/Modules/Dock/DockContextMenuBase.qml
+index 00de554..fe9db77 100644
+--- a/quickshell/Modules/Dock/DockContextMenuBase.qml
++++ b/quickshell/Modules/Dock/DockContextMenuBase.qml
+@@ -8,14 +8,13 @@ import qs.Widgets
+ PanelWindow {
+     id: root
+ 
+-    default property alias content: menuColumn.children
++    default property alias content: menuContainer.rows
+ 
+     property var anchorItem: null
+     property real dockVisibleHeight: 40
+     property int margin: 10
+     property string layerNamespace: "dms:dock-context-menu"
+     property real menuMaxWidth: 400
+-    property real menuMinWidth: 180
+ 
+     property point anchorPos: Qt.point(screen ? screen.width / 2 : 0, screen ? screen.height - 100 : 0)
+ 
+@@ -134,7 +133,7 @@ PanelWindow {
+         bottom: true
+     }
+ 
+-    Rectangle {
++    MenuCard {
+         id: menuContainer
+ 
+         readonly property bool isVertical: SettingsData.dockPosition === SettingsData.Position.Left || SettingsData.dockPosition === SettingsData.Position.Right
+@@ -158,12 +157,7 @@ PanelWindow {
+             return Math.min(root.height - height - 10, root.anchorPos.y - 30);
+         }
+ 
+-        width: Math.min(root.menuMaxWidth, Math.max(root.menuMinWidth, menuColumn.implicitWidth + Theme.spacingS * 2))
+-        height: menuColumn.implicitHeight + Theme.spacingS * 2
+-        color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-        radius: Theme.cornerRadius
+-        border.color: BlurService.borderColor
+-        border.width: BlurService.borderWidth
++        most: root.menuMaxWidth
+ 
+         opacity: root.visible ? 1 : 0
+         visible: opacity > 0
+@@ -174,26 +168,6 @@ PanelWindow {
+                 easing.type: Theme.emphasizedEasing
+             }
+         }
+-
+-        Rectangle {
+-            anchors.fill: parent
+-            anchors.topMargin: 4
+-            anchors.leftMargin: 2
+-            anchors.rightMargin: -2
+-            anchors.bottomMargin: -4
+-            radius: parent.radius
+-            color: Qt.rgba(0, 0, 0, 0.15)
+-            z: -1
+-        }
+-
+-        Column {
+-            id: menuColumn
+-            width: parent.width - Theme.spacingS * 2
+-            anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.top: parent.top
+-            anchors.topMargin: Theme.spacingS
+-            spacing: 1
+-        }
+     }
+ 
+     MouseArea {
+diff --git a/quickshell/Modules/Dock/DockTrashContextMenu.qml b/quickshell/Modules/Dock/DockTrashContextMenu.qml
+index 4500726..fce95d1 100644
+--- a/quickshell/Modules/Dock/DockTrashContextMenu.qml
++++ b/quickshell/Modules/Dock/DockTrashContextMenu.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import qs.Common
+ import qs.Services
++import qs.DankCommon.Ds as Ds
+ 
+ DockContextMenuBase {
+     id: root
+@@ -14,39 +15,34 @@ DockContextMenuBase {
+         show(button, dockHeight, dockScreen);
+     }
+ 
+-    DockTrashMenuItem {
+-        width: parent.width
+-        iconName: "folder_open"
++    Ds.MenuRow {
++        icon: "folder_open"
+         text: I18n.tr("Open Trash")
+-        onTriggered: {
++        onClicked: {
+             TrashService.openTrash();
+             root.close();
+         }
+     }
+ 
+-    DockTrashMenuItem {
+-        width: parent.width
+-        iconName: "delete_forever"
+-        isDestructive: true
++    Ds.MenuRow {
++        icon: "delete_forever"
++        bad: true
+         enabled: !TrashService.isEmpty
+         text: TrashService.isEmpty ? I18n.tr("Empty Trash") : I18n.tr("Empty Trash (%1)").arg(TrashService.count)
+-        onTriggered: {
++        onClicked: {
+             TrashService.requestEmptyTrash();
+             root.close();
+         }
+     }
+ 
+-    Rectangle {
+-        width: parent.width
+-        height: 1
+-        color: Theme.outlineHeavy
++    Ds.MenuRow {
++        rule: true
+     }
+ 
+-    DockTrashMenuItem {
+-        width: parent.width
+-        iconName: "settings"
++    Ds.MenuRow {
++        icon: "settings"
+         text: I18n.tr("Settings")
+-        onTriggered: {
++        onClicked: {
+             SettingsSearchService.navigateToSection("dockTrash");
+             PopoutService.openSettingsWithTab("dock");
+             root.close();
+diff --git a/quickshell/Modules/Dock/DockTrashMenuItem.qml b/quickshell/Modules/Dock/DockTrashMenuItem.qml
+deleted file mode 100644
+index 02b5150..0000000
+--- a/quickshell/Modules/Dock/DockTrashMenuItem.qml
++++ /dev/null
+@@ -1,68 +0,0 @@
+-import QtQuick
+-import qs.Common
+-import qs.Services
+-import qs.Widgets
+-
+-Rectangle {
+-    id: root
+-
+-    property string iconName: ""
+-    property string text: ""
+-    property bool isDestructive: false
+-
+-    signal triggered
+-
+-    height: 28
+-    radius: Theme.cornerRadius
+-    opacity: enabled ? 1 : 0.4
+-    color: {
+-        if (!area.containsMouse || !enabled)
+-            return "transparent";
+-        if (isDestructive)
+-            return Theme.errorHover;
+-        return BlurService.hoverColor(Theme.widgetBaseHoverColor);
+-    }
+-
+-    Row {
+-        anchors.left: parent.left
+-        anchors.leftMargin: Theme.spacingS
+-        anchors.right: parent.right
+-        anchors.rightMargin: Theme.spacingS
+-        anchors.verticalCenter: parent.verticalCenter
+-        spacing: Theme.spacingXS
+-
+-        DankIcon {
+-            anchors.verticalCenter: parent.verticalCenter
+-            name: root.iconName
+-            size: 14
+-            color: root.isDestructive && area.containsMouse && root.enabled ? Theme.error : Theme.surfaceText
+-            opacity: 0.7
+-        }
+-
+-        StyledText {
+-            anchors.verticalCenter: parent.verticalCenter
+-            text: root.text
+-            font.pixelSize: Theme.fontSizeSmall
+-            color: root.isDestructive && area.containsMouse && root.enabled ? Theme.error : Theme.surfaceText
+-            font.weight: Font.Normal
+-            elide: Text.ElideRight
+-            wrapMode: Text.NoWrap
+-        }
+-    }
+-
+-    DankRipple {
+-        id: ripple
+-        rippleColor: root.isDestructive ? Theme.error : Theme.surfaceText
+-        cornerRadius: Theme.cornerRadius
+-    }
+-
+-    MouseArea {
+-        id: area
+-        anchors.fill: parent
+-        hoverEnabled: true
+-        enabled: root.enabled
+-        cursorShape: Qt.PointingHandCursor
+-        onPressed: mouse => ripple.trigger(mouse.x, mouse.y)
+-        onClicked: root.triggered()
+-    }
+-}
+diff --git a/quickshell/Modules/Notifications/Center/DndDurationMenu.qml b/quickshell/Modules/Notifications/Center/DndDurationMenu.qml
+index 23d8523..4081a20 100644
+--- a/quickshell/Modules/Notifications/Center/DndDurationMenu.qml
++++ b/quickshell/Modules/Notifications/Center/DndDurationMenu.qml
+@@ -2,9 +2,10 @@ import QtQuick
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ import "../../../Common/Format.js" as Format
+ 
+-Rectangle {
++MenuCard {
+     id: root
+ 
+     LayoutMirroring.enabled: I18n.isRtl
+@@ -78,146 +79,38 @@ Rectangle {
+         root.dismissed();
+     }
+ 
+-    implicitWidth: Math.max(220, menuColumn.implicitWidth + Theme.spacingM * 2)
+-    implicitHeight: menuColumn.implicitHeight + Theme.spacingM * 2
+     color: Theme.floatingSurface
+-    radius: Theme.cornerRadius
+-    border.color: BlurService.borderColor
+-    border.width: BlurService.borderWidth
+-
+-    Column {
+-        id: menuColumn
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.top: parent.top
+-        anchors.margins: Theme.spacingM
+-        spacing: Theme.spacingXS
+-
+-        Row {
+-            width: parent.width
+-            spacing: Theme.spacingS
+-
+-            DankIcon {
+-                name: SessionData.doNotDisturb ? "notifications_off" : "notifications_paused"
+-                size: Theme.iconSize - 2
+-                color: SessionData.doNotDisturb ? Theme.primary : Theme.surfaceText
+-                anchors.verticalCenter: parent.verticalCenter
+-            }
+-
+-            Column {
+-                width: parent.width - Theme.iconSize - parent.spacing
+-                anchors.verticalCenter: parent.verticalCenter
+-                spacing: 0
+-
+-                StyledText {
+-                    text: I18n.tr("Do Not Disturb")
+-                    font.pixelSize: Theme.fontSizeMedium
+-                    font.weight: Font.Medium
+-                    color: Theme.surfaceText
+-                    elide: Text.ElideRight
+-                    width: parent.width
+-                }
+-
+-                StyledText {
+-                    visible: root.currentlyActive
+-                    text: {
+-                        if (SessionData.doNotDisturbUntil > 0) {
+-                            return root.formatRemaining(root.currentRemainingMs) + " · " + I18n.tr("until %1").arg(Format.formatUntil(SessionData.doNotDisturbUntil, SettingsData.use24HourClock));
+-                        }
+-                        return I18n.tr("On indefinitely");
+-                    }
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: Theme.surfaceVariantText
+-                    elide: Text.ElideRight
+-                    width: parent.width
+-                }
+-            }
+-        }
+ 
+-        Rectangle {
+-            width: parent.width
+-            height: 1
+-            color: Theme.outlineStrong
+-        }
++    Ds.MenuRow {
++        enabled: false
++        opacity: 1
++        soft: true
++        text: I18n.tr("Do Not Disturb")
++        note: !root.currentlyActive ? "" : SessionData.doNotDisturbUntil > 0 ? root.formatRemaining(root.currentRemainingMs) + " · " + I18n.tr("until %1").arg(Format.formatUntil(SessionData.doNotDisturbUntil, SettingsData.use24HourClock)) : I18n.tr("On indefinitely")
++    }
+ 
+-        Repeater {
+-            model: root.presetOptions
+-
+-            Rectangle {
+-                id: optionRect
+-                required property var modelData
+-                width: menuColumn.width
+-                height: 32
+-                radius: Theme.cornerRadius
+-                color: optionArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0)
+-
+-                StyledText {
+-                    anchors.left: parent.left
+-                    anchors.leftMargin: Theme.spacingS
+-                    anchors.right: parent.right
+-                    anchors.rightMargin: Theme.spacingS
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    text: optionRect.modelData.label
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: Theme.surfaceText
+-                    elide: Text.ElideRight
+-                }
+-
+-                MouseArea {
+-                    id: optionArea
+-                    anchors.fill: parent
+-                    hoverEnabled: true
+-                    cursorShape: Qt.PointingHandCursor
+-                    onClicked: root.selectPreset(optionRect.modelData)
+-                }
+-            }
+-        }
++    Ds.MenuRow {
++        rule: true
++    }
+ 
+-        Rectangle {
+-            visible: root.currentlyActive
+-            width: parent.width
+-            height: 1
+-            color: Theme.outlineStrong
+-        }
++    Repeater {
++        model: root.presetOptions
+ 
+-        Rectangle {
+-            visible: root.currentlyActive
+-            width: menuColumn.width
+-            height: 32
+-            radius: Theme.cornerRadius
+-            color: offArea.containsMouse ? Theme.errorPressed : Theme.withAlpha(Theme.errorPressed, 0)
+-
+-            Row {
+-                anchors.left: parent.left
+-                anchors.leftMargin: Theme.spacingS
+-                anchors.right: parent.right
+-                anchors.rightMargin: Theme.spacingS
+-                anchors.verticalCenter: parent.verticalCenter
+-                spacing: Theme.spacingS
+-
+-                DankIcon {
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    name: "notifications_active"
+-                    size: Theme.iconSizeSmall
+-                    color: offArea.containsMouse ? Theme.error : Theme.surfaceText
+-                }
+-
+-                StyledText {
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    text: I18n.tr("Turn off now")
+-                    font.pixelSize: Theme.fontSizeSmall
+-                    color: offArea.containsMouse ? Theme.error : Theme.surfaceText
+-                    font.weight: Font.Medium
+-                }
+-            }
+-
+-            MouseArea {
+-                id: offArea
+-                anchors.fill: parent
+-                hoverEnabled: true
+-                cursorShape: Qt.PointingHandCursor
+-                onClicked: root.turnOff()
+-            }
++        Ds.MenuRow {
++            required property var modelData
++            text: modelData.label
++            onClicked: root.selectPreset(modelData)
+         }
+     }
++
++    Ds.MenuRow {
++        rule: true
++        visible: root.currentlyActive
++    }
++
++    Ds.MenuRow {
++        visible: root.currentlyActive
++        text: I18n.tr("Turn off now")
++        onClicked: root.turnOff()
++    }
+ }
+diff --git a/quickshell/Modules/Notifications/Center/NotificationCard.qml b/quickshell/Modules/Notifications/Center/NotificationCard.qml
+index 506b4bb..d09971d 100644
+--- a/quickshell/Modules/Notifications/Center/NotificationCard.qml
++++ b/quickshell/Modules/Notifications/Center/NotificationCard.qml
+@@ -3,6 +3,7 @@ import QtQuick.Controls
+ import Quickshell
+ import Quickshell.Services.Notifications
+ import qs.Common
++import qs.Modules.Notifications
+ import qs.Services
+ import qs.Widgets
+ 
+@@ -1018,113 +1019,28 @@ Rectangle {
+         }
+     }
+ 
+-    Menu {
++    Popup {
+         id: notificationCardContextMenu
+-        width: 220
++        focus: true // Esc closes it
++        width: cardMenu.width
++        height: cardMenu.height
++        padding: 0
++        margins: Theme.spacingXS // stays inside the window
+         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+ 
+         onVisibleChanged: root.transientSurfaceTracker?.setActive(root, visible, null)
+ 
+-        background: Rectangle {
+-            color: BlurService.enabled ? Theme.surfaceContainer : Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-            radius: Theme.cornerRadius
+-            border.width: 0
+-            border.color: Theme.outlineStrong
+-        }
+-
+-        MenuItem {
+-            id: setNotificationRulesItem
+-            text: I18n.tr("Set notification rules")
+-
+-            contentItem: StyledText {
+-                text: parent.text
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                leftPadding: Theme.spacingS
+-                verticalAlignment: Text.AlignVCenter
+-            }
+-
+-            background: Rectangle {
+-                color: parent.hovered ? Theme.primaryHoverLight : Theme.withAlpha(Theme.primaryHoverLight, 0)
+-                radius: Theme.cornerRadius / 2
+-            }
+-
+-            onTriggered: {
+-                const appName = notificationGroup?.appName || "";
+-                const desktopEntry = notificationGroup?.latestNotification?.desktopEntry || "";
+-                SettingsData.addNotificationRuleForNotification(appName, desktopEntry);
+-                PopoutService.openSettingsWithTab("notifications");
+-            }
+-        }
+-
+-        MenuItem {
+-            id: muteUnmuteItem
+-            readonly property bool isMuted: SettingsData.isAppMuted(notificationGroup?.appName || "", notificationGroup?.latestNotification?.desktopEntry || "")
+-            text: isMuted ? I18n.tr("Unmute popups for %1").arg(notificationGroup?.appName || I18n.tr("this app")) : I18n.tr("Mute popups for %1").arg(notificationGroup?.appName || I18n.tr("this app"))
+-
+-            contentItem: StyledText {
+-                text: parent.text
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                leftPadding: Theme.spacingS
+-                verticalAlignment: Text.AlignVCenter
+-            }
+-
+-            background: Rectangle {
+-                color: parent.hovered ? Theme.primaryHoverLight : Theme.withAlpha(Theme.primaryHoverLight, 0)
+-                radius: Theme.cornerRadius / 2
+-            }
+-
+-            onTriggered: {
+-                const appName = notificationGroup?.appName || "";
+-                const desktopEntry = notificationGroup?.latestNotification?.desktopEntry || "";
+-                if (isMuted) {
+-                    SettingsData.removeMuteRuleForApp(appName, desktopEntry);
+-                } else {
+-                    SettingsData.addMuteRuleForApp(appName, desktopEntry);
+-                    NotificationService.dismissGroup(notificationGroup?.key || "");
+-                }
+-            }
+-        }
+-
+-        MenuItem {
+-            id: dndBypassItem
+-            readonly property bool isDndBypassed: SettingsData.isAppDndBypassed(notificationGroup?.appName || "", notificationGroup?.latestNotification?.desktopEntry || "")
+-            text: isDndBypassed ? I18n.tr("Block %1 in Do Not Disturb").arg(notificationGroup?.appName || I18n.tr("this app")) : I18n.tr("Allow %1 in Do Not Disturb").arg(notificationGroup?.appName || I18n.tr("this app"))
+-
+-            contentItem: StyledText {
+-                text: parent.text
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                leftPadding: Theme.spacingS
+-                verticalAlignment: Text.AlignVCenter
++        background: null
++        contentItem: Item {
++            NotificationMenu {
++                id: cardMenu
++                color: BlurService.enabled ? Theme.surfaceContainer : Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
++                appName: notificationGroup?.appName || ""
++                desktopEntry: notificationGroup?.latestNotification?.desktopEntry || ""
++                onMuted: NotificationService.dismissGroup(notificationGroup?.key || "")
++                onDismissRequested: NotificationService.dismissGroup(notificationGroup?.key || "")
++                onDone: notificationCardContextMenu.close()
+             }
+-
+-            background: Rectangle {
+-                color: parent.hovered ? Theme.primaryHoverLight : Theme.withAlpha(Theme.primaryHoverLight, 0)
+-                radius: Theme.cornerRadius / 2
+-            }
+-
+-            onTriggered: SettingsData.setAppDndBypass(notificationGroup?.appName || "", notificationGroup?.latestNotification?.desktopEntry || "", !isDndBypassed)
+-        }
+-
+-        MenuItem {
+-            text: I18n.tr("Dismiss")
+-
+-            contentItem: StyledText {
+-                text: parent.text
+-                font.pixelSize: Theme.fontSizeSmall
+-                color: Theme.surfaceText
+-                leftPadding: Theme.spacingS
+-                verticalAlignment: Text.AlignVCenter
+-            }
+-
+-            background: Rectangle {
+-                color: parent.hovered ? Theme.primaryHoverLight : Theme.withAlpha(Theme.primaryHoverLight, 0)
+-                radius: Theme.cornerRadius / 2
+-            }
+-
+-            onTriggered: NotificationService.dismissGroup(notificationGroup?.key || "")
+         }
+     }
+ 
+@@ -1134,7 +1050,9 @@ Rectangle {
+         z: -2
+         onClicked: mouse => {
+             if (mouse.button === Qt.RightButton && notificationGroup) {
+-                notificationCardContextMenu.popup();
++                notificationCardContextMenu.x = mouse.x;
++                notificationCardContextMenu.y = mouse.y;
++                notificationCardContextMenu.open();
+             }
+         }
+     }
+diff --git a/quickshell/Modules/Notifications/NotificationContextMenu.qml b/quickshell/Modules/Notifications/NotificationContextMenu.qml
+index 5b061f5..f245dfd 100644
+--- a/quickshell/Modules/Notifications/NotificationContextMenu.qml
++++ b/quickshell/Modules/Notifications/NotificationContextMenu.qml
+@@ -16,9 +16,6 @@ PanelWindow {
+     signal muted
+     signal dismissRequested
+ 
+-    readonly property bool isMuted: SettingsData.isAppMuted(appName, desktopEntry)
+-    readonly property bool isDndBypassed: SettingsData.isAppDndBypassed(appName, desktopEntry)
+-
+     onVisibleChanged: transientSurfaceTracker?.setActive(root, visible, root)
+     Component.onDestruction: transientSurfaceTracker?.unregister(root)
+ 
+@@ -42,30 +39,6 @@ PanelWindow {
+         visible = false;
+     }
+ 
+-    function triggerAction(action) {
+-        switch (action) {
+-        case "rules":
+-            SettingsData.addNotificationRuleForNotification(appName, desktopEntry);
+-            PopoutService.openSettingsWithTab("notifications");
+-            break;
+-        case "mute":
+-            if (isMuted) {
+-                SettingsData.removeMuteRuleForApp(appName, desktopEntry);
+-            } else {
+-                SettingsData.addMuteRuleForApp(appName, desktopEntry);
+-                muted();
+-            }
+-            break;
+-        case "dnd":
+-            SettingsData.setAppDndBypass(appName, desktopEntry, !isDndBypassed);
+-            break;
+-        case "dismiss":
+-            dismissRequested();
+-            break;
+-        }
+-        closeMenu();
+-    }
+-
+     WindowBlur {
+         targetWindow: root
+         blurX: menuRect.x
+@@ -103,78 +76,15 @@ PanelWindow {
+         onClicked: root.closeMenu()
+     }
+ 
+-    Rectangle {
++    NotificationMenu {
+         id: menuRect
+ 
+         x: Math.max(10, Math.min(root.width - width - 10, root.anchorPos.x))
+         y: Math.max(10, Math.min(root.height - height - 10, root.anchorPos.y))
+-        width: 220
+-        height: menuColumn.implicitHeight + Theme.spacingS * 2
+-        radius: Theme.cornerRadius
+-        color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
+-        border.color: BlurService.borderColor
+-        border.width: BlurService.borderWidth
+-
+-        Column {
+-            id: menuColumn
+-
+-            anchors.top: parent.top
+-            anchors.topMargin: Theme.spacingS
+-            anchors.horizontalCenter: parent.horizontalCenter
+-            width: parent.width - Theme.spacingS * 2
+-            spacing: 1
+-
+-            Repeater {
+-                model: [
+-                    {
+-                        "label": I18n.tr("Set notification rules"),
+-                        "action": "rules"
+-                    },
+-                    {
+-                        "label": root.isMuted ? I18n.tr("Unmute popups for %1").arg(root.appName || I18n.tr("this app")) : I18n.tr("Mute popups for %1").arg(root.appName || I18n.tr("this app")),
+-                        "action": "mute"
+-                    },
+-                    {
+-                        "label": root.isDndBypassed ? I18n.tr("Block %1 in Do Not Disturb").arg(root.appName || I18n.tr("this app")) : I18n.tr("Allow %1 in Do Not Disturb").arg(root.appName || I18n.tr("this app")),
+-                        "action": "dnd"
+-                    },
+-                    {
+-                        "label": I18n.tr("Dismiss"),
+-                        "action": "dismiss"
+-                    }
+-                ]
+-
+-                Rectangle {
+-                    id: menuRow
+-
+-                    required property var modelData
+-
+-                    width: parent.width
+-                    height: 32
+-                    radius: Theme.cornerRadius / 2
+-                    color: rowArea.containsMouse ? Theme.primaryHoverLight : Theme.withAlpha(Theme.primaryHoverLight, 0)
+-
+-                    StyledText {
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        anchors.left: parent.left
+-                        anchors.leftMargin: Theme.spacingS
+-                        anchors.right: parent.right
+-                        anchors.rightMargin: Theme.spacingS
+-                        text: menuRow.modelData.label
+-                        font.pixelSize: Theme.fontSizeSmall
+-                        color: Theme.surfaceText
+-                        elide: Text.ElideRight
+-                    }
+-
+-                    MouseArea {
+-                        id: rowArea
+-                        anchors.fill: parent
+-                        hoverEnabled: true
+-                        cursorShape: Qt.PointingHandCursor
+-                        onClicked: root.triggerAction(menuRow.modelData.action)
+-                    }
+-                }
+-            }
+-        }
++        appName: root.appName
++        desktopEntry: root.desktopEntry
++        onMuted: root.muted()
++        onDismissRequested: root.dismissRequested()
++        onDone: root.closeMenu()
+     }
+ }
+diff --git a/quickshell/Modules/Notifications/NotificationMenu.qml b/quickshell/Modules/Notifications/NotificationMenu.qml
+new file mode 100644
+index 0000000..1426bba
+--- /dev/null
++++ b/quickshell/Modules/Notifications/NotificationMenu.qml
+@@ -0,0 +1,57 @@
++import QtQuick
++import qs.Common
++import qs.Services
++import qs.Widgets
++import qs.DankCommon.Ds as Ds
++
++// Yotland: what a right click on a notification offers, the same on the popup and in the centre
++MenuCard {
++    id: root
++
++    property string appName: ""
++    property string desktopEntry: ""
++    readonly property string who: appName || I18n.tr("this app")
++    readonly property bool isMuted: SettingsData.isAppMuted(appName, desktopEntry)
++    readonly property bool isDndBypassed: SettingsData.isAppDndBypassed(appName, desktopEntry)
++
++    signal done // something was picked
++    signal muted
++    signal dismissRequested
++
++    most: 400
++
++    Ds.MenuRow {
++        text: I18n.tr("Set notification rules")
++        onClicked: {
++            SettingsData.addNotificationRuleForNotification(root.appName, root.desktopEntry);
++            PopoutService.openSettingsWithTab("notifications");
++            root.done();
++        }
++    }
++    Ds.MenuRow {
++        text: (root.isMuted ? I18n.tr("Unmute popups for %1") : I18n.tr("Mute popups for %1")).arg(root.who)
++        onClicked: {
++            if (root.isMuted) {
++                SettingsData.removeMuteRuleForApp(root.appName, root.desktopEntry);
++            } else {
++                SettingsData.addMuteRuleForApp(root.appName, root.desktopEntry);
++                root.muted();
++            }
++            root.done();
++        }
++    }
++    Ds.MenuRow {
++        text: (root.isDndBypassed ? I18n.tr("Block %1 in Do Not Disturb") : I18n.tr("Allow %1 in Do Not Disturb")).arg(root.who)
++        onClicked: {
++            SettingsData.setAppDndBypass(root.appName, root.desktopEntry, !root.isDndBypassed);
++            root.done();
++        }
++    }
++    Ds.MenuRow {
++        text: I18n.tr("Dismiss")
++        onClicked: {
++            root.dismissRequested();
++            root.done();
++        }
++    }
++}
+diff --git a/quickshell/Modules/Plugins/PluginPopout.qml b/quickshell/Modules/Plugins/PluginPopout.qml
+index 8d49b20..9467ed6 100644
+--- a/quickshell/Modules/Plugins/PluginPopout.qml
++++ b/quickshell/Modules/Plugins/PluginPopout.qml
+@@ -54,9 +54,10 @@ DankPopout {
+ 
+             Column {
+                 id: popoutColumn
+-                width: parent.width - Theme.spacingS * 2
+-                x: Theme.spacingS
+-                y: Theme.spacingS
++                readonly property real rim: popoutContentLoader.item?.isMenu ? 0 : Theme.spacingS // Ds.MenuList: its edge is in it
++                width: parent.width - rim * 2
++                x: rim
++                y: rim
+                 spacing: Theme.spacingS
+ 
+                 Loader {
+@@ -74,7 +75,9 @@ DankPopout {
+                             item.parentPopout = root;
+                         }
+                         if (item) {
+-                            root.contentHeight = Qt.binding(() => item.implicitHeight + Theme.spacingS * 2);
++                            root.contentHeight = Qt.binding(() => item.implicitHeight + popoutColumn.rim * 2);
++                            if (item.isMenu)
++                                root.contentWidth = Qt.binding(() => item.implicitWidth);
+                         }
+                     }
+                 }
+diff --git a/quickshell/Modules/ProcessList/ProcessContextMenu.qml b/quickshell/Modules/ProcessList/ProcessContextMenu.qml
+index abee67c..6718873 100644
+--- a/quickshell/Modules/ProcessList/ProcessContextMenu.qml
++++ b/quickshell/Modules/ProcessList/ProcessContextMenu.qml
+@@ -4,6 +4,7 @@ import Quickshell
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ 
+ Popup {
+     id: processContextMenu
+@@ -166,8 +167,8 @@ Popup {
+         close();
+     }
+ 
+-    width: 200
+-    height: menuColumn.implicitHeight + Theme.spacingS * 2
++    width: card.width
++    height: card.height
+     padding: 0
+     modal: false
+     closePolicy: Popup.CloseOnEscape
+@@ -197,12 +198,7 @@ Popup {
+         color: "transparent"
+     }
+ 
+-    contentItem: Rectangle {
+-        color: Theme.floatingSurface
+-        radius: Theme.cornerRadius
+-        border.color: BlurService.borderColor
+-        border.width: BlurService.borderWidth
+-
++    contentItem: Item {
+         Item {
+             id: keyboardHandler
+             anchors.fill: parent
+@@ -238,119 +234,28 @@ Popup {
+             }
+         }
+ 
+-        Column {
+-            id: menuColumn
+-            anchors.fill: parent
+-            anchors.margins: Theme.spacingS
+-            spacing: 1
++        MenuCard {
++            id: card
++            color: Theme.floatingSurface
+ 
+             Repeater {
+                 model: menuItems
+ 
+-                Item {
+-                    width: parent.width
+-                    height: modelData.type === "separator" ? 5 : 32
+-                    visible: modelData.type !== "separator" || index > 0
+-
+-                    property int itemVisibleIndex: {
+-                        let count = 0;
+-                        for (let i = 0; i < index; i++) {
+-                            if (menuItems[i].type !== "separator")
+-                                count++;
+-                        }
+-                        return count;
+-                    }
+-
+-                    Rectangle {
+-                        visible: modelData.type === "separator"
+-                        width: parent.width - Theme.spacingS * 2
+-                        height: 1
+-                        anchors.horizontalCenter: parent.horizontalCenter
+-                        anchors.verticalCenter: parent.verticalCenter
+-                        color: Theme.outlineStrong
+-                    }
+-
+-                    Rectangle {
+-                        id: menuItem
+-                        visible: modelData.type !== "separator"
+-                        width: parent.width
+-                        height: 32
+-                        radius: Theme.cornerRadius
+-                        color: {
+-                            if (!modelData.enabled)
+-                                return "transparent";
+-                            const isSelected = keyboardNavigation && selectedIndex === index;
+-                            if (modelData.dangerous) {
+-                                if (isSelected)
+-                                    return Theme.errorPressed;
+-                                return menuItemArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0);
+-                            }
+-                            if (isSelected)
+-                                return Theme.primaryPressed;
+-                            return menuItemArea.containsMouse ? BlurService.hoverColor(Theme.widgetBaseHoverColor) : Theme.withAlpha(BlurService.hoverColor(Theme.widgetBaseHoverColor), 0);
+-                        }
+-                        opacity: modelData.enabled ? 1 : 0.5
+-
+-                        Row {
+-                            anchors.left: parent.left
+-                            anchors.leftMargin: Theme.spacingS
+-                            anchors.right: parent.right
+-                            anchors.rightMargin: Theme.spacingS
+-                            anchors.verticalCenter: parent.verticalCenter
+-                            spacing: Theme.spacingS
+-
+-                            DankIcon {
+-                                name: modelData.icon || ""
+-                                size: 16
+-                                color: {
+-                                    if (!modelData.enabled)
+-                                        return Theme.surfaceVariantText;
+-                                    const isSelected = keyboardNavigation && selectedIndex === index;
+-                                    if (modelData.dangerous && (menuItemArea.containsMouse || isSelected))
+-                                        return Theme.error;
+-                                    return Theme.surfaceText;
+-                                }
+-                                anchors.verticalCenter: parent.verticalCenter
+-                            }
+-
+-                            StyledText {
+-                                text: modelData.text || ""
+-                                font.pixelSize: Theme.fontSizeSmall
+-                                font.weight: Font.Normal
+-                                color: {
+-                                    if (!modelData.enabled)
+-                                        return Theme.surfaceVariantText;
+-                                    const isSelected = keyboardNavigation && selectedIndex === index;
+-                                    if (modelData.dangerous && (menuItemArea.containsMouse || isSelected))
+-                                        return Theme.error;
+-                                    return Theme.surfaceText;
+-                                }
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                elide: Text.ElideRight
+-                                width: parent.width - 16 - Theme.spacingS
+-                            }
+-                        }
+-
+-                        DankRipple {
+-                            id: menuItemRipple
+-                            rippleColor: modelData.dangerous ? Theme.error : Theme.surfaceText
+-                            cornerRadius: menuItem.radius
+-                        }
+-
+-                        MouseArea {
+-                            id: menuItemArea
+-                            anchors.fill: parent
+-                            hoverEnabled: true
+-                            cursorShape: modelData.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+-                            enabled: modelData.enabled ?? false
+-                            onEntered: {
+-                                keyboardNavigation = false;
+-                                selectedIndex = index;
+-                            }
+-                            onPressed: mouse => menuItemRipple.trigger(mouse.x, mouse.y)
+-                            onClicked: modelData.action()
+-                        }
++                Ds.MenuRow {
++                    required property var modelData
++                    required property int index
++                    rule: modelData.type === "separator"
++                    enabled: modelData.enabled ?? false
++                    icon: modelData.icon ?? ""
++                    text: modelData.text ?? ""
++                    bad: modelData.dangerous ?? false
++                    lit: keyboardNavigation && selectedIndex === index
++                    still: keyboardNavigation
++                    onEntered: {
++                        keyboardNavigation = false;
++                        selectedIndex = index;
+                     }
++                    onClicked: modelData.action()
+                 }
+             }
+         }
+diff --git a/quickshell/Widgets/MenuButton.qml b/quickshell/Widgets/MenuButton.qml
+new file mode 100644
+index 0000000..377b2a4
+--- /dev/null
++++ b/quickshell/Widgets/MenuButton.qml
+@@ -0,0 +1,29 @@
++import QtQuick
++import qs.DankCommon.Common
++import qs.Common
++import qs.DankCommon.Ds as Ds
++
++// Yotland: a small button at the end of a menu's row, e.g. × beside a window's name
++Rectangle {
++    id: root
++    property string name: ""
++    property bool bad: false
++    signal clicked
++    width: Tokens.menuIcon + 4
++    height: width
++    radius: Tokens.menuCorner
++    color: !area.containsMouse ? "transparent" : bad ? Theme.withAlpha(Theme.error, 0.16) : Ds.Ink.wash(Tokens.fill)
++    DankIcon {
++        anchors.centerIn: parent
++        name: root.name
++        size: Tokens.menuIcon - 2
++        color: root.bad && area.containsMouse ? Theme.error : Theme.surfaceText
++    }
++    MouseArea {
++        id: area
++        anchors.fill: parent
++        hoverEnabled: true
++        cursorShape: Qt.PointingHandCursor
++        onClicked: root.clicked()
++    }
++}
+diff --git a/quickshell/Widgets/MenuCard.qml b/quickshell/Widgets/MenuCard.qml
+new file mode 100644
+index 0000000..61eb26a
+--- /dev/null
++++ b/quickshell/Widgets/MenuCard.qml
+@@ -0,0 +1,26 @@
++import QtQuick
++import qs.Common
++import qs.Services
++import qs.DankCommon.Ds as Ds
++
++// Yotland: a menu: ground, edge and rows (Ds.MenuRow). Every right-click, tray and notification menu is this; sizes: Tokens.menu*
++Rectangle {
++    default property alias rows: inside.rows
++    property alias most: inside.most
++    property alias tallest: inside.tallest
++    readonly property alias list: inside
++    width: inside.implicitWidth
++    height: inside.implicitHeight
++    color: Theme.withAlpha(Theme.surfaceContainer, Theme.popupTransparency)
++    radius: Theme.cornerRadius
++    border.color: BlurService.borderColor
++    border.width: BlurService.borderWidth
++    MouseArea {
++        anchors.fill: parent // a click on the edge or a line is no click outside
++        acceptedButtons: Qt.AllButtons
++    }
++    Ds.MenuList {
++        id: inside
++        anchors.fill: parent
++    }
++}

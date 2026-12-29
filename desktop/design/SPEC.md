@@ -3,7 +3,7 @@
 Apple Liquid Glass, a notch **tighter** than Apple: less padding, same legibility.
 Colour = DMS theme (`dms/yotland-theme.json` → `~/.cache/DankMaterialShell/dms-colors.json`).
 Size = `tokens.json` (this dir). One number, one place; nothing downstream hardcodes it.
-Corners: `design corner 0..20` per machine (default `radius`), windows + bar + menus together.
+Corners: `design corner 0..20` per machine (default `radius`), windows + bar + menus together, Zen's menus too. Its tab rows do not follow yet.
 
 ## Tokens (logical px, at size 1)
 
@@ -20,6 +20,7 @@ Corners: `design corner 0..20` per machine (default `radius`), windows + bar + m
 | pad    | 8     | padding inside a pill, sides                         |
 | gap    | 4     | between pills                                        |
 | radius | 8     | windows, popups, pills, tiles                        |
+| menuRow, menuEdge, menuPad, menuIcon, menuGap, menuLine, menuWide | 26, 4, 8, 16, 6, 7, 180 | a menu's own sizes, see Menus. A list in a panel stays at 30 |
 | hover / fill / press | .05 / .10 / .16 | how much ink a surface gets under the pointer, as a button, when chosen |
 | ink    | .88   | strength of a switched-on control                    |
 | font, mono | Radio Canada, JetBrainsMono Nerd Font | UI and code family  |
@@ -42,7 +43,8 @@ One file each in `qml/`. `design sheet` opens a page with all of them, dark and 
 | slider  | `Slider.qml` | every DMS slider (`DankSlider`): glass, volume, brightness, settings |
 | button  | `Button.qml` | design page, Wallpick; `DankButton` takes the same fills and height |
 | tabs    | `Tabs.qml`   | design page, Wallpick; `DankButtonGroup` takes the same fills |
-| row, menu | `Line.qml`, `Menu.qml` | design page; DMS rows take hover / press from `Theme.rowHover`, `rowSelected` |
+| row in a panel | `Line.qml` | design page; DMS rows take hover / press from `Theme.rowHover`, `rowSelected` |
+| menu    | `MenuList.qml`, `MenuRow.qml` | every menu, see Menus |
 | label, glass | `Label.qml`, `Glass.qml` | all of the above |
 | icon    | `Icon.qml`, `icons.js` | every DMS icon (`DankIcon`) |
 
@@ -136,6 +138,14 @@ you are on. The middle holds on (in at .04, out at .08) and light turns to dark 
 ## Logo
 Picked 2026-12-28: **side-glass** is the logo, side-white where nothing lies behind to shine through, above-* in a square, full-* with what the name stands for.
 Capitals at weight 380 (300 was too thin beside the star). In the bar the star alone, glass (`Knot { glass: true }`): the picture shows through, the edge is lit from the top left, also while it turns; one turn when its menu opens.
+
+## Menus
+One recipe: `qml/MenuRow.qml` in `MenuList.qml`; in the shell with ground and edge = `Widgets/MenuCard.qml` (dms-menus.patch).
+Logo, launcher, dock, tray, bell, notification, process and bar right-click menus. Row 26, menu to row 4, row to text 8, icon 16 then 6, between groups 7 with a hairline in the
+middle, text 15. Row corner = menu corner − 4. As wide as the longest word, at least 180. All follow Size and the corner. One icon in a menu: every word stands in that line.
+Under the pointer or the keyboard: `fill`; what closes or deletes is tinted red as well, its words stay ink (red words could not be read on light glass).
+**Zen**: same numbers for page, tab, space and `⋯` menus: `bin/dms-design` writes `chrome/yotland-menu.css`, rules in `zen/userChrome.css`, read again while Zen runs.
+Not these: letter menu, control centre, settings, command bar, a page's drop-down, GTK programs' own menus.
 
 ## Logo menu
 One flat list of words, no icons, no second mark, no facts: About Yotland (opens Settings there: version, computer,

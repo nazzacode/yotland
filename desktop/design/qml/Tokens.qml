@@ -15,7 +15,7 @@ Singleton {
     readonly property int icon: d.icon ?? 18
     readonly property int bar: d.bar ?? 28
     readonly property int tab: d.tab ?? 28
-    readonly property int row: 2 * Math.round(15 * k) // one line in a list or menu
+    readonly property int row: 2 * Math.round(15 * k) // one line in a list; menus: menuRow
     readonly property int panel: Math.round(text * 17) // width of every small panel under the bar
     readonly property int control: 2 * Math.round(14 * k) // button, field, tab strip
     readonly property int pad: d.pad ?? 8
@@ -27,6 +27,15 @@ Singleton {
     readonly property real rest: open === "strength" ? d.rest ?? 0.72 : 1 // how strong a dock icon is while its program is closed; its colours stay
     readonly property int radius: d.radius ?? 8
     readonly property int inner: Math.max(2, radius - 3) // inside a card or strip
+    // menus: tighter than the lists in panels (row). MenuRow and MenuList draw with these, nothing else does
+    readonly property int menuRow: d.menuRow ?? 26
+    readonly property int menuEdge: d.menuEdge ?? 4 // the menu's edge to its rows
+    readonly property int menuPad: d.menuPad ?? 8 // a row's edge to its words
+    readonly property int menuIcon: d.menuIcon ?? 16
+    readonly property int menuGap: d.menuGap ?? 6 // icon to words
+    readonly property int menuLine: d.menuLine ?? 7 // the line between two groups, its air included
+    readonly property int menuWide: d.menuWide ?? 180 // no menu is narrower
+    readonly property int menuCorner: Math.max(0, radius - menuEdge) // corners nest
     // one ink over glass, by strength
     readonly property real hover: d.hover ?? 0.05
     readonly property real fill: d.fill ?? 0.10 // selected row, plain button, slider track

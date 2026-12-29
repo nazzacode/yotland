@@ -101,6 +101,8 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-notes.patch}
     # a new still under a moving wallpaper changes at once and says when it is there; the fade between two stills is half as long
     patch -d .. -p1 < ${./patches/dms-wallpaper.patch}
+    # every right-click, tray and notification menu is one recipe: Widgets/MenuCard + Ds.MenuRow, sizes Tokens.menu*
+    patch -d .. -p1 < ${./patches/dms-menus.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

@@ -91,12 +91,13 @@ PluginComponent {
     horizontalBarPill: mark
     verticalBarPill: mark
 
-    popoutWidth: Tokens.panel
+    popoutWidth: Tokens.menuWide // until it is drawn: then as wide as its longest row
     popoutHeight: 0
 
     popoutContent: Component {
-        Column {
+        Ds.MenuList {
             id: pop
+            readonly property bool isMenu: true // it brings its own edge (PluginPopout.qml)
             property var closePopout: null
             property int at: -1     // the row under the pointer or the arrows
 
@@ -124,26 +125,17 @@ PluginComponent {
 
             Repeater {
                 model: root.rows
-                Loader {
-                    id: slot
+                Ds.MenuRow {
                     required property var modelData
                     required property int index
-                    width: pop.width
-                    sourceComponent: modelData ? row : rule
-                    Component { id: rule; ListRule {} }
-                    Component {
-                        id: row
-                        ListRow {
-                            readonly property bool way: !!slot.modelData.cmd
-                            text: way ? Leaving.name(slot.modelData) : slot.modelData.name
-                            note: way ? Leaving.note(slot.modelData) : slot.modelData.note ?? ""
-                            focused: pop.at === slot.index
-                            single: true
-                            bare: true
-                            onHoveredChanged: if (hovered) pop.at = slot.index; else if (focused) pop.at = -1
-                            onClicked: pop.press(slot.index)
-                        }
-                    }
+                    readonly property bool way: !!modelData?.cmd
+                    rule: !modelData
+                    text: way ? Leaving.name(modelData) : modelData?.name ?? ""
+                    note: way ? Leaving.note(modelData) : modelData?.note ?? ""
+                    lit: pop.at === index
+                    still: true // one lit row, wherever the pointer rests
+                    onHoveredChanged: if (rule) return; else if (hovered) pop.at = index; else if (lit) pop.at = -1
+                    onClicked: pop.press(index)
                 }
             }
         }

@@ -163,13 +163,13 @@ try {
     const W = weave();
     if (W.Status.ready) W.Service.scheduler.scheduleNextSync(3000, { why: "zz-window" });
   } catch (e) { LOG("syncOnOpen " + e); } };
-  // bin/glass-level writes both sheets into chrome/ on every level
-  // change; userChrome/userContent @import them, but Zen reads those once. Here: a stat per file twice a second, and on a change
+  // bin/glass-level writes the glass sheets into chrome/ on every level change, bin/dms-design the menu's sizes;
+  // userChrome/userContent @import them, but Zen reads those once. Here: a stat per file twice a second, and on a change
   // the sheet is registered again for every window, tab and content process. No restart, no extension permission.
   // Doubled :root = one more step of specificity than the @imported copy, which is stale from the first change on.
   const glassLive = () => {
     const sss = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
-    const sheets = ["yotland-glass.css", "yotland-page-glass.css"].map(name => {
+    const sheets = ["yotland-glass.css", "yotland-page-glass.css", "yotland-menu.css"].map(name => {
       const file = Services.dirsvc.get("UChrm", Ci.nsIFile); file.append(name);
       return { file, at: 0, uri: null };
     });
@@ -261,7 +261,8 @@ try {
       menu.replaceChildren(...W.getWorkspaces().map(s => s.uuid === W.activeWorkspace ? item(s.name, count(s.uuid), () => {}, "zz-here") : item(s.name, count(s.uuid), () => W.changeWorkspaceWithID(s.uuid))),
         item("New space", "+", () => doc.getElementById("cmd_zenOpenWorkspaceCreation").doCommand(), "zz-add"));
       const name = at.querySelector(".zen-current-workspace-indicator-name"); // the column's line is as wide as the column: the menu would hang on its far end
-      menu.openPopup(name ?? at, "after_start", name ? -22 : -14, name ? 10 : place() === "bottom" ? -4 : 4);
+      const px = n => parseInt(win.getComputedStyle(doc.documentElement).getPropertyValue(n)) || 0, inside = 9 + (px("--zz-menu-edge") || 4) + (px("--zz-menu-pad") || 8); // shadow and edge, then the row's own air: words under the name
+      menu.openPopup(name ?? at, "after_start", name ? -inside : 8 - inside, name ? 10 : place() === "bottom" ? -4 : 4);
     }, true);
     doc.getElementById("zen-workspaces-button")?.addEventListener("mousedown", e => e.stopPropagation(), true); // Zen drags these to sort them
     const more = doc.getElementById("zenWorkspaceMoreActions"), fold = make("menuitem", "zz-fold-pinned"); // the fold, right click on the name
