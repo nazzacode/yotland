@@ -61,7 +61,7 @@
       nixosConfigurations = {
         example = host [ ./docs/examples/minimal/configuration.nix ];
         vm = host [ ./tests/vm.nix ];
-        iso = host [ ./tests/iso.nix ];
+        iso = host [ (import ./tests/iso.nix { inherit self; }) ];
       };
 
       checks.${system} = import ./tests { inherit pkgs self; };

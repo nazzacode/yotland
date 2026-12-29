@@ -31,7 +31,7 @@ With Nix and flakes, on any x86_64 Linux:
 nix run github:nazzacode/yotland#vm
 ```
 
-The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. To see the glass, [boot the ISO](docs/install.md#3-boot-the-iso) or install it. The first run downloads about 3 GB and compiles four small programs.
+The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. To see the glass, [start it from a USB stick](docs/install.md#3-from-a-usb-stick), which changes nothing on the computer. The first run downloads about 3 GB and compiles four small programs.
 
 ## The parts
 
@@ -58,7 +58,9 @@ The films were made in a virtual machine without a graphics card, slowed down fo
 
 ## Install
 
-You need NixOS 26.11 with flakes.
+Without NixOS: [make a USB stick](docs/install.md#3-from-a-usb-stick), start from it, and click "Install". It takes one whole disk and asks before it does.
+
+With NixOS 26.11:
 
 ```nix
 # flake.nix

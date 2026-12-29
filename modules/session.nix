@@ -3,6 +3,7 @@
 let
   cfg = config.yotland;
   inherit (cfg.internal) stack;
+  inherit (cfg.host) keyboard keyboardOptions;
 in
 {
   config = lib.mkIf cfg.enable {
@@ -27,6 +28,11 @@ in
       gvfs.enable = lib.mkDefault true; # trash, network shares in the file manager
       upower.enable = lib.mkDefault true;
     };
+    # the login screen and the text consoles have the keys of the desktop, or a password typed here is wrong there
+    services.xserver.xkb.layout = lib.mkDefault keyboard;
+    console.keyMap = lib.mkIf (keyboard != "us") (lib.mkDefault (pkgs.runCommand "yotland-keymap" { } ''
+      ${lib.getExe' pkgs.ckbcomp "ckbcomp"} -layout ${lib.escapeShellArg keyboard} -option ${lib.escapeShellArg keyboardOptions} > $out
+    ''));
     programs.dconf = {
       enable = true;
       # the shell starts dark; without this, apps that ask the system start light until the first switch

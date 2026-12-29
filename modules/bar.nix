@@ -18,6 +18,13 @@ in
       };
     };
 
+    # The lock screen checks the password inside the shell, which has the held glibc; the modules in the system's own PAM
+    # files are made for a newer one, do not load there, and then no password is ever right.
+    security.pam.services.dankshell.text = lib.mkDefault ''
+      auth required ${yotpkgs.linux-pam}/lib/security/pam_unix.so nullok
+      account required ${yotpkgs.linux-pam}/lib/security/pam_unix.so
+    '';
+
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
     environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-icons ]; # yot-icons: one size and corner for every app icon: yot-icons glass|colour|tint|off
@@ -41,7 +48,8 @@ in
       home.activation.yotlandBar = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         dms=${config.xdg.configHome}/DankMaterialShell
         run mkdir -p "$dms"
-        seed() { [ -e "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
+        # an empty file is one the power went off on
+        seed() { [ -s "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
         seed ${yotland-root}/dms/settings.json settings.json
         seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
         seed /dev/null .firstlaunch # no welcome window, no release notes

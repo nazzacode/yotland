@@ -220,7 +220,12 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 ---------------- shell: Dux 1.6.2, "dms" (DankMaterialShell until 2.0) ----------------
 -- when the shell crashes dms ends with it (pkgs/dms-shell.nix), and nothing else restarts them: no bar, launcher, lock or wallpaper until the next login
-local keep_bar = [[while [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && hyprctl version >/dev/null 2>&1; do pgrep -fx "[^ ]*dms run( .*)?" >/dev/null || { pkill -f "[q]uickshell -p [^ ]*/danklinux-shell/"; QS_DISABLE_CRASH_HANDLER=1 dms run; }; sleep 3; done]]
+-- Hyprland may not answer for a while at a slow first start (a USB stick, no graphics card): only a minute of silence means it is gone
+local keep_bar = [[n=0; while [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
+  if hyprctl version >/dev/null 2>&1; then n=0
+    pgrep -fx "[^ ]*dms run( .*)?" >/dev/null || { pkill -f "[q]uickshell -p [^ ]*/danklinux-shell/"; QS_DISABLE_CRASH_HANDLER=1 dms run; }
+  else n=$((n + 1)); [ $n -lt 20 ] || break; fi
+  sleep 3; done]]
 hl.on("hyprland.start", function()
   -- since NixOS 26.11 the portal (dark mode for apps, file pickers, screen sharing) runs only inside graphical-session.target.
   -- Stop first: a target left over from the last login still has that login's display

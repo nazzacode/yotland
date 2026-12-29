@@ -12,11 +12,11 @@ local eq = function(a, b, msg) n = n + 1; assert(a == b, ("%s: %s ~= %s"):format
 
 -- one "config load": fresh mock hl, run init.lua → what it did
 local load = function()
-  local r = { execs = {}, binds = {}, ran = {} }
+  local r = { execs = {}, binds = {}, ran = {}, start = {} }
   local any; any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
   _G.RAN = r.ran
   _G.hl = {
-    dsp = any, on = function() end, unbind = function() end,
+    dsp = any, on = function(e, f) if e == "hyprland.start" then r.start[#r.start + 1] = f end end, unbind = function() end,
     exec_cmd = function(c) r.execs[#r.execs + 1] = c end,
     bind = function(k) r.binds[#r.binds + 1] = k end,
     timer = function(f) r.tick = f end,
@@ -94,6 +94,24 @@ r = load()
 eq(r.ran[1].tag, "g1", "died loading → last good"); eq(exists(state .. "/config-bad"), true, "died loading: bad"); eq(exists(state .. "/loading"), false, "marker cleared")
 os.remove(state .. "/config-bad"); os.remove(state .. "/config-bad.err") -- yot-config retry
 r = load(); eq(r.ran[1].tag, "g2", "retry → repo"); eq(exists(state .. "/loading"), false, "clean load leaves no marker")
+
+-- 9 out of time (a slow disk): not a broken config. Loads again, and the start hooks the first load never reached run then, once
+local hooks = function(stop)
+  return "package.loaded.mod = nil; require('mod'); hl.on('hyprland.start', function() RAN.a = (RAN.a or 0) + 1 end)\n"
+    .. (stop and "error('[Lua] execution timed out in config reload')\n" or "")
+    .. "hl.on('hyprland.start', function() RAN.b = (RAN.b or 0) + 1 end)\n"
+end
+local fire = function(x) for _, f in ipairs(x.start) do f() end end
+write("hypr/hyprland.lua", hooks(true))
+r = load(); eq(r.reload, true, "slow → again"); eq(r.toast, nil, "slow: no toast"); eq(exists(state .. "/config-bad"), false, "slow: not bad"); eq(#r.binds, 14, "slow: minimal binds meanwhile")
+fire(r); eq(r.ran.a, 1, "first hook ran"); eq(r.ran.b, nil, "second was never reached")
+r = load(); eq(r.reload, true, "slow again"); eq(r.ran.a, nil, "first hook not twice")
+write("hypr/hyprland.lua", hooks(false)) -- the same config, this time quick enough
+r = load(); eq(r.reload, false, "loaded"); eq(r.ran.a, nil, "first hook not twice"); eq(r.ran.b, 1, "second runs late"); eq(exists(state .. "/slow"), false, "slow cleared")
+r = load(); eq(r.ran.b, nil, "a later reload runs none")
+write("hypr/hyprland.lua", hooks(true))
+for _ = 1, 8 do r = load(); eq(exists(state .. "/config-bad"), false, "still trying") end
+r = load(); eq(exists(state .. "/config-bad"), true, "eight times too slow → bad"); eq(exists(state .. "/slow"), false, "count cleared")
 
 os.execute(("rm -rf '%s'"):format(tmp))
 print(("init.lua ok · %d checks"):format(n))

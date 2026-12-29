@@ -17,7 +17,7 @@ in
     services.greetd = {
       enable = true;
       settings = {
-        default_session.command = "${lib.getExe pkgs.tuigreet} --time --remember --remember-session --asterisks --cmd ${start} --sessions ${sessions}";
+        default_session.command = "${lib.getExe pkgs.tuigreet} --greeting 'Yotland. Your user name, Enter, then your password' --time --remember --remember-session --asterisks --cmd ${start} --sessions ${sessions}";
         initial_session = lib.mkIf cfg.login.autoLogin {
           user = cfg.user;
           command = start;

@@ -181,6 +181,19 @@ try:
         machine.send_key("esc")
         machine.succeed(user("/etc/yotland/root/bin/glass-level default"))
 
+    with subtest("the lock screen refuses a wrong password and takes the right one"):
+        locked = lambda: "true" in machine.succeed(user("dms ipc call lock isLocked"))
+        machine.send_key("meta_l-esc")
+        machine.sleep(4)
+        assert locked(), "not locked"
+        machine.send_chars("wrong\n", delay=0.1)
+        machine.sleep(5)
+        assert locked(), "a wrong password opened it"
+        machine.screenshot("6-locked")
+        machine.send_chars("yotland\n", delay=0.1)
+        machine.sleep(6)
+        assert not locked(), "the right password is refused"
+
     with subtest("log out, then log in with a password"):
         machine.execute(user('hyprctl dispatch "hl.dsp.exit()"'))
         machine.wait_until_succeeds("pgrep -x tuigreet", timeout=60)
