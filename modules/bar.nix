@@ -44,7 +44,7 @@ in
 
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
-    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos (tool "yotland") about ]; # yot-logos: every app's logo in one style (desktop/logos)
+    environment.systemPackages = [ yotpkgs.dgop pkgs.khal pkgs.wtype yotpkgs.yot-logos (tool "yotland") about pkgs.ffmpeg-headless ]; # yot-logos: every app's logo in one style (desktop/logos); ffmpeg: the glass slider measures the picture too
 
     # The shell writes its colours for Hyprland before its own colour file, so that reload still sees the old mode.
     # Reload once more when the colour file lands.

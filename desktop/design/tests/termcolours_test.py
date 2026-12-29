@@ -90,3 +90,13 @@ run("accent", "none"); assert hint() == {}; run("accent", "#8fb1d9"); assert hin
 assert subprocess.run([str(D / "bin/accent"), "blue"], env=env, capture_output=True).returncode == 2
 assert subprocess.run([str(D / "bin/term-colours"), "blue"], env=env, capture_output=True).returncode == 2
 print("termcolours: ok")
+
+# without ffmpeg (a terminal, the slider) ImageMagick measures, and finds the same
+import os, shutil as _sh, tempfile
+if (im := _sh.which("magick")):
+    with tempfile.TemporaryDirectory() as d:
+        os.symlink(im, f"{d}/magick"); keep = os.environ["PATH"]; os.environ["PATH"] = d
+        try:
+            pic = f"{d}/p.png"; __import__("subprocess").run([im, "-size", "64x36", "xc:#3a6ea5", pic], check=True)
+            px = tc.samples(pic); assert len(px) == tc.FRAME[0] * tc.FRAME[1] and px[0] == (0x3a, 0x6e, 0xa5), px[:2]
+        finally: os.environ["PATH"] = keep

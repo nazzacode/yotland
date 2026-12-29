@@ -74,7 +74,7 @@ try:
         ink = json.loads(machine.succeed(f"cat {state}/ink.json"))
         assert {"left", "mid", "right", "shade", "dock"} <= ink.keys(), ink
     with subtest("the dock stands on the empty workspace"):
-        assert layer("dms:dock"), hypr("layers")
+        assert layer("dock-icons"), hypr("layers")
     with subtest("one size for everything"):
         now = json.loads(machine.succeed(f"cat {state}/design.json"))["bar"]
         machine.succeed(user(f"{root}/ui-size 9"))

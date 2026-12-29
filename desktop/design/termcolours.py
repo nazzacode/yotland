@@ -5,7 +5,7 @@
   blue, magenta, cyan take the picture's own colours; each goes where it changes the least, none comes near red or green
   a picture without colour: greys, and a pale red, green, yellow
   every colour but black reads 4.5:1 and a little more on the glass over the hardest spot: first lighter (darker), then the glass gets thicker"""
-import itertools, math, subprocess, sys
+import itertools, math, shutil, subprocess, sys
 import legibility as lg
 
 WANT = 4.9  # asked for 4.5: the blur also strengthens colours, which costs up to .3 (measured on the drawn window, 2026-12-27)
@@ -38,7 +38,10 @@ def samples(path, size=FRAME):
     """a still, a clip (its first frame), or the wallpaper program's sheet of 40 frames (….strip.jpg): the picture, this coarse, as a list of colours"""
     w, h = FRAME if path.endswith(".strip.jpg") else size
     grid = f"crop=iw:ih,scale={w * 8}:{h * 5}" if path.endswith(".strip.jpg") else f"scale={w}:{h}"
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf", grid + ":flags=area,format=rgb24", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    # ffmpeg stands on the wallpaper service's path only; the slider and a terminal have ImageMagick (stills)
+    if shutil.which("ffmpeg"): cmd = ["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf", grid + ":flags=area,format=rgb24", "-f", "rawvideo", "-"]
+    else: cmd = ["magick", path + "[0]", "-alpha", "off", "-colorspace", "sRGB", "-scale", grid.split("scale=")[1].replace(":", "x") + "!", "-depth", "8", "rgb:-"]
+    raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     return list(zip(raw[::3], raw[1::3], raw[2::3]))
 
 EYE = .7  # how far the eye takes a picture's average for grey: under a violet evening sky brown leaves look green, and grey hills blue
