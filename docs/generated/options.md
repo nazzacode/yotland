@@ -553,3 +553,24 @@ list of list of string
 ]
 ```
 
+## yotland.zen.policies
+
+More [policies](https://mozilla.github.io/policy-templates/) for Zen, beside the one that fetches Glass Mode: extensions to install or block, bookmarks.
+
+*Type:*
+attribute set of anything
+
+*Default:*
+
+```nix
+{ }
+```
+
+*Example:*
+
+```nix
+{
+  DisableTelemetry = true;
+}
+```
+

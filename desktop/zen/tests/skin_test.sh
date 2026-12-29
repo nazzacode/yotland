@@ -22,6 +22,9 @@ a=$(sum); skin; ok "twice = once" '[ "$a" = "$(sum)" ]'
 rm "$app/config.js"; skin; ok "after an update of Zen: back again" '[ -s "$app/config.js" ]'
 skin off; ok "off: the profile as it was" 'diff -r "$T/was" "$p"'
 ok "off: nothing of ours beside the program" '[ -z "$(find "$app" -type f)" ]'
+echo '{"policies": {"DisableTelemetry": true, "x": "transparent-zen@nazzacode"}}' > "$T/with"; YOTLAND_ZEN_POLICIES=$T/with skin
+ok "ours and yours together, if there are any" 'cmp -s "$T/with" "$app/distribution/policies.json"'
+skin off
 echo '{"policies": {"DisableTelemetry": true}}' > "$app/distribution/policies.json"; skin
 ok "your own policies stay" 'grep -q DisableTelemetry "$app/distribution/policies.json" && grep -q "your own" "$T/said"'
 echo "$n checks ok"

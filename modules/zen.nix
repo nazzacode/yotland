@@ -5,6 +5,9 @@ in
 {
   config = lib.mkIf cfg.zen.enable {
     environment.etc."yotland/zen-mine.json" = lib.mkIf (cfg.zen.mine != [ ]) { text = builtins.toJSON cfg.zen.mine; };
+    environment.etc."yotland/zen-policies.json" = lib.mkIf (cfg.zen.policies != { }) {
+      text = builtins.toJSON (lib.recursiveUpdate (lib.importJSON ../desktop/zen/policies.json) { inherit (cfg.zen) policies; });
+    };
     services.flatpak.enable = lib.mkDefault true;
     yotland.webapps.browser = lib.mkDefault "zen";
     yotland.browser = lib.mkDefault "flatpak run app.zen_browser.zen";

@@ -7,6 +7,7 @@ set -eu
 src=$(dirname "$(realpath "$0")")/../zen
 root=$HOME/.var/app/app.zen_browser.zen/.zen
 app=${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/app/app.zen_browser.zen/current/active/files/zen
+policies=${YOTLAND_ZEN_POLICIES:-/etc/yotland/zen-policies.json} # ours and yours together: yotland.zen.policies
 from='// yotland {{{' to='// yotland }}}'
 
 put() { cmp -s "$1" "$2" || install -Dm644 "$1" "$2"; }
@@ -33,7 +34,7 @@ fi
 if [ -d "$app" ]; then
   for f in config.js autoconfig.js:defaults/pref/autoconfig.js policies.json:distribution/policies.json; do
     to_=$app/${f#*:}
-    if [ -e "$to_" ] && ! grep -qi 'yotland\|zen-skin\|transparent-zen@nazzacode' "$to_"; then echo "zen-skin: ${f#*:} is your own, left alone"; else put "$src/${f%%:*}" "$to_"; fi
+    if [ -e "$to_" ] && ! grep -qi 'yotland\|zen-skin\|transparent-zen@nazzacode' "$to_"; then echo "zen-skin: ${f#*:} is your own, left alone"; elif [ "${f%%:*}" = policies.json ] && [ -e "$policies" ]; then put "$policies" "$to_"; else put "$src/${f%%:*}" "$to_"; fi
   done
 elif [ -d /var/lib/flatpak/app/app.zen_browser.zen ]; then
   echo "zen-skin: Zen is installed for the whole system, where only the look can be changed. For the keys and Glass Mode: flatpak install --user flathub app.zen_browser.zen"

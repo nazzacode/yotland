@@ -129,6 +129,13 @@ in
       description = "Your own pages, `[ name address ]` each: the folder Projects on Zen's new tab page. Made once; after that they are bookmarks like any other.";
     };
 
+    zen.policies = mkOption {
+      type = types.attrsOf types.anything;
+      default = { };
+      example = { DisableTelemetry = true; };
+      description = "More [policies](https://mozilla.github.io/policy-templates/) for Zen, beside the one that fetches Glass Mode: extensions to install or block, bookmarks.";
+    };
+
     todo.enable = mkOption {
       type = types.bool;
       default = false;
