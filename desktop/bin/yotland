@@ -17,7 +17,7 @@ ARMS = list(S.arms(0, 0, 1, arm=S.SMALL)); LEFT, TOP = (min(v[i] for a in ARMS f
 
 def facts():
     mem = dict(l.split(":") for l in open("/proc/meminfo")); kb = lambda k: int(mem[k].split()[0]); gb = lambda b: f"{b / 2**30:.0f} GB"
-    osr = dict(l.rstrip().replace('"', "").split("=", 1) for l in open("/etc/os-release") if "=" in l)
+    osr = dict(l.rstrip().replace('"', "").split("=", 1) for l in (open("/etc/os-release") if os.path.exists("/etc/os-release") else ()) if "=" in l)
     disk = os.statvfs("/"); up = int(float(open("/proc/uptime").read().split()[0])); d, h, m = up // 86400, up // 3600 % 24, up // 60 % 60
     return [("system", f"{osr.get('NAME', 'Linux')} {osr.get('VERSION_ID', '')} on {os.uname().nodename}"), ("memory", f"{gb((kb('MemTotal') - kb('MemAvailable')) * 1024)} of {gb(kb('MemTotal') * 1024)}"),
             ("disk", f"{gb(disk.f_bfree * disk.f_frsize)} free"), ("awake", f"{d} days {h} h" if d > 1 else f"{d * 24 + h} h {m} min" if d or h else f"{m} min")]
