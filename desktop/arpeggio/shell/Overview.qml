@@ -142,18 +142,21 @@ PanelWindow {
     // the first of two taps opens the leader, which closes this: the second must not open it again
     function leave() { w.left = w.spread; hide(); }
     function expose() { if (w.left) w.left = false; else w.open && w.spread ? hide() : show(true); }
+    // Hyprland gives the focus back to the old window when the overview lets go of the keyboard, and with it the old workspace.
+    // So: switch, and look whether it stayed, until a third of a second after the overview is gone. Only from where we were, so a quick next key is not undone
+    function depart(cmd, id) { then.from = current(); then.goal = id; then.cmd = cmd; then.left = 8; hypr(cmd); settle(false); if (then.from !== id) then.restart(); }
+    Timer { id: then; property string cmd; property int from; property int goal; property int left; interval: 40; repeat: true
+        onTriggered: { if ((!w.visible && --left <= 0) || w.open || (w.current() !== goal && w.current() !== from)) stop(); else if (w.current() === from) w.hypr(cmd); } }
     function go(id) {
         w.away = id !== current();
         w.anchorId = w.sel = id;
-        hypr("hl.dsp.focus({ workspace = " + id + " })");
-        settle(false);
+        depart("hl.dsp.focus({ workspace = " + id + " })", id);
     }
     function goWindow(address, id) {
         w.kept = "";
         w.away = id !== current(); w.win = address;
         w.anchorId = w.sel = id;
-        hypr("hl.dsp.focus({ window = 'address:" + address + "' })");
-        settle(false);
+        depart("hl.dsp.focus({ window = 'address:" + address + "' })", id);
     }
     function send(address, id) {
         hypr("function() yotland_send('" + address + "', " + id + ") end");
