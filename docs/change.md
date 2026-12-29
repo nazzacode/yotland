@@ -32,13 +32,20 @@ To add to it, use `environment.systemPackages`. What stays in the dock is `~/.co
 
 ## Keys
 
-`~/.config/yotland/user.lua` runs last. Tap `Super`, `,`, `u` to edit it; it takes effect when you close the editor:
+Tap `Super`, `,`, `k` to edit `~/.config/yotland/keys.lua`; it takes effect when you close the editor:
 
 ```lua
-hl.bind("SUPER + F9", hl.dsp.exec_cmd("my-script"), { description = "my script" })
+return function(K, ctx)
+  local one, exec = K.one, ctx.exec
+  return {
+    one("Apps", "M-F9", "my script", exec("my-script")),
+  }
+end
 ```
 
-To change a built-in key, unbind it first: `hl.unbind("SUPER + G")`. Bindings made here work, but do not appear in the key sheet, and the sheet keeps listing a key you unbound.
+`M` is Super, `S` Shift, `C` Ctrl, `A` Alt. Your keys show in the key sheet, and a key you name here no longer does what it did before.
+
+Window rules, monitors and other Hyprland settings go in `~/.config/yotland/user.lua` (`Super`, `,`, `u`), which runs last.
 
 ## Menu
 

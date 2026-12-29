@@ -37,5 +37,9 @@ eq(type(bound["SUPER + mouse:272"][1]), "table", "a mouse binding stays a dispat
 eq(bound["SUPER + Left"][2].repeating, true, "a held key still repeats")
 local log = io.open(tmp .. "/yotland/keys-used.log"):read("*a")
 eq(select(2, log:gsub("M%-d", "")), 4, "counted once a press"); eq(log:find("M-Left", 1, true), nil, "held keys are not counted")
+-- your own rows: the key you name leaves ours, the rest of that row stays
+local rows = K.mine({ K.one("a", "M-d", "launcher", act("launcher")), K.many("a", "M-hj", "focus", "M-", { { "h", 1 }, { "j", 2 } }, act), K.row("a", "C-Tab", "shown only", {}) },
+  { K.one("b", "M-d", "mine", act("mine")), K.one("b", "M-h", "mine too", act("mine")) })
+eq(#rows, 4, "ours without a key is gone"); eq(rows[1].binds[1][1], "M-j", "half a row stays"); eq(rows[2].desc, "shown only", "rows without keys stay"); eq(rows[3].desc, "mine", "yours come last")
 os.execute("rm -r '" .. tmp .. "'")
 print(n .. " checks ok")

@@ -16,7 +16,7 @@ local set = (function()
   return ok and type(t) == "table" and t or {}
 end)()
 local part = function(k) return (set.parts or {})[k] ~= false end
--- ~/.config/yotland/<name>, if it exists: tree.lua (your leader menu), user.lua (your binds and rules)
+-- ~/.config/yotland/<name>, if it exists: tree.lua (your leader menu), keys.lua (your keys, in the sheet), user.lua (binds, rules, monitors)
 local user_file = function(name)
   local x = os.getenv("XDG_CONFIG_HOME")
   local p = ((x and x ~= "") and x or ((os.getenv("HOME") or "") .. "/.config")) .. "/yotland/" .. name
@@ -1225,6 +1225,13 @@ local function keymap(K)
   end
   if set.zen then -- display-only: Zen catches it itself (zen/config.js › switcher)
     keys[#keys + 1] = row("Apps", "C-Tab / C-S-Tab", "Zen: the tabs of the bar, a picture of each; let go = there", {})
+  end
+
+  -- ~/.config/yotland/keys.lua: your keys, in the sheet like ours. return function(K, ctx) → rows
+  local mine = user_file("keys.lua")
+  if mine then
+    local fine, rows = pcall(function() return K.flat(dofile(mine)(K, { exec = exec, base = base, terminal = terminal, notify = notify })) end)
+    if fine then keys = K.mine(keys, rows) else notify("keys.lua failed, keys as delivered", short(rows), { urgent = true }) end
   end
 
   -- windows that stand aside come back before a window key acts on them

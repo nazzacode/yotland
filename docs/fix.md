@@ -2,7 +2,7 @@
 
 ## A config error
 
-A mistake in your own `user.lua` costs only that file: a notification names it, and everything else loads. A mistake in your `tree.lua` gives you the default menu until it is fixed.
+A mistake in your own `user.lua` or `keys.lua` costs only that file: a notification names it, and everything else loads. A mistake in your `tree.lua` gives you the default menu until it is fixed.
 
 If Yotland's own config fails to load, after an update for example, the last version that worked runs instead. `yot-config status` shows the error and recent crashes, `yot-config retry` loads the config again.
 

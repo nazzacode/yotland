@@ -69,6 +69,19 @@ K.free = function(rows)
   end
 end
 
+-- rows of your own (~/.config/yotland/keys.lua): a key you name is yours, ours goes; a row of ours left without keys goes too
+K.mine = function(rows, own)
+  local yours, out = {}, {}
+  for _, r in ipairs(own) do for _, b in ipairs(r.binds) do yours[b[1]] = true end end
+  for _, r in ipairs(rows) do
+    local had = #r.binds
+    if not r.submap then for i = had, 1, -1 do if yours[r.binds[i][1]] then table.remove(r.binds, i) end end end
+    if had == 0 or #r.binds > 0 then out[#out + 1] = r end
+  end
+  for _, r in ipairs(own) do out[#out + 1] = r end
+  return out
+end
+
 -- tag a row for the M-/ overlay: tier 1 (core), category, short label, optional per-bind labels
 K.core = function(cat, label, r, perkey)
   r.tier, r.cat, r.label, r.perkey = 1, cat, label, perkey

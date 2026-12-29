@@ -59,7 +59,7 @@ local sig = function(root, files)
   local parts = {}
   for i, rel in ipairs(files) do parts[i] = rel .. "\0" .. (slurp(root .. "/" .. rel) or "") end
   -- your own files count too: a save reloads, and a fix clears "bad"
-  for _, name in ipairs({ "tree.lua", "user.lua" }) do
+  for _, name in ipairs({ "tree.lua", "keys.lua", "user.lua" }) do
     local s = slurp(MINE .. name)
     if s then parts[#parts + 1] = name .. "\0" .. s end
   end

@@ -1,13 +1,22 @@
 #!/bin/sh
-# user-lua [tree] · edit ~/.config/yotland/user.lua (keys, rules, monitors) or tree.lua (your copy of the menu), then reload.
+# user-lua [keys|tree] · edit ~/.config/yotland/user.lua (rules, monitors), keys.lua (your keys) or tree.lua (your copy of the menu), then reload.
 base=$(dirname "$(dirname "$(readlink -f "$0")")")
 f="${XDG_CONFIG_HOME:-$HOME/.config}/yotland/${1:-user}.lua"
 mkdir -p "${f%/*}"
 if [ ! -e "$f" ] && [ "${1:-}" = tree ]; then install -m644 "$base/leader/tree.lua" "$f"; fi
+if [ ! -e "$f" ] && [ "${1:-}" = keys ]; then cat > "$f" <<'LUA'
+-- Your keys. They show in the key sheet (Super+/), and a key you name here is no longer ours. M = Super, S = Shift, C = Ctrl, A = Alt.
+return function(K, ctx)
+  local one, exec = K.one, ctx.exec
+  return {
+    -- one("Apps", "M-F9", "browser", exec("firefox")),
+  }
+end
+LUA
+fi
 [ -e "$f" ] || cat > "$f" <<'LUA'
--- Your keys, rules and monitors. Runs after Yotland's own config, so it wins. Remove "--" to use a line.
--- hl.bind("SUPER + F9", hl.dsp.exec_cmd("firefox"), { description = "browser" })
--- hl.unbind("SUPER + G")
+-- Your rules and monitors. Runs after Yotland's own config, so it wins. Remove "--" to use a line.
+-- hl.window_rule({ name = "calculator", match = { class = "^org\\.gnome\\.Calculator$" }, float = true })
 -- hl.config({ general = { gaps_out = 12, gaps_in = 5 } })
 LUA
 ${EDITOR:-nano} "$f"
