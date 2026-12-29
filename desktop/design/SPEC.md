@@ -148,7 +148,7 @@ Under the pointer or the keyboard: `fill`; what closes or deletes is tinted red 
 Not these: letter menu, control centre, settings, command bar, a page's drop-down, GTK programs' own menus.
 
 ## Logo menu
-One flat list of words, no icons, no second mark, no facts: About Yotland (opens Settings there: version, computer,
+One flat list of words, no icons, no second mark, no facts: Programs (the launcher, so a dead Super key locks nobody out) · About Yotland (opens Settings there: version, computer,
 memory, free space) · Settings · the ways to leave. Arrows, Tab, Enter, Esc. `dms/plugins/yotlandMenu/YotlandMenu.qml`.
 
 **Ways to leave** (`Services/Leaving.qml` in dms-menu.patch): Lock, Sleep, Log out, Restart, Power off. Same words, same order in the logo menu,

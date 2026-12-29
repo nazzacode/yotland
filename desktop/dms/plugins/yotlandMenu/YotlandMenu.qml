@@ -1,4 +1,4 @@
-// Yotland's mark in the bar = the system menu, one flat list: an update, if there is one · about Yotland · settings · lock, sleep, log out, restart, power off.
+// Yotland's mark in the bar = the system menu, one flat list: an update, if there is one · every program (the way in without a Super key) · about Yotland · settings · lock, sleep, log out, restart, power off.
 // The mark is glass and turns once when its menu opens. It says nothing by itself: no badge, no hover text; updates (nix-sync, $XDG_RUNTIME_DIR/nix-sync/state) are in the menu.
 import QtQuick
 import Quickshell
@@ -52,6 +52,8 @@ PluginComponent {
     })[syncState] ?? []
     readonly property var rows: [
         ...(updates.length && Tokens.signs !== false ? [...updates, null] : []),
+        { name: "Programs", sh: "dms ipc call spotlight open" }, // by mouse alone, for the day the Super key does nothing
+        null,
         { name: "About Yotland", sh: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings version" }, // version, computer, memory, disk stand there
         { name: "Settings", sh: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/yot-settings" },
         null,

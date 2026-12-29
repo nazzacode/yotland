@@ -16,6 +16,12 @@ In the rescue config, `Super+Shift+R` tries the full desktop again.
 
 It restarts by itself within a few seconds. If it does not, open a terminal with `Super+Enter` and run `dms run -d`.
 
+## The Super key does nothing
+
+Click the mark at the left end of the bar, then Programs: every program opens from there with the mouse. The dock on an empty workspace works too.
+
+Then tap `Caps Lock` once, unplug the keyboard and plug it in again, and run `hyprctl reload` in a terminal. If the key is still dead, log out from the same menu. Some keyboards have a game mode that turns the Super key off, often `Fn` with that key or with `F6`.
+
 ## A freeze
 
 These keys are read outside Hyprland, so they work while it hangs:
