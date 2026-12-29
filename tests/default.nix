@@ -50,13 +50,17 @@ in
     diff -ru ${self}/docs/generated ${self.packages.${pkgs.stdenv.hostPlatform.system}.docs} || { echo "run: nix run .#docs-update" >&2; exit 1; }
     touch $out
   '';
-  installer = pkgs.runCommand "yotland-installer" { nativeBuildInputs = [ pkgs.nix ]; } ''
-    export YOTLAND_TARGET=$PWD/mnt; mkdir mnt
-    printf 'ada\nbox\ngb\nlight\n/dev/vda\n' | bash ${self}/scripts/yotland-install.sh --dry
-    grep -q 'user = "ada"' mnt/etc/nixos/configuration.nix
+  # the questions and the files, without a disk; installer-disk is the rest
+  installer = pkgs.runCommand "yotland-installer" { nativeBuildInputs = [ pkgs.nix pkgs.gawk ]; } ''
+    export YOTLAND_TARGET=$PWD/mnt YOTLAND_LAYOUTS=${pkgs.xkeyboard_config}/share/X11/xkb/rules/base.lst YOTLAND_ZONES=${pkgs.tzdata}/share/zoneinfo
+    mkdir mnt
+    # "uk" fits two layouts, so it asks again; so does a user name that is not one
+    printf '%s\n' uk gb london 'Ada L' root Ada box | bash ${self}/scripts/yotland-install.sh --dry
+    for want in 'user = "ada"' 'keyboard = "gb"' '"Europe/London"' 'hostName = "box"'; do grep -q "$want" mnt/etc/nixos/configuration.nix; done
     for f in mnt/etc/nixos/*.nix; do nix-instantiate --parse "$f" --store dummy:// >/dev/null; done
     touch $out
   '';
+  installer-disk = import ./installer-disk.nix { inherit pkgs; };
   example = self.nixosConfigurations.example.config.system.build.toplevel;
   # the configurations the docs print
   boots-example = boots "example" { imports = [ ../docs/examples/minimal/configuration.nix ]; };

@@ -309,12 +309,36 @@ try:
         machine.sleep(5)
         assert len(machine.succeed(shell).split()) == 1, "two shells"
 
+    with subtest("a message sent the moment the shell takes messages is drawn"):
+        popup = "hyprctl layers | grep -q dms:notification-popup"
+        machine.succeed(user("dms ipc call notifications clearAll"))
+        machine.wait_until_fails(user(popup), timeout=20)
+        machine.succeed(user("dms kill"))
+        machine.wait_until_fails(user("hyprctl layers | grep -q dms:bar"), timeout=20)
+        machine.succeed(user("gdbus wait --session --timeout 60 org.freedesktop.Notifications; notify-send -t 0 Early first"))
+        machine.wait_until_succeeds(user(popup), timeout=15)
+        machine.succeed(user("dms ipc call notifications clearAll"))
+        bar(60)
+
     with subtest("a typo in tree.lua costs the menu's changes, not the config"):
         machine.succeed(user("mkdir -p ~/.config/yotland && echo \"return nonsense(\" > ~/.config/yotland/tree.lua && hyprctl reload"))
         machine.sleep(4)
         machine.fail("test -e /home/yotland/.local/state/yotland/config-bad")
         assert "\"d\"" in machine.succeed("cat /home/yotland/.local/state/yotland/apgo.json"), "no menu"
         machine.succeed(user("rm ~/.config/yotland/tree.lua && hyprctl reload"))
+
+    with subtest("the lock screen refuses a wrong password and takes the right one"):
+        locked = lambda: "true" in machine.succeed(user("dms ipc call lock isLocked"))
+        machine.send_key("meta_l-esc")
+        machine.sleep(4)
+        assert locked(), "not locked"
+        machine.send_chars("wrong\n", delay=0.1)
+        machine.sleep(5)
+        assert locked(), "a wrong password opened it"
+        machine.screenshot("6-locked")
+        machine.send_chars("yotland\n", delay=0.1)
+        machine.sleep(6)
+        assert not locked(), "the right password is refused"
 
     with subtest("log out, then log in with a password"):
         machine.execute(user('hyprctl dispatch "hl.dsp.exit()"'))

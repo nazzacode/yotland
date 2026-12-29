@@ -23,6 +23,14 @@ in
       };
     };
 
+    # The lock screen checks the password inside the shell, which has the held glibc; the modules in the system's own PAM
+    # files are made for a newer one, do not load there, and then no password is ever right.
+    # 900: before the text NixOS makes (1000, which would be joined to this one), after your own
+    security.pam.services.dankshell.text = lib.mkOverride 900 ''
+      auth required ${yotpkgs.linux-pam}/lib/security/pam_unix.so nullok
+      account required ${yotpkgs.linux-pam}/lib/security/pam_unix.so
+    '';
+
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # dgop, khal, wtype: built into 2.x, separate programs for 1.6
     # who may open the lock screen. The shell is built from an older nixpkgs (flake.nix) and cannot load this system's modules:
@@ -79,7 +87,8 @@ in
       home.activation.yotlandBar = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         dms=${config.xdg.configHome}/DankMaterialShell
         run mkdir -p "$dms"
-        seed() { [ -e "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
+        # an empty file is one the power went off on
+        seed() { [ -s "$dms/$2" ] || run install -m644 "$1" "$dms/$2"; }
         seed ${yotland-root}/dms/settings.json settings.json
         seed ${pkgs.writeText "plugin_settings.json" (builtins.toJSON { glassLevel.enabled = true; yotlandMenu.enabled = true; dankHyprlandWindows.enabled = true; })} plugin_settings.json
         # the dock starts with files, a terminal and your web apps; right-click an icon to pin or unpin

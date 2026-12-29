@@ -20,8 +20,9 @@ show() { # sends it; true once it is on screen
 }
 
 mkdir -p "$(dirname "$mark")"
-if command -v dms >/dev/null; then tries=20; else tries=4; fi
-for _ in $(seq $tries); do
+# seconds; from a USB stick, or without a graphics card, the shell can take over a minute
+if command -v dms >/dev/null; then limit=240; else limit=4; fi
+while [ $SECONDS -lt $limit ]; do
   if up && show "$1" "$2" ${3:+"$3"}; then
     touch "$mark"
     wait "$pid" || true

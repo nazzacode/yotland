@@ -3,6 +3,7 @@
 -- loaded clean (copy in $XDG_STATE_HOME/yotland/last-good) + one toast with the error. Fixed → loads by itself:
 -- every module is polled, so a save of ANY of them reloads (Hyprland's own autoreload misses dofile'd ones).
 -- Crashes: Hyprland died while loading this config (STATE/loading left behind) → treated as a broken edit.
+-- Too slow: Hyprland stops a load after 1.5 s, which a slow disk alone can reach → nothing is wrong with the config, try again.
 -- STATE/crash-note (hypr-shim, after a crash restart) → toast.
 -- Keep this file small and dull: it is the one file with no net under it. Test: lua tests/init_test.lua <this dir>
 local HOME = os.getenv("HOME") or ""
@@ -16,6 +17,8 @@ local MINE = (function()
   return ((x and x ~= "") and x or (HOME .. "/.config")) .. "/yotland/"
 end)()
 local GOOD, BAD = STATE .. "/last-good", STATE .. "/config-bad" -- BAD = signature of the repo state that failed
+local SLOW, TRIES = STATE .. "/slow", 8 -- how often in a row a load ran out of time
+local STARTED = STATE .. "/started" -- "<instance> <how many start hooks have run>", see run()
 local LOADING, NOTE = STATE .. "/loading", STATE .. "/crash-note"
 local MAIN = "hypr/hyprland.lua"
 local path0, timer = package.path, hl.timer -- before the config wraps / prepends
@@ -73,7 +76,20 @@ local run = function(root)
   local errs = {}
   _G.YOT = { root = root, broken = function(what, err) errs[#errs + 1] = what .. ": " .. tostring(err) end }
   package.path = root .. "/hypr/?.lua;" .. path0
+  -- a load that ran out of time knew only its first start hooks, and hyprland.start fires once → the next load runs the others
+  local me, count, on = os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "?", 0, hl.on
+  local id, had = (slurp(STARTED) or ""):match("^(%S+) (%d+)$")
+  had = id == me and slurp(SLOW) and tonumber(had) or math.huge
+  on("hyprland.start", function() spit(STARTED, me .. " " .. count) end)
+  hl.on = function(event, fn)
+    if event == "hyprland.start" then
+      count = count + 1
+      if count > had then spit(STARTED, me .. " " .. count); return fn() end
+    end
+    return on(event, fn)
+  end
   local ok, err = pcall(dofile, root .. "/" .. MAIN)
+  hl.on = on
   if not ok then errs[#errs + 1] = tostring(err) end
   return errs
 end
@@ -124,10 +140,16 @@ else
     spit(LOADING, now)
     local errs = run(REPO)
     os.remove(LOADING)
+    local tries = tonumber(slurp(SLOW) or "") or 0
     if #errs == 0 then
-      os.remove(BAD); os.remove(BAD .. ".err")
+      os.remove(BAD); os.remove(BAD .. ".err"); os.remove(SLOW)
       snapshot(files, now)
+    elseif table.concat(errs):find("execution timed out", 1, true) and tries < TRIES then
+      spit(SLOW, tostring(tries + 1))
+      emergency()
+      hl.exec_cmd("sleep 2; hyprctl reload")
     else
+      os.remove(SLOW)
       -- half-applied: last-good can't go on top (double binds). Mark this state bad, reload = clean slate → branch above
       why = table.concat(errs, "\n")
       spit(BAD, now); spit(BAD .. ".err", why)

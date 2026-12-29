@@ -92,6 +92,12 @@ dms-shell.overrideAttrs (o: {
     sed -i 's/"svg+corner:" + dmsLogoPath + "|/"material:/' ../quickshell/Services/AppSearchService.qml
     substituteInPlace ../quickshell/Modules/Settings/ThemeColorsTab.qml \
       --replace-fail '.arg(Theme.getThemeColors(Theme.currentThemeName).name)' '.arg(Theme.getThemeColors(Theme.currentThemeName).name || Theme.customThemeRawData?.name || "Custom")'
+    # a notification that came before its popup window was ready was kept but never drawn, and the same one sent again
+    # was dropped as a double: at a slow login nobody saw the first message
+    substituteInPlace ../quickshell/Modules/Notifications/Popup/NotificationPopupManager.qml \
+      --replace-fail '    property Timer sweeper' '    Component.onCompleted: Qt.callLater(() => manager._sync(NotificationService.visibleNotifications))
+
+    property Timer sweeper'
     # Quickshell crashed → dms run ends too, and the loop in hypr/hyprland.lua starts both. Stock waits for everything the
     # shell ever started to close its stderr: no bar until the next login
     substituteInPlace vendor/github.com/AvengeMedia/dankgo/shellapp/supervise.go \

@@ -115,7 +115,9 @@ nix run github:nazzacode/yotland#vm
 
 The virtual machine draws on the CPU: no blur, no animation, a still wallpaper. The first run downloads about 3 GB and compiles four small programs.
 
-**Start it from a USB stick.** It shows the glass and changes nothing on your disk. [Boot the ISO](docs/install.md#3-boot-the-iso)
+**Start it from a USB stick.** It shows the glass and changes nothing on your disk. [Make the stick](docs/install.md#3-from-a-usb-stick)
+
+**Install it from the stick,** without knowing NixOS: click "Install". It takes one whole disk and asks before it does.
 
 **Add it to NixOS 26.11,** with flakes:
 
