@@ -2,7 +2,7 @@
 
 <h3 align="center">A beautiful computer.</h3>
 
-<p align="center">An operating system with one consistent style, across every app and the web.</p>
+<p align="center">Every app, every website, one quiet design.</p>
 
 <p align="center">
 <a href="https://nazzacode.github.io/yotland/"><img src="docs/img/badge/website.svg" height="28" alt="Website"></a>
@@ -13,11 +13,11 @@
 <a href="#alpha-version"><img src="docs/img/badge/alpha.svg" height="28" alt="Alpha version"></a>
 </p>
 
-![Two web pages and a painting side by side as glass over a pale wallpaper. The desktop turns from dark to light and back.](docs/img/hero.webp)
+<a href="https://nazzacode.github.io/yotland/"><img src="docs/img/hero.webp" alt="The overview: six named workspaces over a lake at dusk. A window is dragged from one to another, and opened there."></a>
 
 <p align="center"><a href="docs/use.md">First ten minutes</a> · <a href="docs/change.md">Change it</a> · <a href="docs/generated/keys.md">Keys</a> · <a href="docs/generated/options.md">Options</a> · <a href="docs/fix.md">When it breaks</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
-A custom Linux distribution: deterministic tiling, tab-based, keyboard-driven, AI native, one design language throughout. Built on [Hyprland](https://hyprland.org) and NixOS.
+A desktop environment for Linux: deterministic tiling, tab-based, keyboard-driven, AI native, one design language throughout. Built on NixOS and [Hyprland](https://hyprland.org).
 
 ## Why I built it
 
@@ -85,15 +85,15 @@ Tabstack, Arpeggio, Wallpick and Glass Mode have their own pages and also work w
 <table>
 <tr>
 <td width="50%" valign="top"><a href="https://github.com/nazzacode/arpeggio"><img src="docs/img/arpeggio.webp" alt="The menu of letters after a tap on Super"></a><br><b><a href="https://github.com/nazzacode/arpeggio">Arpeggio</a></b><br>The letter menu. Tap <code>Super</code>, then a letter or two. It shows the direct key as you go.</td>
-<td width="50%" valign="top"><a href="https://github.com/nazzacode/wallpick"><img src="docs/img/wallpick.webp" alt="Six wallpapers on a tilted shelf, the middle one large"></a><br><b><a href="https://github.com/nazzacode/wallpick">Wallpick</a></b><br>The wallpaper manager. Pictures, films, moving patterns. Six patterns are included. <code>Super+W</code></td>
+<td width="50%" valign="top"><a href="https://github.com/nazzacode/wallpick"><img src="docs/img/wallpick.webp" alt="Wallpapers on a tilted shelf. Two are chosen, and the terminal and the editor take their colours from them."></a><br><b><a href="https://github.com/nazzacode/wallpick">Wallpick</a></b><br>The wallpaper manager. Pictures, films, moving patterns. Six patterns are included. <code>Super+W</code></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="https://github.com/nazzacode/tabstack"><img src="docs/img/layout.webp" alt="Three tabs become three columns and then tabs again"></a><br><b><a href="https://github.com/nazzacode/tabstack">Tabstack</a></b><br>The windows. A new one opens as a tab, full size. Move it sideways and it is a column. Columns always fit the screen.</td>
+<td width="50%" valign="top"><a href="https://github.com/nazzacode/tabstack"><img src="docs/img/layout.webp" alt="Three tabs. The front one becomes a tile beside the others, and then a tab again."></a><br><b><a href="https://github.com/nazzacode/tabstack">Tabstack</a></b><br>The windows. A new one opens as a tab, full size. Move it sideways and it is a column. Columns always fit the screen.</td>
 <td width="50%" valign="top"><a href="docs/use.md#keys"><img src="docs/img/keys.webp" alt="The key sheet: every key by group"></a><br><b>Keyboard shortcuts</b><br><code>Super</code> goes, <code>Super+Shift</code> moves. The same for windows, workspaces and monitors. <code>Super+/</code> shows them all.</td>
 </tr>
 </table>
 
-The moving pictures show Zen with its glass on, programs opened beforehand and six named workspaces; the default is twelve, numbered. Menu, picker and key sheet were taken in a virtual machine without a graphics card, so they show no blur.
+The pictures come from a test machine, with programs opened beforehand and six named workspaces; the default is twelve, numbered.
 
 ## One setup, several computers
 
@@ -153,7 +153,7 @@ The window model owes most to i3's tabbed layout, PaperWM and niri. The leader c
 
 [Hyprland](https://github.com/hyprwm/Hyprland), [Dux](https://github.com/duxlabs-dev/dux-shell) (DankMaterialShell until 2.0), [Quickshell](https://quickshell.org), [hyprglass](https://github.com/hyprnux/hyprglass), [hypr-glass-tabs](https://github.com/EwhenJoo/hypr-glass-tabs), [mpvpaper](https://github.com/GhostNaN/mpvpaper), [neowall](https://github.com/1ay1/neowall), [Ghostty](https://ghostty.org), [keyd](https://github.com/rvaiya/keyd), [Simple Icons](https://simpleicons.org).
 
-In the pictures: Sanford Gifford, [A Home in the Wilderness](https://clevelandart.org/art/1970.162), 1866, and Fitz Henry Lane, [Harbor of Boston, with the City in the Distance](https://clevelandart.org/art/2004.35), c. 1846–47, both CC0, Cleveland Museum of Art. Wikipedia pages, CC BY-SA 4.0, with photographs by [PtrQs](https://commons.wikimedia.org/wiki/File:Chartres_RosetteNord_121_DSC08241.jpg) (CC BY-SA 4.0) and [vonguard](https://commons.wikimedia.org/wiki/File:Xerox_Star_8010_(2).jpg) (CC BY-SA 2.0). Hacker News, 27 December 2026. All other wallpapers were drawn for Yotland. The paintings are not included.
+In the pictures: Sanford Gifford, [A Home in the Wilderness](https://clevelandart.org/art/1970.162), 1866, and Fitz Henry Lane, [Harbor of Boston, with the City in the Distance](https://clevelandart.org/art/2004.35), c. 1846–47, both CC0, Cleveland Museum of Art. Lake in the Sierra Nevada, Albert Bierstadt, 1867, and a page of Oliver Byrne’s Euclid, 1847, both public domain. A Wikipedia page, CC BY-SA 4.0, with a photograph by [PtrQs](https://commons.wikimedia.org/wiki/File:Chartres_RosetteNord_121_DSC08241.jpg) (CC BY-SA 4.0). Arisaig by [SR Photies](https://commons.wikimedia.org/wiki/File:Arisaig_Sunset_West_coast_of_Scotland_-_Flickr_-_SR_Photies.jpg) (CC BY-SA 2.0), cropped. [All credits](https://nazzacode.github.io/yotland/credits.html). All other wallpapers were drawn for Yotland. The paintings and photographs are not included.
 
 MIT, except where [THIRD-PARTY.md](THIRD-PARTY.md) says otherwise. Not affiliated with or endorsed by the NixOS Foundation or any project above. NixOS is a trademark of the NixOS Foundation.
 

@@ -2,7 +2,7 @@
 
 Tap `Super` for the menu. `Super+/` shows every key; type to filter it.
 
-![The key sheet: every key by group](img/keys.webp)
+![The first page of the key sheet](img/keys.webp)
 
 ## Keys
 
