@@ -44,7 +44,7 @@
   #zen-expand-sidebar-button,                                   /* collapsed-mode toggle: drag instead */
   #zen-toggle-compact-mode,                                     /* compact toggle (keys instead) */
   #import-button { display: none !important; }
-  /* extensions: grey until hovered */
+  /* extensions in Zen's own panels: grey until hovered */
   :is(#nav-bar, #zen-sidebar-foot-buttons, #zen-overflow-extensions-list) .unified-extensions-item .toolbarbutton-icon,
   #unified-extensions-button .toolbarbutton-icon {
     filter: grayscale(1);
@@ -92,54 +92,133 @@
   zen-workspace { padding-top: 0 !important; }
   .pinned-tabs-container-separator { height: 1px !important; min-height: 0 !important; margin-block: 1.5px !important; padding: 0 !important; }
   .tab-background { border-radius: 7px !important; box-shadow: none !important; }
-  /* under the tabs: extensions, library at the far end; the dots of the spaces on a line of their own */
-  #zen-sidebar-foot-buttons { justify-content: flex-start !important; gap: 2px !important; & .unified-extensions-item { margin: 0 !important; } flex-wrap: wrap; height: auto !important; & #zen-library-button { order: 1; margin-inline-start: auto !important; } & #zen-workspaces-button { order: 2; flex: 0 0 100% !important; } }
-  /* library: only under the pointer, or while something is downloading */
-  #zen-sidebar-foot-buttons:not([zen-library-badge]) #zen-library-button { opacity: 0; transition: opacity 0.12s; }
-  #navigator-toolbox:hover #zen-library-button { opacity: 0.7; }
+  /* under the tabs: the library, at the far end. Extensions are in the top bar (config.js "extensions") */
+  #zen-sidebar-foot-buttons { justify-content: flex-start !important; gap: 2px !important; & #zen-library-button { order: 1; margin-inline-start: auto !important; } }
   #urlbar-container { max-width: 620px !important; }
   #nav-bar toolbarspring { max-width: none !important; flex: 1 1 0 !important; }
 }
 
-/* Tabs in a row, over or under the page: command bar "Tabs at the top / bottom", Ctrl+Shift+\ (config.js "place" sets zz-tabs) */
+/* Where the page begins, and which tab is open: a fine line along the page, the open tab a shade stronger and bolder */
+:root:not([taskbartab], [inDOMFullscreen="true"], [zen-compact-mode="true"]) {
+  #zen-tabbox-wrapper { border: 0 solid light-dark(rgb(0 0 0 / .13), rgb(255 255 255 / .16)); border-top-width: 1px; border-inline-start-width: 1px; }
+  &[zen-right-side="true"] #zen-tabbox-wrapper { border-inline: 0 solid light-dark(rgb(0 0 0 / .13), rgb(255 255 255 / .16)); border-inline-end-width: 1px; }
+  .tabbrowser-tab:is([selected], [visuallyselected]) .tab-background { background: light-dark(rgb(0 0 0 / .075), rgb(255 255 255 / .17)) !important; }
+  .tabbrowser-tab[selected] .tab-label { font-weight: 600 !important; }
+}
+
+/* Spaces, by name: a click on the name drops a small menu over the tabs (config.js "spaces"). Zen's dots are gone; in a row the open one's is the name */
+:root:not([taskbartab]) {
+  .zen-current-workspace-indicator { cursor: pointer; border-radius: 7px;
+    & :is(.zen-current-workspace-indicator-chevron, .zen-workspaces-actions) { display: none !important; }
+    & .zen-current-workspace-indicator-stack[no-icon] { display: none !important; }
+    & .zen-current-workspace-indicator-name { cursor: pointer !important; flex: none !important; }
+  }
+  :is(.zen-current-workspace-indicator::after, #zen-workspaces-button > [active]::before) { content: ""; flex: none; order: 1; width: 5px; height: 5px; margin-inline-start: 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -1.5px; opacity: 0; transition: opacity 0.12s; }
+  :is(.zen-current-workspace-indicator:hover::after, #zen-workspaces-button > [active]:hover::before) { opacity: 0.55; }
+  #zen-workspaces-button { display: none !important; }
+  /* every space, the open one marked, its number of tabs at the right; the words stand under the name */
+  :is(#zz-spaces, #zz-exts) { font-size: 14px; min-width: 190px !important; margin: 0 !important; --panel-padding: 5px !important; --panel-border-radius: 8px !important;
+    & menuitem { min-height: 30px !important; margin: 0 !important; padding: 0 8px !important; border-radius: 6px !important; }
+    & .menu-text { margin: 0 !important; padding: 0 !important; }
+    & .menu-accel { margin: 0 !important; padding: 0 0 0 24px !important; color: inherit !important; opacity: 0.6; font-variant-numeric: tabular-nums; }
+    & menuitem[zz-here] { font-weight: 500; background-color: color-mix(in srgb, currentColor 11%, transparent); }
+    & menuitem:not([zz-add]) + menuitem[zz-add] { margin-top: 6px !important; }
+    & menuitem[zz-add] { & .menu-text { opacity: 0.6; } & .menu-accel { font-size: 18px; line-height: 1; } } }
+}
+
+/* The three dots at the end of the top bar (config.js "dots"): extensions without room, and Zen's menu. Zen's own button keeps a place under them, unseen:
+   a panel opened by a shortcut hangs there */
+:root:not([taskbartab], [popup-window], [customizing]) {
+  #nav-bar { position: relative !important; }
+  #nav-bar #PanelUI-button { position: absolute !important; inset-block: 0; inset-inline-end: 6px; margin: 0 !important; opacity: 0 !important; pointer-events: none !important; } /* not visibility: a panel shuts when that is off */
+  #zz-dots { display: flex; margin: auto 6px auto 4px !important; }
+  /* the address is in the command bar, over the page: no empty box where it was */
+  #urlbar-container:has(> #urlbar[zen-floating-urlbar="true"]) { background: none !important; }
+}
+#zz-spaces :is(.menu-icon, .menu-iconic-left) { display: none !important; }
+#zz-exts {
+  & menuitem { gap: 10px; }
+  & .menu-icon { width: 16px !important; height: 16px !important; margin: 0 !important; filter: grayscale(1); }
+  & menuitem:is(:hover, [_moz-menuactive]) .menu-icon { filter: none; }
+  & menuitem[zz-add] .menu-icon { visibility: hidden !important; } /* no icon: the words stand under the others */
+}
+
+/* Ctrl+Tab (config.js "switcher"): a picture of the chosen tab, the bar's tabs beside it; grey, one corner, as the menus */
+#zz-switch { position: fixed; z-index: 2147483647; top: 50%; left: 50%; translate: -50% -50%; display: flex; gap: 10px; padding: 10px; width: min(840px, 92vw); box-sizing: border-box; border-radius: 8px; font: menu; font-size: 14px;
+  color: light-dark(#1d1d1f, #f2f2f4); background: light-dark(#f6f6f8, #202023); box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1)), 0 16px 48px rgb(0 0 0 / 0.28);
+  & img { -moz-context-properties: fill, fill-opacity; fill: currentColor; fill-opacity: 0.7; }
+  & .zz-pic { outline-color: light-dark(#ececef, #1c1c1f) /* under a page without a ground of its own */; flex: 0 0 420px; max-width: 50%; aspect-ratio: 16 / 10; border-radius: 5px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, currentColor 6%, transparent);
+    & canvas { width: 100%; height: 100%; object-fit: cover; object-position: top; } & img { width: 40px; height: 40px; } }
+  & .zz-list { flex: 1; min-width: 0; max-height: min(62vh, 560px); overflow: hidden auto; scrollbar-width: none; }
+  & .zz-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; cursor: pointer; & img { width: 16px; height: 16px; flex: none; }
+    &[zz-on] { background: color-mix(in srgb, currentColor 12%, transparent); } }
+  & .zz-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  @media (max-width: 640px) { & .zz-pic { display: none; } } }
+
+/* Our own buttons: + at the end of the row (config.js "plus"); back, forward, reload (config.js "arrows"); the three dots (config.js "dots"). One size, one ink */
+:is(#zz-new, #zz-dots, #zz-nav > toolbarbutton) { flex: none; appearance: none; margin: 0 !important; padding: 0 !important; width: 28px; height: 28px; border-radius: 7px; align-items: center; justify-content: center; -moz-context-properties: fill, fill-opacity; fill: currentColor;
+  & > .toolbarbutton-icon { width: 16px !important; height: 16px !important; padding: 0 !important; margin: 0 !important; background: none !important; }
+  & > .toolbarbutton-text { display: none; }
+  &:not([disabled]):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  &[open] { background: color-mix(in srgb, currentColor 10%, transparent); } }
+#zz-new, #zz-dots, #zz-nav, #zz-nav > #zz-reload { display: none; }
+
+/* Back and forward beside the space's name (config.js "arrows" sets zz-arrows), so not in the top bar as well. In a row: below. In a column: at the end
+   of the name's line, reload with them while the top bar is hidden */
+:root[zz-arrows]:not([taskbartab], [zen-single-toolbar="true"], [popup-window], [customizing]) {
+  #nav-bar :is(#back-button, #forward-button) { display: none !important; }
+  &[zz-arrows="column"]:not([inDOMFullscreen="true"]) {
+    .zen-current-workspace-indicator { padding-inline-end: 60px !important; }
+    #zz-nav { display: flex; position: absolute; top: 0; inset-inline-end: 4px; height: 32px; align-items: center; z-index: 3; }
+    @media -moz-pref("zen.view.compact.hide-toolbar") {
+      &[zen-compact-mode="true"] .zen-current-workspace-indicator { padding-inline-end: 88px !important; }
+      &[zen-compact-mode="true"] #zz-nav > #zz-reload { display: flex; }
+    }
+  }
+}
+
+/* Tabs in a row, over or under the page: command bar "Tabs at the top / bottom", Ctrl+Shift+\ (config.js "place" sets zz-tabs).
+   The space's name, back and forward, tabs of one width, + . All else is in the top bar for good, shown or hidden. The open tab is the same soft grey as in the column; no lines, no boxes */
 :root[zz-tabs]:not([taskbartab], [zen-single-toolbar="true"], [inDOMFullscreen="true"], [popup-window], [customizing]) {
-  #browser, &[zen-right-side="true"] #browser { display: grid !important; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) !important; }
+  --row: 36px; --at: 2 / 1; --tab-min-height: 28px !important; /* + 4 = the 32 inside: no edge cut off */
+  #browser { display: grid !important; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) !important; }
+  &[zz-tabs="bottom"] { --at: 4 / 1; }
   #zen-appcontent-wrapper { display: contents !important; }
   #zen-appcontent-navbar-wrapper { grid-area: 1 / 1 !important; }
-  #navigator-toolbox, &[zen-right-side="true"] #navigator-toolbox { grid-area: 2 / 1 !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: 36px !important; padding: 2px 6px !important; }
-  #zen-tabbox-wrapper, &[zen-right-side="true"] #zen-tabbox-wrapper { grid-area: 3 / 1 !important; }
-  &[zz-tabs="bottom"] { #browser, &[zen-right-side="true"] #browser { grid-template-rows: auto minmax(0, 1fr) auto !important; }
-    #navigator-toolbox, &[zen-right-side="true"] #navigator-toolbox { grid-area: 3 / 1 !important; }
-    #zen-tabbox-wrapper, &[zen-right-side="true"] #zen-tabbox-wrapper { grid-area: 2 / 1 !important; } }
-  --tab-min-height: 28px !important; /* + 4 = the row's 32: no edge cut off */
-  zen-workspace { padding: 0 !important; }
-  #titlebar, #TabsToolbar, #TabsToolbar-customization-target, #tabbrowser-tabs { flex-direction: row !important; height: 32px !important; width: 100% !important; }
-  #zen-tabs-wrapper, zen-workspace { height: 32px !important; }
-  zen-sidebar-notification, #TabsToolbar-customization-target > toolbarspring { display: none !important; }
-  .zen-current-workspace-indicator.zen-workspace-tabs-section, #zen-library-button, .zen-current-workspace-indicator, .pinned-tabs-container-separator, #tabbrowser-arrowscrollbox-periphery, #zen-essentials, #zen-sidebar-splitter { display: none !important; }
-  zen-workspace, zen-workspace > arrowscrollbox, .workspace-arrowscrollbox, .zen-workspace-tabs-section { display: flex !important; flex-direction: row !important; }
-  .workspace-arrowscrollbox { width: 100%; min-width: 0; flex: 1 1 auto; }
-  .zen-workspace-normal-tabs-section { flex: 1 1 0 !important; min-width: 0; }
-  /* the strip stacks pinned over normal inside its shadow root, out of reach from here: pins go in the corner, the row leaves room */
-  .zen-workspace-pinned-tabs-section { position: absolute !important; inset: 0 auto auto 0; z-index: 1; width: auto !important; }
-  .workspace-arrowscrollbox { &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(1)) .zen-workspace-normal-tabs-section { padding-inline-start: 36px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(2)) .zen-workspace-normal-tabs-section { padding-inline-start: 72px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(3)) .zen-workspace-normal-tabs-section { padding-inline-start: 108px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(4)) .zen-workspace-normal-tabs-section { padding-inline-start: 144px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(5)) .zen-workspace-normal-tabs-section { padding-inline-start: 180px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(6)) .zen-workspace-normal-tabs-section { padding-inline-start: 216px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(7)) .zen-workspace-normal-tabs-section { padding-inline-start: 252px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(8)) .zen-workspace-normal-tabs-section { padding-inline-start: 288px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(9)) .zen-workspace-normal-tabs-section { padding-inline-start: 324px !important; }
-    &:has(.zen-workspace-pinned-tabs-section .tabbrowser-tab:nth-of-type(10)) .zen-workspace-normal-tabs-section { padding-inline-start: 360px !important; } }
-  .zen-workspace-pinned-tabs-section .tabbrowser-tab { width: 34px !important; min-width: 34px !important; flex: none !important; & :is(.tab-label-container, .tab-reset-button) { display: none !important; } }
-  .zen-workspace-normal-tabs-section .tabbrowser-tab { flex: 1 1 0 !important; min-width: 40px !important; max-width: none !important; width: auto !important; }
-  .zen-workspace-normal-tabs-section .tab-content { justify-content: center !important; }
-  .zen-workspace-normal-tabs-section .tab-label-container { min-width: auto !important; width: auto !important; }
-  .zen-workspace-normal-tabs-section .tab-label-container { flex: 0 1 auto !important; }
-  #zen-sidebar-foot-buttons { flex: none !important; width: auto !important; height: 32px !important; padding: 0 0 0 6px !important; margin: 0 !important; }
-  .tab-background { border-radius: 99px !important; }
-  #tabbrowser-tabs .tabbrowser-tab { margin-block: 0 !important; }
+  #zen-tabbox-wrapper { grid-area: 3 / 1 !important; min-width: 0; min-height: 0; }
+  #navigator-toolbox { grid-area: var(--at) !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: var(--row) !important; padding: 2px 6px !important; }
+  #titlebar, #TabsToolbar, #TabsToolbar-customization-target, #tabbrowser-tabs, #zen-tabs-wrapper, zen-workspace, zen-workspace > arrowscrollbox, .zen-workspace-tabs-section {
+    display: flex !important; flex-direction: row !important; height: 32px !important; min-height: 0 !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
+  #titlebar, #TabsToolbar-customization-target, #tabbrowser-tabs { width: 100% !important; }
+  #TabsToolbar, .workspace-arrowscrollbox { flex: 1 1 0 !important; }
+  /* Zen stacks pinned over the others inside a shadow root, out of reach from here: the others hang on the right edge of the pinned */
+  .zen-workspace-pinned-tabs-section { position: absolute !important; inset: 0 auto auto 0; width: auto !important; anchor-name: --pins; }
+  .zen-workspace-normal-tabs-section { position: absolute !important; inset: 0 0 auto anchor(--pins right); overflow: auto hidden; scrollbar-width: none; }
+  zen-sidebar-notification, #TabsToolbar-customization-target > toolbarspring, .zen-current-workspace-indicator, .pinned-tabs-container-separator, #tabbrowser-arrowscrollbox-periphery, #zen-essentials, #zen-sidebar-splitter, .zen-workspace-empty-space, #zen-library-button, #zen-media-controls-toolbar { display: none !important; } /* the player is a card for the column: in a row it lies over the icons */
+  #zen-sidebar-foot-buttons { display: contents !important; & > * { flex: none !important; margin-block: auto !important; order: 2; } }
+  #zz-new { display: flex; order: 3; margin: auto 0 auto 12px !important; } /* Zen draws the tabs 10 wider than their box */
+  #zz-nav { display: flex; order: -1; flex: none; align-items: center; margin-inline-end: 12px; } /* air after it: the break between name and tabs */
+  /* the space's name, before the tabs that are in it */
+  #zen-workspaces-button { order: -1 !important; display: flex !important; width: auto !important; height: 28px !important; margin: auto 0 !important;
+    & > :not([active]) { display: none !important; }
+    & > [active] { display: flex !important; align-items: center; width: auto !important; max-width: none !important; height: 28px !important; margin: 0 !important; padding: 0 8px !important; border-radius: 7px !important; background: none !important; filter: none !important; opacity: 1 !important; scale: none !important; font-weight: 500; }
+    & > [active] > * { display: none !important; }
+    & > [active]::after { all: unset !important; content: attr(tooltiptext) !important; font-size: 14px !important; white-space: nowrap !important; } }
+  #tabbrowser-tabs .tabbrowser-tab { container-type: inline-size; flex: 1 1 0 !important; width: auto !important; min-width: 34px !important; max-width: var(--zz-held, none) !important; margin: 0 !important; padding: 0 !important; }
+  #tabbrowser-tabs .tabbrowser-tab[selected] { min-width: var(--zz-open, 110px) !important; }
+  #tabbrowser-tabs .zen-workspace-pinned-tabs-section .tabbrowser-tab { flex: none !important; width: 34px !important; min-width: 34px !important; }
+  .tab-content { justify-content: center !important; } .tab-label-container { contain: none !important; max-width: max-content !important; }
+  .tab-close-button { position: absolute !important; inset: auto 5px auto auto !important; margin: 0 !important; }
+  .zen-tab-sublabel { display: none !important; } .tab-label { transform: none !important; } /* one line of text in a row */
+  @container (min-width: 130px) { .tab-content { padding-inline: 26px 8px !important; } .tab-label { padding-inline-end: 18px !important; } } /* Zen fades the last bit of a name: let that be air */
+  @container (max-width: 72px) { .tab-label-container, .tab-close-button, .tab-reset-button { display: none !important; } .tab-icon-stack { margin: 0 !important; } } /* crowded: icons, the open one keeps its name */
+  #urlbar-container { max-width: none !important; } #nav-bar toolbarspring { display: none !important; } /* the address fills the bar */
+  /* top bar hidden: it stays hidden, also while the command bar is open; that alone shows. Nothing below it moves */
+  &[zen-compact-mode="true"] {
+    #zen-appcontent-navbar-wrapper { grid-area: var(--at) !important; position: relative !important; inset: auto !important; transform: none !important; height: var(--row) !important; opacity: 1 !important; background: none !important; visibility: hidden; pointer-events: none; }
+    #zen-appcontent-navbar-container, #nav-bar { height: var(--row) !important; min-height: 0 !important; opacity: 1 !important; background: none !important; }
+    #urlbar[zen-floating-urlbar="true"] { visibility: visible; pointer-events: auto; }
+  }
 }
 
 /* notices ("Copied current URL!"): the desktop's greys, not Zen's accent colour */

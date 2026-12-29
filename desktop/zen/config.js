@@ -36,7 +36,44 @@ try {
   }, true);
   // Web apps (Taskbar Tabs, no tab strip): stray tabs are invisible + steal keys. Blank → close; real URL → main window, unfocused.
   const BLANK = /^(about:(blank|newtab|home)|https:\/\/vimium\.github\.io\/new-tab|moz-extension:\/\/[^/]+\/pages\/blank\.html)/;
-  const isBlank = url => BLANK.test(url);
+  // New tab + home page = <profile>/chrome/newtab, zen/newtab/machine.js does the work. Prefs are set
+  // on the default branch: nothing sticks in the profile, and no page installed or zz.home = false → Zen as shipped.
+  const VIMIUM_NEW = /^https:\/\/vimium\.github\.io\/new-tab/;
+  // replace-newtab off = Ctrl+T makes a tab with this page and the address bar focused (on: only the floating bar, over the old page).
+  // Esc in the empty address bar gives the keys to the page (Firefox does that for its new tab): b, /, arrows.
+  const home = (() => { try {
+    const dir = Services.dirsvc.get("UChrm", Ci.nsIFile); dir.append("newtab");
+    const machine = dir.clone(); machine.append("machine.js");
+    if (!machine.exists() || !Services.prefs.getBoolPref("zz.home", true)) return null;
+    const scope = {};
+    Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler).setSubstitution("yotland-home", Services.io.newFileURI(dir)); // not open to web pages
+    Services.scriptloader.loadSubScriptWithOptions("resource://yotland-home/machine.js", { target: scope, ignoreCache: true });
+    const h = scope.startHome(dir, LOG), def = Services.prefs.getDefaultBranch("");
+    def.setBoolPref("zen.urlbar.replace-newtab", false);
+    def.setStringPref("browser.startup.homepage", h.url);
+    def.setBoolPref("browser.newtab.extensionControlled", true); // read for private windows only: Ctrl+T there stays about:privatebrowsing
+    Services.obs.addObserver(function first() { Services.obs.removeObserver(first, "final-ui-startup"); // before the first window
+      try { ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs").AboutNewTab.newTabURL = h.url; } catch (e) { LOG("home address " + e); }
+    }, "final-ui-startup");
+    return h;
+  } catch (e) { LOG("home " + e); return null; } })();
+  const isBlank = url => BLANK.test(url) || (!!home && url.split("#")[0] === home.url);
+  const homeWindow = win => {
+    if (!home) return;
+    const { gBrowser: gb, PrivateBrowsingUtils: P } = win;
+    if (P.isWindowPrivate(win)) return gb.addTabsProgressListener({ onLocationChange: (b, _p, _r, to) => { // keeps Zen's own private page
+      if (isBlank(to.spec) && to.schemeIs("resource")) win.setTimeout(() => b.fixupAndLoadURIString("about:privatebrowsing", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }), 0);
+    } });
+    const add = gb.addTab; // a new tab = our page, free, the keyboard in the address bar: the command bar comes over it with the first letter or Ctrl+L. By Ctrl+T, the button, or Vimium's t (which opens a page of its own on the web, with its own box)
+    gb.addTab = function (url, opts) {
+      const t = VIMIUM_NEW.test(url ?? "");
+      if (!t && url !== home.url) return add.apply(this, arguments);
+      const tab = add.call(this, home.url, t ? { ...opts, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() } : opts);
+      if (t) win.setTimeout(() => { if (tab.selected) win.gURLBar.focus(); }, 0); // a tab made by an add-on gives the keyboard to the page
+      return tab;
+    };
+    home.soon(3000); win.zzHome = home; /* tests */
+  };
   const browsers = () => [...Services.wm.getEnumerator("navigator:browser")];
   const isWebapp = w => w.document.documentElement.hasAttribute("taskbartab");
   const webApps = () => ChromeUtils.importESModule("moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs").TaskbarTabs; // Zen 1.27: moved from resource:///modules
@@ -154,8 +191,8 @@ try {
     Services.obs.addObserver(() => timer, "zz-glass-hold"); // the observer list holds it: a const nobody reads is collected, and pages then follow the slider once and no more
     return timer;
   };
-  glassLive();
-  // Bars: top bar (back/fwd/reload/url/extensions) and tab sidebar hide independently.
+  const glassTimer = glassLive(); // eslint-disable-line no-unused-vars -- held: a collected timer stops
+  // Bars: top bar (reload/url/extensions) and tab sidebar hide independently.
   // Panel scheme: Ctrl+[ left panel (tabs, alias F4), Ctrl+] right panel (none in Zen yet), Ctrl+U top bar,
   // Ctrl+\ all (any shown → hide all, else show all). Built on compact mode: on iff anything hidden,
   // zen.view.compact.hide-{toolbar,tabbar} pick which (Zen's CSS reads both prefs live). Hover an edge = peek.
@@ -182,13 +219,120 @@ try {
   const place = () => flag(ROW) ? (flag(LOW) ? "bottom" : "top") : flag(RIGHT) ? "right" : "left";
   const showTabs = win => { const b = bars(win); if (b.side) setBars(win, { ...b, side: false }); };
   const setPlace = (win, to) => { [ROW, LOW, RIGHT].forEach((p, i) => PLACES[to][i] !== undefined && flag(p, !!PLACES[to][i])); showTabs(win); };
-  const placeTabs = win => {
-    const root = win.document.documentElement, prefs = [ROW, LOW, CM + "hide-tabbar"];
-    const draw = () => flag(ROW) && !bars(win).side ? root.setAttribute("zz-tabs", place()) : root.removeAttribute("zz-tabs");
-    const seen = new win.MutationObserver(draw); seen.observe(root, { attributes: true, attributeFilter: ["zen-compact-mode"] });
+  const follow = (win, prefs, marks, draw) => { // draw now, and whenever one of these prefs or attributes of <html> changes
+    new win.MutationObserver(draw).observe(win.document.documentElement, { attributes: true, attributeFilter: marks });
     prefs.forEach(p => Services.prefs.addObserver(p, draw));
     win.addEventListener("unload", () => prefs.forEach(p => Services.prefs.removeObserver(p, draw)), { once: true });
     draw();
+  };
+  const placeTabs = win => {
+    const root = win.document.documentElement;
+    const draw = () => flag(ROW) && !bars(win).side ? root.setAttribute("zz-tabs", place()) : root.removeAttribute("zz-tabs");
+    follow(win, [ROW, LOW, CM + "hide-tabbar"], ["zen-compact-mode"], draw);
+    // a row, closing with the pointer: widths stay until the pointer leaves the line, so the next x comes under it. The last one closed: the
+    // others grow to its right edge, same reason
+    const box = win.gNavToolbox, tabs = win.gBrowser.tabContainer, free = () => ["--zz-held", "--zz-open"].forEach(v => box.style.removeProperty(v));
+    box.addEventListener("mouseleave", free); tabs.addEventListener("TabOpen", free);
+    tabs.addEventListener("TabSelect", ({ target: t }) => root.hasAttribute("zz-tabs") && t.scrollIntoView({ inline: "nearest", block: "nearest" })); // very many: the row scrolls
+    tabs.addEventListener("TabClose", ({ target: t }) => {
+      if (!root.hasAttribute("zz-tabs") || t.pinned || !box.matches(":hover")) return;
+      const all = [...t.parentNode.querySelectorAll(".tabbrowser-tab:not([zen-empty-tab])")].filter(x => x === t || !x.closing), n = all.length, at = x => x.getBoundingClientRect();
+      const fill = at(t).right - at(all[0]).left, OPEN = 110; // the open tab is never narrower (userChrome.css)
+      const last = n > 2 && all.at(-1) === t, even = fill / (n - 1);
+      const held = (last ? (even >= OPEN ? even : (fill - OPEN) / (n - 2)) : at(all.find(x => !x.selected) ?? t).width) + "px";
+      box.style.setProperty("--zz-held", held);
+      if (all.findIndex(x => x.selected) > all.indexOf(t)) box.style.setProperty("--zz-open", held); // the open tab will come under the pointer: as wide as the others till then
+    });
+  };
+  // No dots: a click on the space's name drops a small menu over the tabs: every space, the open one marked, its tabs counted, and "New space". A
+  // real menu: arrows, Esc and a click elsewhere are Firefox's, and it opens upwards where there is no room below. Folding the pinned tabs,
+  // Zen's own use of that click, is in the right-click menu
+  const spaces = win => {
+    const doc = win.document, W = win.gZenWorkspaces, make = (tag, id) => Object.assign(doc.createXULElement(tag), { id });
+    const NAME = ".zen-current-workspace-indicator, #zen-workspaces-button > [active]"; // over the column | in the row
+    const menu = make("menupopup", "zz-spaces"); menu.setAttribute("consumeoutsideclicks", "true"); doc.getElementById("mainPopupSet").append(menu); // a click on the name while open: only shut
+    const item = (label, end, go, mark) => { const i = make("menuitem", ""); i.setAttribute("label", label); i.setAttribute("acceltext", end); if (mark) i.setAttribute(mark, ""); i.addEventListener("command", go); return i; };
+    const count = id => [...W.allStoredTabs].filter(t => t.getAttribute("zen-workspace-id") === id && !t.closing && !t.hasAttribute("zen-empty-tab") && !t.hasAttribute("zen-essential")).length;
+    win.gNavToolbox.addEventListener("click", e => { // before Zen, for which a click on the name folds the pinned tabs away
+      const at = !e.button && !e.target.closest("input") && e.target.closest(NAME);
+      if (!at) return;
+      e.stopPropagation(); e.preventDefault();
+      if (menu.state === "open") return void menu.hidePopup();
+      menu.replaceChildren(...W.getWorkspaces().map(s => s.uuid === W.activeWorkspace ? item(s.name, count(s.uuid), () => {}, "zz-here") : item(s.name, count(s.uuid), () => W.changeWorkspaceWithID(s.uuid))),
+        item("New space", "+", () => doc.getElementById("cmd_zenOpenWorkspaceCreation").doCommand(), "zz-add"));
+      const name = at.querySelector(".zen-current-workspace-indicator-name"); // the column's line is as wide as the column: the menu would hang on its far end
+      menu.openPopup(name ?? at, "after_start", name ? -22 : -14, name ? 10 : place() === "bottom" ? -4 : 4);
+    }, true);
+    doc.getElementById("zen-workspaces-button")?.addEventListener("mousedown", e => e.stopPropagation(), true); // Zen drags these to sort them
+    const more = doc.getElementById("zenWorkspaceMoreActions"), fold = make("menuitem", "zz-fold-pinned"); // the fold, right click on the name
+    fold.addEventListener("command", () => W.activeWorkspaceElement.collapsiblePins.toggle()); more?.append(fold);
+    more?.addEventListener("popupshowing", e => { if (e.target !== more) return; const here = W.activeWorkspaceElement;
+      fold.hidden = !here?.hasPinnedTabs || !more.triggerNode?.closest(NAME);
+      fold.setAttribute("label", here?.collapsiblePins?.collapsed ? "Show pinned tabs" : "Fold pinned tabs"); });
+  };
+  // Back and forward stand with the space's name wherever the tabs are: in a row between it and the first tab, in a
+  // column at the end of its line. Then the top bar has none (<html zz-arrows="row|column">, userChrome.css). Column too thin, or hidden while the top
+  // bar shows: the top bar has them. Reload is the top bar's; only with that bar hidden does it join them in the column. Our own three (a button can't
+  // be in two places), with Firefox's commands and icons: faint when there is nowhere to go; middle click = in a new tab; right click or a long press = the history
+  const ARROWS = [["back", "Browser:BackOrBackDuplicate", "Back"], ["forward", "Browser:ForwardOrForwardDuplicate", "Forward"], ["reload", "Browser:Reload", "Reload"]];
+  const HOLD_MS = 500; // as Firefox's own
+  const history = (win, b) => {
+    const menu = win.document.getElementById("backForwardMenu");
+    let timer = 0, held = false;
+    const off = () => win.clearTimeout(timer);
+    b.setAttribute("context", menu.id);
+    b.addEventListener("mousedown", e => { off(); held = false; if (!e.button) timer = win.setTimeout(() => { held = true; menu.openPopup(b, "after_start"); }, HOLD_MS); });
+    ["mouseup", "mouseleave"].forEach(k => b.addEventListener(k, off));
+    b.addEventListener("click", e => { if (!e.button && held) { e.preventDefault(); e.stopPropagation(); } held = false; }, true); // the letting go is no click
+    b.addEventListener("auxclick", e => win.checkForMiddleClick(b, e));
+  };
+  const arrows = win => {
+    const doc = win.document, root = doc.documentElement, box = Object.assign(doc.createXULElement("hbox"), { id: "zz-nav" });
+    box.append(...ARROWS.map(([id, command, tip]) => {
+      const b = Object.assign(doc.createXULElement("toolbarbutton"), { id: "zz-" + id, className: "toolbarbutton-1" });
+      b.setAttribute("command", command); b.setAttribute("tooltiptext", tip); if (id !== "reload") history(win, b);
+      b.style.listStyleImage = win.getComputedStyle(doc.getElementById(id + "-button")).listStyleImage;
+      return b;
+    }));
+    doc.getElementById("zen-sidebar-foot-buttons").after(box);
+    let thin = false;
+    const draw = () => { const b = bars(win), at = root.hasAttribute("zz-tabs") ? "row" : !thin && (b.top || !b.side) ? "column" : "";
+      if (at !== (root.getAttribute("zz-arrows") ?? "")) at ? root.setAttribute("zz-arrows", at) : root.removeAttribute("zz-arrows"); };
+    follow(win, [CM + "hide-toolbar", CM + "hide-tabbar"], ["zz-tabs", "zen-compact-mode"], draw);
+    new win.ResizeObserver(([e]) => { thin = e.contentRect.width < 170; draw(); }).observe(win.gNavToolbox);
+  };
+  // plus: + at the end of the row, a new tab like Ctrl+T (in a column New Tab is the first line)
+  const plus = win => {
+    const b = Object.assign(win.document.createXULElement("toolbarbutton"), { id: "zz-new", className: "toolbarbutton-1" });
+    b.setAttribute("command", "cmd_newNavigatorTab"); b.setAttribute("tooltiptext", "New tab"); b.style.listStyleImage = "url(chrome://browser/skin/zen-icons/plus.svg)";
+    win.document.getElementById("zen-sidebar-foot-buttons").after(b);
+  };
+  // The extensions stand in the top bar as icons, as in any Firefox; its own toolbar takes out those that do not fit. The three dots at the far
+  // right hold the rest: extensions without an icon in the bar, then Zen's own menu (they take the place of its button). A click drops a list, looks as the spaces' menu:
+  // icon, name, the badge (a blocker's number) at the right. A line opens the extension's own panel under the dots, or does what its button does. With the bar away
+  // (tabs in a row) there are none.
+  const dots = win => {
+    const doc = win.document, CUI = win.CustomizableUI;
+    const { ExtensionParent: { apiManager, IconDetails } } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+    const menu = Object.assign(doc.createXULElement("menupopup"), { id: "zz-exts" }); menu.setAttribute("consumeoutsideclicks", "true"); doc.getElementById("mainPopupSet").append(menu);
+    const item = (label, go, { icon, end = "", off } = {}) => { const i = doc.createXULElement("menuitem"); i.className = "menuitem-iconic"; i.setAttribute("label", label); i.setAttribute("acceltext", end);
+      if (icon) i.setAttribute("image", icon); else i.setAttribute("zz-add", ""); if (off) i.setAttribute("disabled", "true"); i.addEventListener("command", go); return i; };
+    const inBar = a => { const e = CUI.getWidget(a.id)?.forWindow(win)?.node; return !!e?.closest("#nav-bar") && !e.closest("panel") && e.getBoundingClientRect().width > 0; };
+    const list = at => {
+      const tab = win.gBrowser.selectedTab, order = [CUI.AREA_NAVBAR, CUI.AREA_ADDONS].flatMap(a => CUI.getWidgetIdsInArea(a)), rank = a => (order.indexOf(a.id) + 1) || order.length + 1;
+      const dark = win.matchMedia("(prefers-color-scheme: dark)").matches;
+      return win.gUnifiedExtensions.getActivePolicies().map(p => [p, apiManager.global.browserActionFor(p.extension)]).filter(([, a]) => a && !inBar(a)).sort(([, a], [, b]) => rank(a) - rank(b)).map(([p, a]) => {
+        const get = k => a.action.getProperty(tab, k), { icon } = IconDetails.getPreferredIcon(get("icon"), p.extension, 16 * win.devicePixelRatio);
+        return item(p.name, () => win.PanelUI.showSubView(a.viewId, at), { icon: icon?.default ? icon[dark ? "dark" : "light"] : icon, end: get("badgeText") ?? "", off: !get("enabled") });
+      });
+    };
+    const b = Object.assign(doc.createXULElement("toolbarbutton"), { id: "zz-dots", className: "toolbarbutton-1" });
+    b.setAttribute("tooltiptext", "More"); b.style.listStyleImage = "url(chrome://browser/skin/zen-icons/menu.svg)";
+    b.addEventListener("command", () => {
+      menu.replaceChildren(...list(b), item("Manage extensions", () => win.BrowserAddonUI.openAddonsMgr("addons://list/extension")), item("Zen’s menu", async () => { await win.PanelUI.ensureReady(); win.PanelMultiView.openPopup(win.PanelUI.panel, b, { position: "bottomright topright" }); }));
+      menu.openPopup(b, "after_end", 0, 4);
+    });
+    doc.getElementById("PanelUI-button").after(b);
   };
   const plain = e => !e.shiftKey && !e.altKey && !e.metaKey;
   const BAR_KEYS = [
@@ -210,7 +354,7 @@ try {
       if (value && attr === "zen-has-hover" && el?.id === "zen-appcontent-navbar-wrapper") return;
       return setExpand.call(this, el, value, attr);
     };
-    placeTabs(win);
+    placeTabs(win); spaces(win); arrows(win); plus(win); dots(win);
     const vt = win.gZenVerticalTabsManager;
     vt.getSidebarMinWidth = () => SIDEBAR_MIN; vt._updateMaxWidth();
     if (Services.prefs.getBoolPref("zz.layout.bars-pending", false)) win.setTimeout(() => { try {
@@ -229,6 +373,61 @@ try {
       e.preventDefault(); e.stopImmediatePropagation();
       try { hit[1](win); } catch (err) { LOG("bars " + err); }
     }, true);
+  };
+  // Ctrl+Tab, Ctrl+Shift+Tab (and Alt+H/K, Alt+J/L): the tabs that stand in the bar, in its order, a picture of the chosen one beside them.
+  // It goes there when the key is let go; Esc = stay. Here in the window and not in an add-on: a page tells
+  // an add-on about the key only while it has the keyboard, so from the address bar or a Firefox page it hung for 4 s, and add-ons see the tabs of every space.
+  const SHOW_MS = 90, PIC_W = 420; // a quick tap goes without a panel
+  const inBar = win => { const W = win.gZenWorkspaces, row = win.document.documentElement.hasAttribute("zz-tabs");
+    return win.gBrowser.visibleTabs.filter(t => t.selected || !t.closing && !t.hidden && !t.hasAttribute("zen-empty-tab") && !t.hasAttribute("zen-glance-tab")
+      && (t.hasAttribute("zen-essential") ? !row : t.getAttribute("zen-workspace-id") === W.activeWorkspace)
+      && !(t.pinned && !t.hasAttribute("zen-essential") && W.activeWorkspaceElement?.collapsiblePins?.collapsed)
+      && (t.hasAttribute("folder-active") || !t.parentElement?.closest("zen-folder[collapsed], tab-group[collapsed]"))); };
+  const switcher = win => {
+    const doc = win.document, el = (cls, ...kids) => { const n = doc.createElement("div"); n.className = cls; n.append(...kids); return n; };
+    const pics = new WeakMap(); // tab → its last picture
+    let on = null; // { tabs, at, mod, box, rows, pic, timer }
+    const close = () => { win.clearTimeout(on?.timer); on?.box?.remove(); on = null; };
+    const go = () => { const t = on?.tabs[on.at]; close(); if (t?.isConnected && !t.closing) win.gBrowser.selectedTab = t; };
+    const picture = async t => { try {
+      const g = t.linkedPanel && t.linkedBrowser.browsingContext?.currentWindowGlobal; if (!g) return; // asleep: its icon
+      const map = await g.drawSnapshot(null, PIC_W * win.devicePixelRatio / Math.max(1, win.gBrowser.selectedBrowser.clientWidth), win.getComputedStyle(on.pic).outlineColor);
+      const c = doc.createElement("canvas"); c.width = map.width; c.height = map.height; c.getContext("2d").drawImage(map, 0, 0); map.close();
+      pics.set(t, c); if (on?.tabs[on.at] === t) on.pic?.replaceChildren(c);
+    } catch (err) { if (!/Abort|discard/i.test(err)) LOG("switcher " + err); } };
+    const draw = () => {
+      const t = on.tabs[on.at];
+      if (!on.box) {
+        on.rows = on.tabs.map((x, i) => { const img = doc.createElement("img"); img.src = x.getAttribute("image") || "chrome://global/skin/icons/defaultFavicon.svg";
+          const r = el("zz-row", img, el("zz-name", x.label)); r.addEventListener("mousedown", e => { e.preventDefault(); if (on) { on.at = i; go(); } }); return r; });
+        on.pic = el("zz-pic"); on.box = el("", on.pic, el("zz-list", ...on.rows)); on.box.id = "zz-switch"; doc.documentElement.append(on.box);
+      }
+      on.rows.forEach((r, i) => r.toggleAttribute("zz-on", i === on.at)); on.rows[on.at].scrollIntoView({ block: "nearest" });
+      const icon = doc.createElement("img"); icon.src = t.getAttribute("image") || "chrome://global/skin/icons/defaultFavicon.svg";
+      on.pic.replaceChildren(pics.get(t) ?? icon); picture(t);
+    };
+    const step = (by, mod) => {
+      if (!on) {
+        const tabs = inBar(win), at = tabs.indexOf(win.gBrowser.selectedTab); if (tabs.length < 2) return;
+        on = { tabs, at: Math.max(0, at), mod, timer: win.setTimeout(() => on && draw(), SHOW_MS) };
+      }
+      on.at = (on.at + by + on.tabs.length) % on.tabs.length;
+      if (on.box) draw();
+    };
+    const which = e => e.metaKey ? 0 : e.ctrlKey && !e.altKey && ["Tab", "F9"].includes(e.key) ? (e.shiftKey ? -1 : 1)
+      : e.altKey && !e.ctrlKey && !e.shiftKey && !win.gURLBar.view.isOpen ? ({ KeyH: -1, KeyK: -1, KeyL: 1, KeyJ: 1 })[e.code] ?? 0 : 0;
+    const held = e => on.mod === "Alt" ? e.altKey : e.ctrlKey, stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+    win.addEventListener("keydown", e => { try {
+      const by = which(e);
+      if (by) { stop(e); return step(by, e.altKey ? "Alt" : "Control"); }
+      if (on && e.key === "Escape") { stop(e); return close(); }
+      if (on && !held(e) && e.key !== on.mod) go(); // the letting go was missed
+    } catch (err) { close(); LOG("switcher " + err); } }, true);
+    win.addEventListener("keyup", e => { if (on && (e.key === on.mod || !held(e))) { stop(e); go(); } }, true);
+    win.addEventListener("mousemove", e => on && !held(e) && go(), true);
+    win.addEventListener("deactivate", () => on && go());
+    win.gBrowser.tabContainer.addEventListener("TabClose", ({ target: t }) => on?.tabs.includes(t) && close());
+    win.zzSwitch = () => on && { tabs: on.tabs.map(t => t.label), at: on.at, shown: !!on.box }; // tests
   };
   // yy = copy this tab's address, everywhere. The Vimium extension does that too, but not on sites it is switched off for, nor on Firefox's own
   // pages, nor while a side tab has the keyboard. Here: y twice with no text field in use (the window's IME state knows, also for a field inside
@@ -324,27 +523,19 @@ try {
       onEngagement(_q, _c, { result, element }) { const win = element.documentGlobal ?? element.ownerGlobal; win.gBrowser.selectedBrowser.focus(); result.payload.zenCommand(win); }
     }());
   } catch (e) { LOG("tabSearch " + e); } };
-  // Extensions stand under the tabs (Zen's own area for buttons there), not in the top bar. Moved once each: one put elsewhere by hand stays there.
-  // The puzzle button can't be placed: it is carried over, as Zen does in its one-bar layout.
-  const EXT_AREA = "zen-sidebar-foot-buttons", EXT_DONE = "zz.ext.moved";
+  // Extensions stand in the top bar for good, shown or hidden: nothing moves between bars. Until 2026-12-28 they stood under the tabs; brought back once, and once all the
+  // others from Firefox's own panel too. One put elsewhere by hand stays there. Bitwarden, if you have it, is shown from the start.
   const extensions = win => { try {
-    const CUI = win.CustomizableUI, done = Services.prefs.getStringPref(EXT_DONE, "").split(" ").filter(Boolean);
-    const ids = CUI.getWidgetIdsInArea(CUI.AREA_NAVBAR).filter(id => id.endsWith("-browser-action") && !done.includes(id));
-    ids.forEach(id => CUI.addWidgetToArea(id, EXT_AREA));
-    if (ids.length) Services.prefs.setStringPref(EXT_DONE, [...new Set([...done, ...ids])].join(" "));
-    win.document.getElementById(EXT_AREA).append(win.document.getElementById("unified-extensions-button"));
+    const CUI = win.CustomizableUI, once = (pref, ids) => { if (Services.prefs.getBoolPref(pref, false) || !ids.length) return; ids.forEach(id => CUI.addWidgetToArea(id, CUI.AREA_NAVBAR)); Services.prefs.setBoolPref(pref, true); };
+    const BITWARDEN = "_446900e4-71c2-419f-a6a7-df9c091e268b_-browser-action";
+    once("zz.pin.bitwarden", CUI.getPlacementOfWidget(BITWARDEN) ? [BITWARDEN] : []);
+    once("zz.ext.top", CUI.getWidgetIdsInArea("zen-sidebar-foot-buttons").filter(id => id.endsWith("-browser-action")));
+    once("zz.ext.all", CUI.getWidgetIdsInArea(CUI.AREA_ADDONS).filter(id => id.endsWith("-browser-action")));
   } catch (err) { LOG("extensions " + err); } };
-  // Zen 1.27: links from other apps default to a "little window" popup (route kept in zen-space-routing.jsonlz4, not a
-  // pref). Once → most-recent-space = new tab in the last-active window. Settings › Space Routing can change it after.
-  const linkRoute = (win, n = 0) => { if (Services.prefs.getIntPref("zz.routing", 0) >= 1) return; try {
-    const m = ChromeUtils.importESModule("resource:///modules/zen/spacerouting/ZenSpaceRoutingManager.sys.mjs").gZenSpaceRoutingManager;
-    m.getAllRoutes(); // throws until the file is loaded → retry next window
-    m.setDefaultExternalRoute("most-recent-space"); m.saveRoutes(); Services.prefs.setIntPref("zz.routing", 1); LOG("routing → most-recent-space");
-  } catch (err) { if (n < 10) win.setTimeout(() => linkRoute(win, n + 1), 2000); else LOG("linkRoute " + err); } }; // file loads async → retry
   Services.obs.addObserver(win => {
     hook(win);
     if (isWebapp(win)) return webapp(win);
-    barKeys(win); yank(win); tabSearch(); syncOnOpen(win);
+    barKeys(win); switcher(win); yank(win); tabSearch(); homeWindow(win); syncOnOpen(win);
     win.setTimeout(() => { extensions(win); linkRoute(win); }, 3000);
   }, "browser-delayed-startup-finished");
 } catch (e) { Services.prefs.setStringPref("zz.autoconfig.log", "ERR " + e); }

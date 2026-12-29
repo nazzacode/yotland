@@ -6,4 +6,5 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // userC
 user_pref("zen.view.grey-out-inactive-windows", false); // else a window without the focus turns solid
 user_pref("zen.theme.content-element-separation", 0); // page edge to edge, no ring of glass round it
 user_pref("ui.key.menuAccessKey", 0); // Alt+letter is a key here, not the hidden menu bar
+user_pref("browser.ctrlTab.sortByRecentlyUsed", false); // ctrl+tab in tab order, should the switcher in config.js not run
 user_pref("browser.taskbarTabs.enabled", true); // web apps (zen-webapp)

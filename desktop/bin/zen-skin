@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # zen-skin [off]: Yotland's look and keys for the Zen browser (the Flatpak, installed with --user), or without them again.
-# In the profile: yotland-chrome.css, one @import line at the top of userChrome.css and userContent.css, a marked block in user.js.
+# In the profile: the new tab page (newtab/), yotland-chrome.css, one @import line at the top of userChrome.css and userContent.css, a marked block in user.js.
 # Beside the program: config.js and what loads it, and the policy that fetches Glass Mode from its release page. A Zen update
 # brings a fresh program folder, so a user unit runs this again (modules/zen.nix). Zen reads all of it at its next start.
 set -eu
@@ -21,7 +21,7 @@ chrome='@import url("yotland-chrome.css");' page='@import url("yotland-page-glas
 
 if [ "${1:-}" = off ]; then
   if [ -n "$prof" ] && [ -d "$root/$prof" ]; then cd "$root/$prof"
-    [ ! -d chrome ] || { rest chrome/userChrome.css "$chrome" | become chrome/userChrome.css; rest chrome/userContent.css "$page" | become chrome/userContent.css; rm -f chrome/yotland-*.css; }
+    [ ! -d chrome ] || { rest chrome/userChrome.css "$chrome" | become chrome/userChrome.css; rest chrome/userContent.css "$page" | become chrome/userContent.css; rm -f chrome/yotland-*.css; rm -rf chrome/newtab; }
     own user.js | become user.js
   fi
   for f in config.js defaults/pref/autoconfig.js distribution/policies.json; do
@@ -44,4 +44,7 @@ put "$src/userChrome.css" chrome/yotland-chrome.css
 { echo "$chrome"; rest chrome/userChrome.css "$chrome"; } | become chrome/userChrome.css
 { echo "$page"; rest chrome/userContent.css "$page"; } | become chrome/userContent.css
 { echo "$from"; cat "$src/user.js"; echo "$to"; own user.js; } | become user.js
+mkdir -p chrome/newtab; chmod 700 chrome/newtab # the new tab page. data.js and pages/ in there are written by Zen itself (zen/newtab/machine.js)
+for f in "$src"/newtab/*; do put "$f" "chrome/newtab/${f##*/}"; done
+[ ! -e /etc/yotland/zen-mine.json ] || put /etc/yotland/zen-mine.json chrome/newtab/mine.json
 [ -e chrome/yotland-glass.css ] || python3 "$(dirname "$0")/glass-level" sync > /dev/null || true # the tint; from then on the slider writes it
