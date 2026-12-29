@@ -36,8 +36,11 @@ try:
         popup = [l for m in hypr("layers").values() for lv in m["levels"].values() for l in lv if l["namespace"] == "dms:notification-popup"][0]
         machine.succeed(user(f"hyprctl dispatch \"hl.dsp.cursor.move({{ x = {popup['x'] + popup['w'] // 2}, y = {popup['y'] + popup['h'] // 2} }})\""))
         machine.sleep(1)
-        machine.send_monitor_command("mouse_button 1"); machine.send_monitor_command("mouse_button 0")
-        machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:sheet"), timeout=15)
+        for left in (2, 1, 0): # just after the login the shell may still be starting: a person clicks again
+            machine.send_monitor_command("mouse_button 1"); machine.send_monitor_command("mouse_button 0")
+            try: machine.wait_until_succeeds(user("hyprctl layers | grep -q yotland:sheet"), timeout=20); break
+            except Exception:
+                if not left: machine.screenshot("0-welcome-dead"); raise
         machine.sleep(2)
         machine.screenshot("0-welcome-clicked")
         machine.send_key("meta_l-slash")

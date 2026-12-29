@@ -1,5 +1,5 @@
 // Yotland's mark in the bar = the system menu, one flat list: an update, if there is one · every program (the way in without a Super key) · about Yotland · settings · lock, sleep, log out, restart, power off.
-// The mark is glass and turns once when its menu opens. It says nothing by itself: no badge, no hover text; updates (nix-sync, $XDG_RUNTIME_DIR/nix-sync/state) are in the menu.
+// The mark is glass and turns once when its menu opens. It says nothing by itself: no badge, no hover text; updates (nix-sync = scripts/yotland-update.sh, $XDG_RUNTIME_DIR/nix-sync/state) are in the menu.
 import QtQuick
 import Quickshell
 import Quickshell.Io

@@ -46,6 +46,8 @@ in
   extras = run "yotland-extras" [ pkgs.python3 ] ''
     for t in extras mend yotland; do python3 -B desktop/bin/tests/"$t"_test.py; done
   '';
+  # the update line: what it says and what the menu reads, against a made-up GitHub
+  updates = run "yotland-updates" (with pkgs; [ bash jq util-linux findutils ]) "bash tests/updates_test.sh";
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''
     cp -r ${self} src && chmod -R u+w src && cd src && git init -q && git add -A

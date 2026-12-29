@@ -69,9 +69,18 @@ try_copy() {
 }
 
 update() {
-  need_net || return 0
-  sudo nix --extra-experimental-features "nix-command flakes" flake update yotland --flake /etc/nixos
-  sudo nixos-rebuild switch --flake /etc/nixos
+  need_net || return 1
+  say "This takes 5 to 30 minutes. You can go on working; your password is asked once."
+  # one password for all of it. A version that does not build leaves the old one named in flake.lock.
+  # `boot`: some updates cannot be put under a running desktop and are refused; they come with the restart
+  if sudo bash -c 'cd /etc/nixos && cp -f flake.lock flake.lock.before || exit 1
+    nix --extra-experimental-features "nix-command flakes" flake update yotland --flake /etc/nixos &&
+      { nixos-rebuild switch --flake /etc/nixos || nixos-rebuild boot --flake /etc/nixos; } && exit 0
+    cp -f flake.lock.before flake.lock; exit 1'
+  then
+    systemctl --user start --no-block nix-sync 2>/dev/null || true # the menu says what is left to do
+    say "" "Done. Log out and in, or restart, to finish. To go back: the entry before in the start menu."
+  else say "" "It did not work. You keep the version you have; the messages above say why."; return 1; fi
 }
 
 let_in() {

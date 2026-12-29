@@ -396,6 +396,21 @@ boolean
 false
 ```
 
+## yotland.updates.enable
+
+Says when a newer Yotland is on GitHub, once a day at most, with a button that installs it; the menu behind the mark in the
+bar has it too. Nothing is installed by itself. It asks github.com a minute after login and every six hours, and needs
+Yotland in ` /etc/nixos/flake.nix ` as an input named ` yotland `, the way the installer writes it.
+
+*Type:*
+boolean
+
+*Default:*
+
+```nix
+config.yotland.help.enable
+```
+
 ## yotland.user
 
 The account that gets the desktop’s files. It must exist in ` users.users `.
