@@ -306,6 +306,7 @@ hl.config({
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
     background_color = "rgb(1c2330)", -- seen only without a wallpaper
+    lockdead_screen_delay = 5000, -- a slow computer takes over a second to draw the lock screen; until then Hyprland says it died
     focus_on_activate = true, -- app "activate" requests (e.g. VSCode reopening an already-open folder) switch focus
     allow_session_lock_restore = true, -- 11-10: DMS (locker) died while locked → stuck dead lock; lets a restarted DMS re-take the lock
   },
