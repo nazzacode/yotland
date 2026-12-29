@@ -34,8 +34,8 @@ pkgs.testers.runNixOSTest {
   nodes.uefi = machine true;
   nodes.bios = machine false;
   testScript = ''
-    # the script ends with a restart: here that only says so
-    script = "sed 's/^  systemctl reboot$/  echo RESTART/' /etc/yotland-install.sh > /tmp/i.sh; "
+    # the script ends by turning the computer off: here that only says so
+    script = "sed 's/^  systemctl poweroff$/  echo TURNED OFF/' /etc/yotland-install.sh > /tmp/i.sh; "
 
     def install(m, *answers):
         """answers, one a line → (exit code, what it said)"""
@@ -88,7 +88,7 @@ pkgs.testers.runNixOSTest {
             others = [s for i, s in enumerate(sums(m).splitlines()) if "bcdefg"[i] != disk]
             code, out = install(m, n, *sure, *you, f"vd{disk}")
             print(out)
-            assert code == 0 and "RESTART" in out, m.succeed("cat /tmp/yotland-install.log")
+            assert code == 0 and "TURNED OFF" in out, m.succeed("cat /tmp/yotland-install.log")
             assert [s for i, s in enumerate(sums(m).splitlines()) if "bcdefg"[i] != disk] == others, "another disk changed"
             m.succeed(f"findmnt -no SOURCE /mnt | grep -x /dev/vd{disk}2", "grep -x 'ada:secret' /tmp/password")
             m.succeed("grep -q 'keyboard = \"de\"' /mnt/etc/nixos/configuration.nix", "grep -q 'Europe/Berlin' /mnt/etc/nixos/configuration.nix")

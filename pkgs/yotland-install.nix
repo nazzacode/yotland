@@ -1,7 +1,7 @@
 # The installer, and the lock file it writes: the installed system gets the version on the stick, whose programs are there
 # ready-made. A later `nix flake update` goes to GitHub as usual.
 { lib, writeShellApplication, writeText, makeDesktopItem, symlinkJoin, nixos-install-tools, nix, util-linux, gnused, gawk, gnugrep
-, coreutils, curl, dosfstools, e2fsprogs, lvm2, systemd, networkmanager, xkeyboard_config, tzdata, ghostty, self }:
+, coreutils, curl, dosfstools, e2fsprogs, efibootmgr, lvm2, systemd, networkmanager, xkeyboard_config, tzdata, ghostty, self }:
 let
   own = lib.importJSON ../flake.lock;
   # this repository becomes one input of the new machine's flake, so its own inputs move one step down
@@ -21,7 +21,7 @@ let
   });
   tool = writeShellApplication {
     name = "yotland-install";
-    runtimeInputs = [ nixos-install-tools nix util-linux gnused gawk gnugrep coreutils curl dosfstools e2fsprogs lvm2 systemd networkmanager ];
+    runtimeInputs = [ nixos-install-tools nix util-linux gnused gawk gnugrep coreutils curl dosfstools e2fsprogs efibootmgr lvm2 systemd networkmanager ];
     runtimeEnv = {
       YOTLAND_LOCK = lock;
       YOTLAND_SOURCES = toString ([ self.outPath ] ++ map (i: i.outPath) (lib.attrValues self.inputs));

@@ -44,6 +44,17 @@ in
     '';
   };
 
+  # the start stops early when the stick is gone, mostly because it was pulled out right after an install: say that, before the usual words
+  boot.initrd.systemd.services.emergency.preStart = ''
+    if [ ! -e /dev/disk/by-label/YOTLAND ]; then
+      echo; echo
+      echo "  The Yotland stick is not there any more."
+      echo "  Just installed? Hold the power button until the computer is off, take the stick out, turn it on again."
+      echo "  To start from the stick: put it in another USB port of the computer itself, and start again."
+      echo
+    fi
+  '';
+
   isoImage.edition = lib.mkForce "yotland";
   image.baseName = lib.mkForce "yotland-x86_64-linux";
   isoImage.volumeID = "YOTLAND";

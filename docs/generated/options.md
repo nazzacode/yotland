@@ -334,7 +334,7 @@ list of package
 *Default:*
 
 ```nix
-with pkgs; [ firefox ghostty nautilus gnome-text-editor loupe papers zathura mpv gnome-calculator ]
+with pkgs; [ firefox ghostty nautilus gnome-text-editor loupe papers mpv gnome-calculator ]
 ```
 
 *Example:*

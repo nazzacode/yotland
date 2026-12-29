@@ -22,7 +22,7 @@ Without the bar there are no notifications, lock screen, clipboard history, scre
 
 ## Programs
 
-What comes with the desktop is one list, [`modules/programs.nix`](../modules/programs.nix): Firefox, Ghostty, Files, a text editor, a picture viewer, two PDF viewers, mpv, a calculator. Your own list instead:
+What comes with the desktop is one list, [`modules/programs.nix`](../modules/programs.nix): Firefox, Ghostty, Files, a text editor, a picture viewer, a PDF viewer, mpv, a calculator. Your own list instead:
 
 ```nix
 yotland.programs = with pkgs; [ firefox ghostty nautilus libreoffice ];

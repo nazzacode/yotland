@@ -1,6 +1,6 @@
 # The programs that come with the desktop: this list, nothing hidden elsewhere. Yours instead: yotland.programs = with pkgs; [ … ];
 # More beside it: environment.systemPackages. The browser, terminal and file manager that keys open: yotland.browser, .terminal.command, .files
-{ config, lib, pkgs, yotpkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.yotland;
   programs = with pkgs; [
@@ -10,7 +10,6 @@ let
     gnome-text-editor
     loupe # pictures
     papers # PDFs
-    yotpkgs.zathura # PDFs too, the page on glass
     mpv # video and music
     gnome-calculator
   ];
@@ -20,7 +19,7 @@ in
   options.yotland.programs = lib.mkOption {
     type = with lib.types; listOf package;
     default = programs;
-    defaultText = lib.literalExpression "with pkgs; [ firefox ghostty nautilus gnome-text-editor loupe papers zathura mpv gnome-calculator ]";
+    defaultText = lib.literalExpression "with pkgs; [ firefox ghostty nautilus gnome-text-editor loupe papers mpv gnome-calculator ]";
     example = lib.literalExpression "with pkgs; [ firefox ghostty nautilus libreoffice ]";
     description = "The programs that come with the desktop. Setting it replaces the list; to add to it, use `environment.systemPackages`.";
   };

@@ -244,6 +244,13 @@ failed() {
   say "Try again:                  sudo yotland-install"
   say "Start over from the disk:   sudo umount -R $root; sudo yotland-install"
 }
+# a computer that prefers sticks would start the stick again: this once, it starts what was just installed
+from_disk_next() {
+  local id n; [ -d /sys/firmware/efi ] || return 0
+  id=$(findmnt -no PARTUUID "$root/boot"); [ -n "$id" ] || return 0
+  n=$(efibootmgr | grep -iF "$id" | sed -nE 's/^Boot([0-9A-F]{4})\*? Linux Boot Manager.*/\1/p' | head -n 1)
+  [ -z "$n" ] || efibootmgr -qn "$n"
+}
 finish() { # user host password
   trap failed EXIT
   say "Copying the system. This takes 5 to 30 minutes. In the first few of them nothing moves; after that you see a counter."
@@ -263,8 +270,10 @@ finish() { # user host password
   sync
   trap - EXIT
   say "" ; say "Done. Yotland is on this computer."
-  read -rp "Press Enter to restart, and take the stick out when the screen goes black: " || true
-  systemctl reboot
+  from_disk_next || true
+  say "Press Enter and the computer turns off. Take the stick out, then turn the computer on again."
+  read -rp "" || true
+  systemctl poweroff
 }
 
 # ── start ──

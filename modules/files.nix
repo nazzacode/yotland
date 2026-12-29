@@ -1,4 +1,4 @@
-# Files and PDFs in the desktop's own glass: an extension for Nautilus (files/glass.py), page colours for zathura (pdf/zathurarc).
+# Files and PDFs in the desktop's own glass: an extension for Nautilus (files/glass.py), page colours for zathura (pdf/zathurarc), if you add it: yotland.programs, or environment.systemPackages.
 # Both follow the glass level, light and dark and the wallpaper's colour without a restart (bin/glass-level writes what they read).
 { config, lib, pkgs, ... }:
 let cfg = config.yotland; in
