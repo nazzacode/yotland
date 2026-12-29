@@ -1,0 +1,368 @@
+diff --git a/quickshell/Modules/ControlCenter/ControlCenterContent.qml b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+index 426e496..2302b3a 100644
+--- a/quickshell/Modules/ControlCenter/ControlCenterContent.qml
++++ b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
+@@ -19,8 +19,10 @@ Rectangle {
+     LayoutMirroring.enabled: I18n.isRtl
+     LayoutMirroring.childrenInherit: true
+ 
+-    readonly property string open: host.expandedSection // "" = the list, else one of its rows, opened in the same place
+-    readonly property real targetImplicitHeight: Tokens.pad * 2 + (open ? (page.item?.implicitHeight ?? list.implicitHeight) : list.implicitHeight)
++    readonly property string fold: host.expandedSection.startsWith("audio") ? host.expandedSection : "" // folds open under its row
++    readonly property string open: fold ? "" : host.expandedSection // "" = the list, else one of its rows, opened in the same place
++    readonly property real listHeight: list.implicitHeight + sound.coming + mic.coming // where the folds are going: the card and they arrive together
++    readonly property real targetImplicitHeight: Tokens.pad * 2 + (open ? (page.item?.implicitHeight ?? listHeight) : listHeight)
+ 
+     readonly property var device: (BluetoothService.adapter?.devices?.values ?? []).find(d => d?.connected) ?? null
+     readonly property bool wired: NetworkService.networkStatus === "ethernet" || (NetworkService.ethernetConnected && !NetworkService.wifiConnected)
+@@ -36,38 +38,6 @@ Rectangle {
+         }
+     }
+     onOpenChanged: if (open) forceActiveFocus()
+-    // icon · word · line. Pressing the word = where the sound goes
+-    component Level: Item {
+-        id: lv
+-        property string live: ""
+-        property bool off: false
+-        property string word: ""
+-        property alias value: line.value
+-        property bool leads: false
+-        readonly property real nameWidth: name.width
+-        signal moved(real v)
+-        signal pressed
+-        width: parent.width
+-        height: Tokens.row
+-        ListRow {
+-            id: name
+-            width: Tokens.pad * 3 + Tokens.icon + Math.round(Tokens.text * 3.8)
+-            live: lv.live
+-            level: lv.value
+-            off: lv.off
+-            text: lv.word
+-            color: Theme.withAlpha(Theme.surfaceText, hovered && lv.leads ? Tokens.hover : 0)
+-            onClicked: lv.pressed()
+-        }
+-        Slider {
+-            id: line
+-            anchors.left: name.right
+-            anchors.right: parent.right
+-            anchors.rightMargin: Tokens.pad
+-            anchors.verticalCenter: parent.verticalCenter
+-            onMoved: v => lv.moved(v)
+-        }
+-    }
+     component Toggle: ListRow {
+         property bool on: false
+         Switch {
+@@ -169,13 +139,19 @@ Rectangle {
+         }
+         ListRule {}
+         Level {
++            id: sound
+             readonly property var sink: AudioService.sink
+             live: "sound"
+             off: sink?.audio?.muted ?? false
+             word: "Sound"
+             leads: true
++            unfolded: root.fold === "audioOutput"
++            onFolded: root.host.toggleSection("audioOutput")
+             value: (sink?.audio?.volume ?? 0) * 100 / Math.max(1, AudioService.sinkMaxVolume)
+-            onPressed: root.host.toggleSection("audioOutput")
++            onMuted: {
++                SessionData.suppressOSDTemporarily();
++                AudioService.toggleMute();
++            }
+             onMoved: v => {
+                 if (!sink?.audio)
+                     return;
+@@ -185,6 +161,31 @@ Rectangle {
+                     sink.audio.muted = false;
+             }
+         }
++        Level {
++            id: mic
++            readonly property var source: AudioService.source
++            visible: !!source?.audio
++            icon: off ? "mic_off" : "mic"
++            off: source?.audio?.muted ?? false
++            word: "Microphone"
++            leads: true
++            listens: true
++            unfolded: root.fold === "audioInput"
++            onFolded: root.host.toggleSection("audioInput")
++            value: source?.audio?.volume ?? 0
++            onMuted: {
++                SessionData.suppressOSDTemporarily();
++                AudioService.toggleMicMute();
++            }
++            onMoved: v => {
++                if (!source?.audio)
++                    return;
++                SessionData.suppressOSDTemporarily();
++                source.audio.volume = v;
++                if (v > 0)
++                    source.audio.muted = false;
++            }
++        }
+         Level {
+             id: light
+             readonly property string dev: DisplayService.currentDevice || (DisplayService.devices?.[0]?.name ?? "")
+@@ -211,7 +212,7 @@ Rectangle {
+             GlassLine {
+                 anchors.left: glassName.right
+                 anchors.right: parent.right
+-                anchors.rightMargin: Tokens.pad
++                anchors.rightMargin: Tokens.pad + light.chevron
+                 anchors.verticalCenter: parent.verticalCenter
+             }
+         }
+@@ -228,7 +229,7 @@ Rectangle {
+             Slider {
+                 anchors.left: sizeName.right
+                 anchors.right: parent.right
+-                anchors.rightMargin: Tokens.pad
++                anchors.rightMargin: Tokens.pad + light.chevron
+                 anchors.verticalCenter: parent.verticalCenter
+                 notches: SizeState.count
+                 onDraggingChanged: SizeState.held = dragging
+@@ -282,11 +283,10 @@ Rectangle {
+         Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
+         Behavior on x { NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
+         active: root.open !== ""
+-        sourceComponent: ({ network: wifi, bluetooth: blue, audioOutput: sound, audioInput: sound, battery: power, leave: leave })[root.open] ?? wifi
++        sourceComponent: ({ network: wifi, bluetooth: blue, battery: power, leave: leave })[root.open] ?? wifi
+     }
+     Component { id: wifi; WifiList { back: root.host.collapseAll } }
+     Component { id: blue; BluetoothList { back: root.host.collapseAll; codec: bluetoothCodecSelector } }
+-    Component { id: sound; SoundList { back: root.host.collapseAll } }
+     Component {
+         id: leave
+         Column {
+diff --git a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
+index bc9b184..b3d8604 100644
+--- a/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
++++ b/quickshell/Modules/ControlCenter/ControlCenterPopout.qml
+@@ -98,11 +98,12 @@ DankPopout {
+         StateUtils.toggleSection(root, section);
+     }
+ 
+-    popupWidth: heldWidth || Tokens.panel
++    popupWidth: heldWidth || wide
++    readonly property int wide: Math.round(Tokens.panel * 1.15) // room for "Microphone" and still a line to pull
+     property int heldWidth: 0 // under a hand on Size it must not move
+     Connections {
+         target: SizeState
+-        function onHeldChanged() { root.heldWidth = SizeState.held ? Tokens.panel : 0; }
++        function onHeldChanged() { root.heldWidth = SizeState.held ? root.wide : 0; }
+     }
+     popupHeight: targetPopupHeight
+     triggerWidth: 80
+diff --git a/quickshell/Modules/ControlCenter/Details/Level.qml b/quickshell/Modules/ControlCenter/Details/Level.qml
+new file mode 100644
+index 0000000..ffaacd5
+--- /dev/null
++++ b/quickshell/Modules/ControlCenter/Details/Level.qml
+@@ -0,0 +1,78 @@
++import QtQuick
++import qs.DankCommon.Common
++import qs.Common
++import qs.DankCommon.Ds
++import qs.Widgets
++
++// Yotland: icon · word · line · chevron. leads = the icon mutes and the rest of the row folds open what it plays on or listens with
++Column {
++    id: lv
++    readonly property real nameWidth: Tokens.pad * 3.5 + Tokens.icon + words.width
++    TextMetrics { id: words; font.family: Theme.fontFamily; font.pixelSize: Tokens.text; text: "Microphone" }
++    readonly property real chevron: Tokens.small + Tokens.pad // every line ends here, a chevron after it or not
++    property string icon: ""
++    property string live: ""
++    property bool off: false
++    property string word: ""
++    property alias value: line.value
++    property bool leads: false
++    property bool listens: false
++    property bool unfolded: false
++    readonly property real coming: (unfolded ? ways.implicitHeight : 0) - drawer.height
++    signal moved(real v)
++    signal muted
++    signal folded
++    width: parent.width
++    ListRow {
++        id: name
++        live: lv.live
++        icon: lv.icon
++        level: lv.value
++        off: lv.off
++        text: lv.word
++        more: lv.leads
++        opened: lv.unfolded
++        still: !lv.leads
++        onClicked: lv.folded()
++        Rectangle {
++            parent: name
++            visible: lv.leads
++            x: Tokens.pad + (Tokens.icon - width) / 2
++            anchors.verticalCenter: parent.verticalCenter
++            width: Tokens.icon + Tokens.pad
++            height: width
++            radius: Tokens.inner
++            color: Theme.withAlpha(Theme.surfaceText, mute.pressed ? Tokens.press : mute.containsMouse ? Tokens.fill : 0)
++            Behavior on color { ColorAnimation { duration: Tokens.quick } }
++            Accessible.role: Accessible.Button
++            Accessible.name: (lv.off ? "Unmute " : "Mute ") + lv.word
++            MouseArea { id: mute; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lv.muted() }
++        }
++        Slider {
++            id: line
++            parent: name
++            x: lv.nameWidth
++            width: name.width - x - Tokens.pad - lv.chevron
++            anchors.verticalCenter: parent.verticalCenter
++            opacity: lv.off ? 0.4 : 1
++            Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
++            onMoved: v => lv.moved(v)
++        }
++    }
++    Item {
++        id: drawer
++        width: parent.width
++        height: lv.unfolded ? ways.implicitHeight : 0
++        Behavior on height { NumberAnimation { duration: Tokens.calm; easing.type: Easing.OutCubic } }
++        visible: lv.unfolded || height > 0
++        clip: true
++        SoundFold {
++            id: ways
++            width: parent.width
++            listens: lv.listens
++            shown: lv.unfolded || drawer.height > 0
++            opacity: lv.unfolded ? 1 : 0
++            Behavior on opacity { NumberAnimation { duration: Tokens.quick } }
++        }
++    }
++}
+diff --git a/quickshell/Modules/ControlCenter/Details/SoundFold.qml b/quickshell/Modules/ControlCenter/Details/SoundFold.qml
+new file mode 100644
+index 0000000..146c0a9
+--- /dev/null
++++ b/quickshell/Modules/ControlCenter/Details/SoundFold.qml
+@@ -0,0 +1,22 @@
++import QtQuick
++import Quickshell.Services.Pipewire
++import qs.DankCommon.Common
++import qs.Common
++import qs.Services
++import qs.Widgets
++
++// Yotland: under Sound: what it plays on; under Microphone: what listens. Names, a tick at the one in use
++Column {
++    id: root
++    property bool listens: false
++    property bool shown: false
++    Repeater {
++        model: root.shown ? Pipewire.nodes.values.filter(n => n.audio && !n.isStream && n.isSink !== root.listens) : []
++        ListRow {
++            required property var modelData
++            text: AudioService.short(modelData)
++            chosen: modelData === (root.listens ? AudioService.source : AudioService.sink)
++            onClicked: root.listens ? Pipewire.preferredDefaultAudioSource = modelData : AudioService.setDefaultSinkByName(modelData.name)
++        }
++    }
++}
+diff --git a/quickshell/Modules/ControlCenter/Details/SoundList.qml b/quickshell/Modules/ControlCenter/Details/SoundList.qml
+deleted file mode 100644
+index fcaebef..0000000
+--- a/quickshell/Modules/ControlCenter/Details/SoundList.qml
++++ /dev/null
+@@ -1,56 +0,0 @@
+-import QtQuick
+-import Quickshell.Services.Pipewire
+-import qs.DankCommon.Common
+-import qs.Common
+-import qs.Services
+-import qs.Widgets
+-
+-// Yotland: where the sound goes, and what listens
+-Column {
+-    id: root
+-    property var back: null
+-    readonly property var nodes: Pipewire.nodes.values.filter(n => n.audio && !n.isStream)
+-    component Say: StyledText {
+-        x: Tokens.pad
+-        height: Tokens.row * 0.8
+-        verticalAlignment: Text.AlignBottom
+-        bottomPadding: Tokens.gap
+-        font.pixelSize: Tokens.small
+-        color: Theme.surfaceVariantText
+-    }
+-    ListRow {
+-        icon: "arrow_back"
+-        text: "Sound"
+-        onClicked: root.back()
+-    }
+-    ListScroll {
+-        Say {
+-            text: "Plays on"
+-        }
+-        Repeater {
+-            model: root.nodes.filter(n => n.isSink)
+-            ListRow {
+-                required property var modelData
+-                icon: AudioService.sinkIcon(modelData)
+-                text: AudioService.short(modelData)
+-                chosen: modelData === AudioService.sink
+-                onClicked: AudioService.setDefaultSinkByName(modelData.name)
+-            }
+-        }
+-        Say {
+-            visible: mics.count > 0
+-            text: "Listens with"
+-        }
+-        Repeater {
+-            id: mics
+-            model: root.nodes.filter(n => !n.isSink)
+-            ListRow {
+-                required property var modelData
+-                icon: "mic"
+-                text: AudioService.short(modelData)
+-                chosen: modelData === AudioService.source
+-                onClicked: Pipewire.preferredDefaultAudioSource = modelData
+-            }
+-        }
+-    }
+-}
+diff --git a/quickshell/Widgets/ListRow.qml b/quickshell/Widgets/ListRow.qml
+index 99d587e..949b00a 100644
+--- a/quickshell/Widgets/ListRow.qml
++++ b/quickshell/Widgets/ListRow.qml
+@@ -13,6 +13,8 @@ Rectangle {
+     property bool off: false
+     property string note: ""
+     property bool more: false
++    property bool opened: false // what the chevron leads to is folded open below: it points down
++    property bool still: false // nothing happens on a press, so nothing lights up
+     property bool chosen: false // in use: a tick at the end
+     property bool focused: false // under the keyboard
+     property bool single: false // a menu: one lit row, the focused one, wherever the pointer rests
+@@ -37,6 +39,7 @@ Rectangle {
+     MouseArea {
+         id: area
+         anchors.fill: parent
++        enabled: !r.still
+         hoverEnabled: true
+         acceptedButtons: Qt.LeftButton | Qt.RightButton
+         cursorShape: Qt.PointingHandCursor
+@@ -116,6 +119,13 @@ Rectangle {
+             visible: r.more || r.chosen
+             anchors.verticalCenter: parent.verticalCenter
+             name: r.chosen ? "check" : "chevron_right"
++            rotation: r.opened && !r.chosen ? 90 : 0
++            Behavior on rotation {
++                NumberAnimation {
++                    duration: Tokens.calm
++                    easing.type: Easing.OutCubic
++                }
++            }
+             size: Tokens.small
+             color: r.chosen ? Theme.surfaceText : Theme.surfaceVariantText
+         }

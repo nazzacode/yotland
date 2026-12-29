@@ -210,6 +210,23 @@ try:
         machine.sleep(1)
         machine.fail(window)
 
+    with subtest("Super+D: a sum, Enter copies the answer; files by name"):
+        machine.succeed("su - yotland -c 'mkdir -p ~/Documents; touch ~/Documents/quince.txt'")
+        machine.succeed("su - yotland -c '/etc/yotland/root/bin/find-files quin' | grep -q quince.txt")
+        machine.send_key("meta_l-d")
+        machine.sleep(3)
+        machine.send_chars("quin")
+        machine.sleep(3)
+        machine.screenshot("4-bar-file")
+        for _ in range(4):
+            machine.send_key("backspace")
+        machine.send_chars("12*12")
+        machine.sleep(2)
+        machine.screenshot("4-bar-sum")
+        machine.send_key("ret")
+        machine.sleep(2)
+        machine.succeed(user("WAYLAND_DISPLAY=wayland-1 wl-paste | grep -qx 144"))
+
     with subtest("Super+/ shows the key sheet"):
         machine.send_key("meta_l-slash")
         machine.sleep(3)
@@ -315,7 +332,7 @@ try:
         shell = "pgrep -f '[q]uickshell -p [^ ]*/danklinux-shell/'"
         old = machine.succeed(shell).split()
         machine.succeed("kill -SEGV " + " ".join(old))
-        machine.wait_until_succeeds(f"{shell} | grep -vxE '{'|'.join(old)}'", timeout=60)
+        machine.wait_until_succeeds(f"{shell} | grep -vxE '{'|'.join(old)}'", timeout=180) # 4 s when calm; writing its 900 MB of memory down first takes long beside other builds
         bar(60)
         machine.sleep(5)
         assert len(machine.succeed(shell).split()) == 1, "two shells"

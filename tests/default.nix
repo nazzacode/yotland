@@ -43,8 +43,8 @@ in
     bash ${self}/desktop/zen/tests/skin_test.sh; for f in ${self}/desktop/zen/{config.js,newtab/home.js,newtab/machine.js,newtab/bridge.sys.mjs}; do node --check "$f"; done
   '';
   # to-dos and answers against a stand-in: no real service, no real key
-  extras = run "yotland-extras" [ pkgs.python3 ] ''
-    for t in extras mend yotland; do python3 -B desktop/bin/tests/"$t"_test.py; done
+  extras = run "yotland-extras" [ pkgs.python3 pkgs.fd ] ''
+    for t in extras find_files mend yotland; do python3 -B desktop/bin/tests/"$t"_test.py; done
   '';
   # the update line: what it says and what the menu reads, against a made-up GitHub
   updates = run "yotland-updates" (with pkgs; [ bash jq util-linux findutils ]) "bash tests/updates_test.sh";

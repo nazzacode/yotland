@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""find-files WORDS…: files and folders in the home folder whose name holds every word, best first, as JSON for Super+D (DSearchService).
+Never hidden ones, never what a .gitignore leaves out. fd does the looking (0.05 to 0.3 s)."""
+import json, os, re, shutil, subprocess, sys
+
+HOME = os.path.expanduser("~")
+FD = shutil.which("fd") or "/run/current-system/sw/bin/fd"
+
+
+def looks(words, home=HOME):
+    rest = [a for w in words[1:] for a in ("--and", w)]
+    try:
+        out = subprocess.run([FD, "--color=never", "-i", "-F", "-t", "f", "-t", "d", "-E", "node_modules", "-E", "__pycache__", *rest, "--", words[0], home],
+                             capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [l for l in out.splitlines() if l]
+
+
+def rank(path, words, home=HOME):
+    """small = better: the name itself, its start, the start of a word, anywhere; then the one nearer to home"""
+    name = os.path.basename(path.rstrip("/")).lower()
+    said, stem = " ".join(words).lower(), os.path.splitext(name)[0]
+    flat = re.sub(r"[\W_]+", " ", stem).strip()
+    how = 0 if said in (name, stem, flat) else 1 if flat.startswith(said) else 2 if all(re.search(r"(?:^|[\W_])" + re.escape(w.lower()), name) for w in words) else 3
+    return how, path.rstrip("/").count("/"), len(name)
+
+
+def recent(path):
+    try:
+        return -os.stat(path).st_mtime
+    except OSError:
+        return 0
+
+
+def find(words, n=20, home=HOME):
+    first = sorted(looks(words, home), key=lambda p: rank(p, words, home))[: n * 5]
+    best = sorted(first, key=lambda p: (rank(p, words, home)[0], recent(p)))[:n]
+    return {"hits": [{"id": p.rstrip("/"), "score": 100 - i, "locations": {"doc_type": {"dir": True} if p.endswith("/") else {}}} for i, p in enumerate(best)]}
+
+
+if __name__ == "__main__":
+    words = " ".join(sys.argv[1:]).split()
+    print(json.dumps(find(words) if words else {"hits": []}))

@@ -107,6 +107,10 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-one-settings.patch}
     # the list behind the bell is the notice card; the shortcut opens that list, on the screen in use
     patch -d .. -p1 < ${./patches/dms-notes-list.patch}
+    # control centre: sound and microphone a row each, the icon mutes, the choice of device folds open in place
+    patch -d .. -p1 < ${./patches/dms-sound-rows.patch}
+    # Super+D: one large field, a card apart under it, few rows; sums, files (bin/find-files), the three switches
+    patch -d .. -p1 < ${./patches/dms-command-bar.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

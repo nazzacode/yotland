@@ -163,9 +163,24 @@ right end: the menu is where you learn it. At the right end, small: the keys tha
 
 One line to type in (search, the name of a workspace: Super+Shift+N) = `Field.qml`, the same glass at the same place. Empty name = no name.
 
+## Control centre
+A row that opens something has a small chevron at the right, no other row has one; what can be pressed gets a ground under the pointer. Sound and Microphone: a row each,
+the icon mutes, the line is the level, the chevron folds the list of devices open in place (a tick at the one in use). No microphone, no row. `dms-sound-rows.patch`.
+
+## Cheat sheet
+Super+/. Keys 1.35 ×, words 1.15 × the body text: read from a step away. `arpeggio/shell/SheetBasics.qml`.
+
 ## Super+D
 Opens as one quiet line. ↓, Tab or the small ⌄ in the box: every installed app under it, a to z, web apps too, in colour, icon over name, five across. The same
 key, ↑ from the first line or Esc: away again. Typing searches as always, and results keep their one-ink icons. `dms-apps.patch › AllApps.qml` (`across` 1 or 2 = lines).
+
+Large and few (`dms-command-bar.patch`): one field in letters × 1.55, apart from it a card with at most six rows, the name large, at the right what Enter does
+(Open, Run, Copy) or what it is (File, Folder, Setting). Beside programs, windows and the five ways to leave:
+- a sum: `design/qml/sum.js`, a reader of its own, never eval; + - × ÷ ^ % and brackets. Enter copies the answer. A date or a phone number is no sum.
+- files and folders from three letters on: `bin/find-files` (fd), only the home folder, never hidden ones. They come late and never move the row you chose.
+- Dark, Night light, Quiet: the control centre's three with their switch. Enter flips it and the bar stays.
+A setting shows only if it is called that, or for a hidden word in full. Tests: `tests/sum_test.js`, `bin/tests/find_files_test.py`.
+Two panes in one window = `WindowBlur.gapY/gapHeight`; their corners go in steps, for Hyprland blurs the whole box when a region has too many rectangles.
 
 **Listening** (`dms-listen.patch`): the microphone is on from the moment the box is open until the first key, Esc or a minute of silence. Only sign: a microphone
 where the magnifying glass was; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.

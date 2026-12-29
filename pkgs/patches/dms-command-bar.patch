@@ -1,0 +1,655 @@
+diff --git a/quickshell/Common/SettingsData.qml b/quickshell/Common/SettingsData.qml
+index d5e66b0..eb23c71 100644
+--- a/quickshell/Common/SettingsData.qml
++++ b/quickshell/Common/SettingsData.qml
+@@ -581,8 +581,8 @@ Singleton {
+     property string dankLauncherV2BorderColor: "primary"
+     property bool dankLauncherV2ShowFooter: true
+     property bool dankLauncherV2UnloadOnClose: false
+-    property bool dankLauncherV2IncludeFilesInAll: false
+-    property bool dankLauncherV2IncludeFoldersInAll: false
++    property bool dankLauncherV2IncludeFilesInAll: true
++    property bool dankLauncherV2IncludeFoldersInAll: true
+     property bool launcherUseOverlayLayer: false
+     property string launcherStyle: "full"
+     property bool spotlightBarShowModeChips: false
+diff --git a/quickshell/Common/settings/SettingsSpec.js b/quickshell/Common/settings/SettingsSpec.js
+index 5364da9..032ac7d 100644
+--- a/quickshell/Common/settings/SettingsSpec.js
++++ b/quickshell/Common/settings/SettingsSpec.js
+@@ -303,8 +303,8 @@ var SPEC = {
+     dankLauncherV2BorderColor: { def: "primary" },
+     dankLauncherV2ShowFooter: { def: true },
+     dankLauncherV2UnloadOnClose: { def: false },
+-    dankLauncherV2IncludeFilesInAll: { def: false },
+-    dankLauncherV2IncludeFoldersInAll: { def: false },
++    dankLauncherV2IncludeFilesInAll: { def: true },
++    dankLauncherV2IncludeFoldersInAll: { def: true },
+     launcherUseOverlayLayer: { def: false },
+     launcherStyle: { def: "full" },
+     spotlightBarShowModeChips: { def: false },
+diff --git a/quickshell/DankCommon/Widgets/WindowBlur.qml b/quickshell/DankCommon/Widgets/WindowBlur.qml
+index 984bd44..239b496 100644
+--- a/quickshell/DankCommon/Widgets/WindowBlur.qml
++++ b/quickshell/DankCommon/Widgets/WindowBlur.qml
+@@ -15,6 +15,14 @@ Item {
+     property real blurWidth: 0
+     property real blurHeight: 0
+     property real blurRadius: 0
++    property real gapY: 0 // Yotland: a gap right across: two panes in one window
++    property real gapHeight: 0
++    readonly property bool _two: gapHeight > 0
++    readonly property real _overH: gapY - blurY
++    readonly property real _underY: gapY + gapHeight
++    readonly property real _underH: gapHeight > 0 ? Math.max(0, blurY + blurHeight - _underY) : 0
++    readonly property real _near: Math.round(blurRadius * 0.28)
++    readonly property real _far: Math.round(blurRadius * 0.6)
+     property bool clipEnabled: false
+     property real clipX: blurX
+     property real clipY: blurY
+@@ -26,11 +34,42 @@ Item {
+     Region {
+         id: blurRegion
+         x: root.blurX
+-        y: root.blurY
++        y: root.blurY + (root._two ? root._far : 0)
+         width: root.blurWidth
+-        height: root.blurHeight
+-        radius: root.blurRadius
++        height: root._two ? Math.max(0, root._overH - root._far * 2) : root.blurHeight
++        radius: root._two ? 0 : root.blurRadius
+ 
++        // two panes: their corners go in steps. Truly round they are so many rectangles that Hyprland blurs the box around both
++        Region {
++            x: root.blurX + root._near
++            y: root.blurY + root._near
++            width: root._two ? Math.max(0, root.blurWidth - root._near * 2) : 0
++            height: root._two ? Math.max(0, root._overH - root._near * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._far
++            y: root.blurY
++            width: root._two ? Math.max(0, root.blurWidth - root._far * 2) : 0
++            height: root._two ? Math.max(0, root._overH) : 0
++        }
++        Region {
++            x: root.blurX
++            y: root._underY + root._far
++            width: root._two ? Math.max(0, root.blurWidth) : 0
++            height: root._two ? Math.max(0, root._underH - root._far * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._near
++            y: root._underY + root._near
++            width: root._two ? Math.max(0, root.blurWidth - root._near * 2) : 0
++            height: root._two ? Math.max(0, root._underH - root._near * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._far
++            y: root._underY
++            width: root._two ? Math.max(0, root.blurWidth - root._far * 2) : 0
++            height: root._two ? Math.max(0, root._underH) : 0
++        }
+         Region {
+             intersection: Intersection.Intersect
+             x: root.clipEnabled ? root.clipX : root.blurX
+@@ -65,6 +104,7 @@ Item {
+     onBlurWidthChanged: settleTimer.restart()
+     onBlurHeightChanged: settleTimer.restart()
+     onBlurRadiusChanged: settleTimer.restart()
++    onGapHeightChanged: settleTimer.restart()
+     onClipEnabledChanged: settleTimer.restart()
+     onClipXChanged: settleTimer.restart()
+     onClipYChanged: settleTimer.restart()
+diff --git a/quickshell/Modals/DankLauncherV2/Controller.qml b/quickshell/Modals/DankLauncherV2/Controller.qml
+index bc8e311..1d8330f 100644
+--- a/quickshell/Modals/DankLauncherV2/Controller.qml
++++ b/quickshell/Modals/DankLauncherV2/Controller.qml
+@@ -9,6 +9,7 @@ import "Scorer.js" as Scorer
+ import "ControllerUtils.js" as Utils
+ import "NavigationHelpers.js" as Nav
+ import "ItemTransformers.js" as Transform
++import "../../DankCommon/Ds/sum.js" as Sum
+ 
+ Item {
+     id: root
+@@ -1109,7 +1110,7 @@ Item {
+             return;
+         }
+ 
+-        if (fileQuery.length < 2) {
++        if (fileQuery.length < (searchMode === "all" && !searchQuery.startsWith("/") ? 3 : 2) || Sum.looks(fileQuery)) {
+             isFileSearching = false;
+             return;
+         }
+@@ -1124,7 +1125,7 @@ Item {
+         for (var t = 0; t < queryTypes.length; t++) {
+             var queryType = queryTypes[t];
+             var params = {
+-                limit: 20,
++                limit: searchMode === "all" && !searchQuery.startsWith("/") ? 4 : 20,
+                 fuzzy: true,
+                 sort: fileSearchSort || "score",
+                 desc: true
+@@ -1233,10 +1234,11 @@ Item {
+         newSections.sort(function (a, b) {
+             return a.priority - b.priority;
+         });
++        var keep = preserveSelectionAfterUpdate(false); // files come late: the row chosen meanwhile stays chosen
+         _applyHighlights(newSections, searchQuery);
+         flatModel = Scorer.flattenSections(newSections);
+         sections = newSections;
+-        selectedFlatIndex = getFirstItemIndex();
++        selectedFlatIndex = keep(flatModel);
+         updateSelectedItem();
+     }
+ 
+@@ -1315,7 +1317,7 @@ Item {
+ 
+         if (clipboardSearchEnabledInAll()) {
+             var clipboardItems = AppSearchService.getBuiltInLauncherItems("dms_clipboard_search", query);
+-            var clipboardLimit = Math.min(clipboardItems.length, 8);
++            var clipboardLimit = Math.min(clipboardItems.length, 3);
+             for (var j = 0; j < clipboardLimit; j++) {
+                 clipboardItems[j]._preScored = 840 - j;
+                 allItems.push(transformBuiltInSearchItem(clipboardItems[j], "dms_clipboard_search"));
+diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+index af5f5c6..4d0ae6b 100644
+--- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
++++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+@@ -58,7 +58,7 @@ Item {
+     }
+ 
+     // Fixed 680px width, centered horizontally (respecting frame insets)
+-    readonly property int modalWidth: Math.min(Math.round(Tokens.text * 26), screenWidth - 80)
++    readonly property int modalWidth: Math.min(Math.round(Tokens.text * 34), screenWidth - 80)
+     readonly property real modalX: {
+         const insetL = _frameEdgeInset("left");
+         const insetR = _frameEdgeInset("right");
+@@ -69,7 +69,7 @@ Item {
+     readonly property real modalY: {
+         const insetT = _frameEdgeInset("top");
+         const insetB = _frameEdgeInset("bottom");
+-        const searchBarH = 56;
++        const searchBarH = Math.round(Tokens.text * 4.2);
+         const usableH = Math.max(searchBarH, screenHeight - insetT - insetB);
+         const preferred = insetT + Math.max(0, usableH * 0.33 - searchBarH / 2);
+         const maxY = Math.max(insetT, screenHeight - insetB - 56);
+@@ -79,6 +79,9 @@ Item {
+     // Dynamic height from content
+     readonly property real _contentImplicitH: contentLoader.item?.implicitHeight ?? 56
+     readonly property int modalHeight: _contentImplicitH
++    readonly property real fieldH: Theme.snap(contentLoader.item?.searchAreaHeight ?? 56, dpr) // the field, a gap, the card with what it found
++    readonly property real gapH: Theme.snap(contentLoader.item?.cardGap ?? 0, dpr)
++    readonly property real belowH: Math.max(0, _animatedContentH - fieldH - gapH)
+ 
+     readonly property var shadowLevel: Theme.elevationLevel3
+     readonly property real shadowFallbackOffset: 6
+@@ -344,6 +347,8 @@ Item {
+             blurWidth: contentVisible ? root.alignedWidth * op : 0
+             blurHeight: contentVisible ? root._contentImplicitH * op : 0
+             blurRadius: root.cornerRadius
++            gapY: blurY + root.fieldH
++            gapHeight: root.belowH > 0 && contentVisible ? root.gapH : 0
+         }
+ 
+         WlrLayershell.namespace: "dms:spotlight"
+@@ -459,7 +464,22 @@ Item {
+             }
+ 
+             ElevationShadow {
+-                anchors.fill: contentWrapper
++                y: contentWrapper.y
++                width: parent.width
++                height: root.fieldH
++                level: root.shadowLevel
++                fallbackOffset: root.shadowFallbackOffset
++                targetColor: root.backgroundColor
++                borderColor: root.borderColor
++                borderWidth: root.borderWidth
++                targetRadius: root.cornerRadius
++                shadowEnabled: Theme.elevationEnabled && SettingsData.modalElevationEnabled && Quickshell.env("DMS_DISABLE_LAYER") !== "true" && Quickshell.env("DMS_DISABLE_LAYER") !== "1"
++            }
++            ElevationShadow {
++                visible: root.belowH > 0
++                y: contentWrapper.y + root.fieldH + root.gapH
++                width: parent.width
++                height: root.belowH
+                 level: root.shadowLevel
+                 fallbackOffset: root.shadowFallbackOffset
+                 targetColor: root.backgroundColor
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+index e3c23e7..7873dbf 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+@@ -9,6 +9,7 @@ import qs.Common
+ import qs.Services
+ import qs.Widgets
+ import "../../DankCommon/Ds/spoken.js" as Spoken
++import "../../DankCommon/Ds/sum.js" as Sum
+ 
+ FocusScope {
+     id: root
+@@ -69,16 +70,19 @@ FocusScope {
+     }
+ 
+     readonly property bool _hasQuery: root.showResultsWithoutQuery || (searchInput.text.length > 0 && line.kind !== "wait")
+-    readonly property real _searchBarH: Math.round(Tokens.row * 1.25)
++    // large and few: one field, and under it, apart, a card with what it found
++    readonly property real _searchBarH: Math.round(Tokens.text * 4.2)
++    readonly property real cardGap: Math.round(Tokens.pad * 1.2)
++    readonly property real below: allApps.height + resultsContainer.height + reply.height + actionPanel.height // the card's height, 0 = only the field
+     readonly property real _searchAreaH: _searchBarH
+     readonly property alias searchAreaHeight: root._searchAreaH
+     readonly property real actionPanelHeight: actionPanel.height
+-    readonly property real _statusH: asking ? 0 : Tokens.row + Tokens.pad
++    readonly property real _statusH: asking ? 0 : _rowH + resultsList.inset * 2
+     readonly property bool asking: line.ask !== false && AskService.wants(searchInput.text)
+-    readonly property real _rowH: Tokens.row
+-    readonly property real _maxResultsH: root.maxResultsHeight > 0 ? root.maxResultsHeight : 8 * _rowH + Tokens.pad
++    readonly property real _rowH: resultsList.rowHeight
++    readonly property real _maxResultsH: root.maxResultsHeight > 0 ? root.maxResultsHeight : 6 * _rowH + resultsList.inset * 2
+     readonly property var _resultRows: _buildRows()
+-    readonly property real _resultsContentH: _resultRows.length > 0 ? _resultRows.length * _rowH + resultsList.bottomInset : _statusH
++    readonly property real _resultsContentH: _resultRows.length > 0 ? _resultRows.length * _rowH + resultsList.inset * 2 : _statusH
+     readonly property real _resultsH: _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
+     readonly property int _fastDuration: 90
+     readonly property int _resizeDuration: Theme.expressiveDurations.fast
+@@ -99,7 +103,7 @@ FocusScope {
+         return Theme.surfaceContainer;
+     }
+ 
+-    implicitHeight: _searchAreaH + allApps.height + resultsContainer.height + reply.height + actionPanel.height
++    implicitHeight: _searchAreaH + (below > 0 ? cardGap + below : 0)
+ 
+     // every app, on demand: Down or Tab in the empty box, or the sign at its right end. Up from the top, Tab or Esc: away again
+     property bool showApps: false
+@@ -450,8 +454,8 @@ FocusScope {
+ 
+             Rectangle {
+                 id: leadingWell
+-                width: Tokens.icon
+-                height: Tokens.icon
++                width: Math.round(Tokens.icon * 1.4)
++                height: width
+                 anchors.left: parent.left
+                 anchors.leftMargin: Tokens.pad * 2
+                 anchors.verticalCenter: parent.verticalCenter
+@@ -460,7 +464,7 @@ FocusScope {
+                 DankIcon {
+                     anchors.centerIn: parent
+                     name: Listening.on ? "mic" : root.controller.activePluginId ? "extension" : root.controller.searchMode === "files" ? "folder" : "search"
+-                    size: Tokens.icon
++                    size: leadingWell.width
+                     color: Listening.on ? Theme.surfaceText : Theme.surfaceVariantText
+                 }
+             }
+@@ -564,7 +568,7 @@ FocusScope {
+                 anchors.right: rightControls.left
+                 anchors.top: parent.top
+                 anchors.bottom: parent.bottom
+-                font.pixelSize: Tokens.text
++                font.pixelSize: Math.round(Tokens.text * 1.55)
+                 placeholderText: Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
+                 placeholderColor: Theme.surfaceVariantText
+                 hidePlaceholderOnFocus: false
+@@ -579,7 +583,7 @@ FocusScope {
+                     root.said = root._hearing;
+                     root.line = Spoken.read(text, root._names, root.said);
+                     AskService.away = false;
+-                    AskService.mute = ["open", "leave", "wait"].includes(root.line.kind);
++                    AskService.mute = ["open", "leave", "wait"].includes(root.line.kind) || Sum.looks(text);
+                     AskService.hear(root.line.ask ? text : "");
+                     if (root.suspendSearchUpdates)
+                         return;
+@@ -603,6 +607,7 @@ FocusScope {
+     AllApps {
+         id: allApps
+         anchors.top: searchBarItem.bottom
++        anchors.topMargin: root.cardGap
+         width: parent.width
+         open: root.showApps
+         room: (root.parentModal?.screenHeight ?? 900) * 0.6
+@@ -668,7 +673,7 @@ FocusScope {
+             textFormat: Text.MarkdownText
+             lineHeight: 1.25
+             text: AskService.answer || "…"
+-            font.pixelSize: Tokens.text
++            font.pixelSize: Math.round(Tokens.text * 1.15)
+             color: Theme.surfaceText
+             opacity: AskService.answer ? 1 : 0.5
+         }
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+index 64303e6..0dfb62e 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+@@ -6,6 +6,7 @@ import qs.DankCommon.Common
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ import "../../Common/htmlElide.js" as HtmlElide
+ 
+ Rectangle {
+@@ -75,7 +76,8 @@ Rectangle {
+     }
+ 
+     width: parent?.width ?? 200
+-    height: Tokens.row
++    readonly property real big: Math.round(Tokens.icon * 1.4) // the field's icon is as large and stands above
++    height: Math.round(Tokens.text * 3.1)
+     radius: Tokens.inner
+     color: root.isSelected ? Theme.rowSelected : root.isHovered ? Theme.rowHover : Theme.withAlpha(Theme.rowHover, 0)
+ 
+@@ -125,9 +127,9 @@ Rectangle {
+     readonly property string mark: item?.type === "app" && item?.iconType === "image" ? Paths.inkIcon([item?.icon, item?.id]) : Paths.isInk(iconValue) ? iconValue : ""
+     Item {
+         id: iconWell
+-        x: Tokens.pad
+-        width: Tokens.icon
+-        height: Tokens.icon
++        x: Tokens.pad * 2 - root.x
++        width: root.big
++        height: root.big
+         anchors.verticalCenter: parent.verticalCenter
+         Image {
+             id: one
+@@ -148,7 +150,7 @@ Rectangle {
+             anchors.fill: parent
+             visible: root.mark === ""
+             iconValue: root.iconValue
+-            iconSize: Tokens.icon
++            iconSize: root.big
+             fallbackText: (root.item?.name?.length > 0) ? root.item.name.charAt(0).toUpperCase() : "?"
+             materialIconSizeAdjustment: 0
+         }
+@@ -160,7 +162,7 @@ Rectangle {
+         anchors.verticalCenter: parent.verticalCenter
+         width: metaRow.x - x - Tokens.pad
+         text: root.item?.name ?? ""
+-        font.pixelSize: Tokens.text
++        font.pixelSize: Math.round(Tokens.text * 1.25)
+         color: Theme.surfaceText
+         maximumLineCount: 1
+         elide: Text.ElideRight
+@@ -168,11 +170,18 @@ Rectangle {
+     Row {
+         id: metaRow
+         anchors.right: parent.right
+-        anchors.rightMargin: Tokens.pad
++        anchors.rightMargin: Tokens.pad * 1.4
+         anchors.verticalCenter: parent.verticalCenter
++        Ds.Switch {
++            visible: !!root.item?.on
++            on: root.item?.on?.() ?? false
++            live: false
++        }
+         StyledText {
+-            text: root.item?.type === "desk" ? root.item.subtitle : root.item?.open ? root.item.note : root.typeLabel.toLowerCase()
+-            font.pixelSize: Tokens.small
++            visible: !root.item?.on
++            // what it is; for a program or a deed only the row Enter takes says what happens
++            text: root.item?.type === "desk" ? root.item.subtitle || (root.isSelected ? "Run" : "") : root.item?.open ? root.item.note : root.typeLabel || (root.isSelected ? "Open" : "")
++            font.pixelSize: Tokens.text
+             color: Theme.surfaceVariantText
+         }
+     }
+@@ -181,7 +190,7 @@ Rectangle {
+         id: previewFrame
+         visible: root.hasMediaPreview
+         width: height * 1.5
+-        height: Tokens.row - 6
++        height: root.height - 12
+         radius: Theme.cornerRadius
+         anchors.right: metaRow.left
+         anchors.rightMargin: metaRow.visible ? Theme.spacingS : 0
+diff --git a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
+index 984cb8a..28a84f9 100644
+--- a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
+@@ -13,7 +13,8 @@ Item {
+     property var controller: null
+     property bool hasQuery: false
+     property var rows: []
+-    readonly property real bottomInset: Tokens.pad
++    readonly property real inset: Math.round(Tokens.pad * 0.6)
++    readonly property int rowHeight: Math.round(Tokens.text * 3.1)
+ 
+     signal itemRightClicked(int index, var item, real mouseX, real mouseY)
+ 
+@@ -56,15 +57,16 @@ Item {
+     DankListView {
+         id: mainListView
+         anchors.top: parent.top
++        anchors.topMargin: root.inset
+         anchors.left: parent.left
+         anchors.right: parent.right
+         anchors.bottom: parent.bottom
+-        anchors.bottomMargin: root.bottomInset
++        anchors.bottomMargin: root.inset
+         clip: true
+         visible: root.rows.length > 0
+         add: null
+ 
+-        readonly property int rowHeight: Tokens.row
++        readonly property int rowHeight: root.rowHeight
+ 
+         model: ScriptModel {
+             values: root.rows
+@@ -81,8 +83,8 @@ Item {
+ 
+             SpotlightResultRow {
+                 anchors.fill: parent
+-                anchors.leftMargin: Tokens.pad
+-                anchors.rightMargin: Tokens.pad
++                anchors.leftMargin: root.inset
++                anchors.rightMargin: root.inset
+                 item: delegateRoot.modelData?.item ?? null
+                 sectionTitle: delegateRoot.modelData?.sectionTitle ?? ""
+                 sectionIcon: delegateRoot.modelData?.sectionIcon ?? ""
+@@ -104,17 +106,18 @@ Item {
+ 
+     Item {
+         anchors.top: parent.top
++        anchors.topMargin: root.inset
+         anchors.left: parent.left
+         anchors.right: parent.right
+         anchors.bottom: parent.bottom
+-        anchors.bottomMargin: root.bottomInset
++        anchors.bottomMargin: root.inset
+         visible: root.hasQuery && root.rows.length === 0
+ 
+         StyledText {
+-            x: Tokens.pad * 2
++            x: Tokens.pad * 2 + Math.round(Tokens.icon * 1.4) + Tokens.pad * 1.4
+             anchors.verticalCenter: parent.verticalCenter
+             text: root.controller?.isSearching || root.controller?.isFileSearching ? "…" : "Nothing found"
+-            font.pixelSize: Tokens.text
++            font.pixelSize: Math.round(Tokens.text * 1.25)
+             color: Theme.surfaceVariantText
+         }
+     }
+diff --git a/quickshell/Services/DSearchService.qml b/quickshell/Services/DSearchService.qml
+index 63efcb0..fb60bde 100644
+--- a/quickshell/Services/DSearchService.qml
++++ b/quickshell/Services/DSearchService.qml
+@@ -10,6 +10,8 @@ Singleton {
+     id: root
+ 
+-    property bool dsearchAvailable: false
++    property bool dsearchAvailable: true // from the start: the first search comes before the answer below, and is not asked again
++    property bool plain: true // Yotland: no dsearch, no index: bin/find-files looks (fd)
++    readonly property string finder: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/find-files"
+     property int searchIdCounter: 0
+     property int indexVersion: 0
+     property bool supportsTypeFilter: false
+@@ -33,9 +35,8 @@ Singleton {
+         }
+ 
+         onExited: exitCode => {
+-            if (exitCode !== 0) {
+-                root.dsearchAvailable = false;
+-            } else {
++            if (exitCode === 0) {
++                root.plain = false;
+                 root._checkVersion();
+             }
+         }
+@@ -103,9 +106,9 @@ Singleton {
+             return;
+         }
+ 
+-        const args = ["dsearch", "search", query, "--json"];
++        const args = plain ? [finder, query] : ["dsearch", "search", query, "--json"];
+ 
+-        if (params) {
++        if (params && !plain) {
+             if (params.limit !== undefined) {
+                 args.push("-n", String(params.limit));
+             }
+@@ -138,11 +141,14 @@ Singleton {
+             }
+         }
+ 
++        const most = plain ? params?.limit ?? 20 : 0;
+         const procId = "dsearch-search-" + (params?.type || "all");
+         Proc.runCommand(procId, args, (stdout, exitCode) => {
+             if (exitCode === 0) {
+                 try {
+                     const response = JSON.parse(stdout);
++                    if (most > 0)
++                        response.hits = response.hits.slice(0, most);
+                     searchResultsReceived(response);
+                     if (callback) {
+                         callback({
+diff --git a/quickshell/Services/Desk.qml b/quickshell/Services/Desk.qml
+index 97e86e4..da0f186 100644
+--- a/quickshell/Services/Desk.qml
++++ b/quickshell/Services/Desk.qml
+@@ -6,6 +6,7 @@ import Quickshell.Hyprland
+ import Quickshell.Wayland
+ import qs.Common
+ import qs.Services
++import "../DankCommon/Ds/sum.js" as Sum
+ 
+ // Yotland: what Super+D finds besides programs: open windows, workspaces, the ways to leave, and how the computer is doing
+ Singleton {
+@@ -33,6 +34,11 @@ Singleton {
+         const mine = item.isCore ? [] : windows().filter(t => t.entry?.id === item.id);
+         return mine.length ? Object.assign({}, item, { open: mine[0].go, note: mine.length > 1 ? mine.length + " windows" : place(mine[0]) }) : item;
+     }
++    readonly property var switches: [ // the control centre's three
++        { id: "dark", name: "Dark", icon: "dark_mode", names: ["dark", "dark mode", "light", "light mode"], words: "dark light mode", on: () => !SessionData.isLightMode, flip: () => Theme.setLightMode(!SessionData.isLightMode) },
++        { id: "night", name: "Night light", icon: "nightlight", names: ["night light"], words: "night light warm", on: () => DisplayService.nightModeEnabled, flip: () => DisplayService.automationAvailable ? DisplayService.toggleNightMode() : null },
++        { id: "quiet", name: "Quiet", icon: "notifications_off", names: ["quiet", "do not disturb", "dnd"], words: "quiet do not disturb dnd silence notifications", on: () => SessionData.doNotDisturb, flip: () => SessionData.setDoNotDisturb(!SessionData.doNotDisturb) }
++    ]
+     function address(q) { // "linear.app", "https://linear.app/x" → the whole address; anything else → ""
+         const m = q.trim().match(/^(https?:\/\/)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(:\d{1,5})?([\/?#][^\s"'`<>\\]*)?$/i);
+         return m ? (m[1] ?? "https://").toLowerCase() + m[2].toLowerCase() + (m[3] ?? "") + (m[4] ?? "") : "";
+@@ -57,6 +63,15 @@ Singleton {
+             if (hit(q, r.words))
+                 out.push(row(r.id, Leaving.name(r), Leaving.note(r), r.icon, () => Leaving.press(r), (Leaving.named(q) === r ? 14000 : 7000) - i));
+         });
++        const sum = Sum.read(q);
++        if (sum)
++            out.push(row("sum", sum, "Copy", "calculate", () => Quickshell.execDetached(["dms", "cl", "copy", sum]), 20000));
++        for (const s of switches)
++            if (q.trim().length > 2 && hit(q, s.words))
++                out.push(Object.assign(row(s.id, s.name, "", s.icon, () => {
++                    s.flip();
++                    return false; // stays, so that you see it move
++                }, s.names.includes(q.toLowerCase().trim()) ? 13000 : 6950), { on: s.on }));
+         const site = address(q);
+         if (site)
+             out.push(row("webapp", "Make " + site.replace(/^https?:\/\//, "").replace(/\/$/, "") + " a web app", "", "add", () => webapp(site), 6800));
+diff --git a/quickshell/Services/SettingsSearchService.qml b/quickshell/Services/SettingsSearchService.qml
+index 0eb37a3..fa334b0 100644
+--- a/quickshell/Services/SettingsSearchService.qml
++++ b/quickshell/Services/SettingsSearchService.qml
+@@ -402,9 +402,12 @@ Singleton {
+     }
+ 
+     function searchForLauncher(text) {
+-        return _searchEntries(text, 15).filter(e => !onLock.includes(e.section));
++        const q = text.toLowerCase().trim(); // in the bar only what is called that, or a hidden word in full: half a word would push a file down
++        const named = e => e.label.toLowerCase().includes(q) || e.keywords.includes(q) || q.includes(" ");
++        return _searchEntries(text, 15).filter(e => !onLock.includes(e.section) && !asSwitch.includes(e.section) && named(e));
+     }
+     // Yotland: only the lock screen's power window still listens to these; the five ways to leave do not. Found inside Settings, not in Super+D
++    readonly property var asSwitch: ["mode"] // the bar has the switch itself (Desk.qml)
+     readonly property var onLock: ["customPowerActions", "powerMenuDefaultAction", "powerActionHoldDuration", "powerActionConfirm", "powerConfirmation", "powerMenu", "powerMenuGridLayout"]
+ 
+     function search(text) {
+diff --git a/quickshell/Widgets/WindowBlur.qml b/quickshell/Widgets/WindowBlur.qml
+index 60d2952..da7f3a2 100644
+--- a/quickshell/Widgets/WindowBlur.qml
++++ b/quickshell/Widgets/WindowBlur.qml
+@@ -16,6 +16,14 @@ Item {
+     property real blurWidth: 0
+     property real blurHeight: 0
+     property real blurRadius: 0
++    property real gapY: 0 // Yotland: a gap right across: two panes in one window
++    property real gapHeight: 0
++    readonly property bool _two: gapHeight > 0
++    readonly property real _overH: gapY - blurY
++    readonly property real _underY: gapY + gapHeight
++    readonly property real _underH: gapHeight > 0 ? Math.max(0, blurY + blurHeight - _underY) : 0
++    readonly property real _near: Math.round(blurRadius * 0.28)
++    readonly property real _far: Math.round(blurRadius * 0.6)
+     property bool clipEnabled: false
+     property real clipX: blurX
+     property real clipY: blurY
+@@ -27,11 +35,42 @@ Item {
+     Region {
+         id: blurRegion
+         x: root.blurX
+-        y: root.blurY
++        y: root.blurY + (root._two ? root._far : 0)
+         width: root.blurWidth
+-        height: root.blurHeight
+-        radius: root.blurRadius
++        height: root._two ? Math.max(0, root._overH - root._far * 2) : root.blurHeight
++        radius: root._two ? 0 : root.blurRadius
+ 
++        // two panes: their corners go in steps. Truly round they are so many rectangles that Hyprland blurs the box around both
++        Region {
++            x: root.blurX + root._near
++            y: root.blurY + root._near
++            width: root._two ? Math.max(0, root.blurWidth - root._near * 2) : 0
++            height: root._two ? Math.max(0, root._overH - root._near * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._far
++            y: root.blurY
++            width: root._two ? Math.max(0, root.blurWidth - root._far * 2) : 0
++            height: root._two ? Math.max(0, root._overH) : 0
++        }
++        Region {
++            x: root.blurX
++            y: root._underY + root._far
++            width: root._two ? Math.max(0, root.blurWidth) : 0
++            height: root._two ? Math.max(0, root._underH - root._far * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._near
++            y: root._underY + root._near
++            width: root._two ? Math.max(0, root.blurWidth - root._near * 2) : 0
++            height: root._two ? Math.max(0, root._underH - root._near * 2) : 0
++        }
++        Region {
++            x: root.blurX + root._far
++            y: root._underY
++            width: root._two ? Math.max(0, root.blurWidth - root._far * 2) : 0
++            height: root._two ? Math.max(0, root._underH) : 0
++        }
+         Region {
+             intersection: Intersection.Intersect
+             x: root.clipEnabled ? root.clipX : root.blurX
+@@ -66,6 +105,7 @@ Item {
+     onBlurWidthChanged: settleKickAction.restart()
+     onBlurHeightChanged: settleKickAction.restart()
+     onBlurRadiusChanged: settleKickAction.restart()
++    onGapHeightChanged: settleKickAction.restart()
+     onClipEnabledChanged: settleKickAction.restart()
+     onClipXChanged: settleKickAction.restart()
+     onClipYChanged: settleKickAction.restart()
