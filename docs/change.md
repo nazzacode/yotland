@@ -20,6 +20,16 @@ yotland = {
 
 Without the bar there are no notifications, lock screen, clipboard history, screenshots, power menu or switch between dark and light, and their keys do nothing. `Super+D` opens a plain launcher (fuzzel) instead. Log out with tap `Super`, `q`, `E`, or with `Ctrl+Alt+Backspace` if the menu is off too.
 
+## Programs
+
+What comes with the desktop is one list, [`modules/programs.nix`](../modules/programs.nix): Firefox, Ghostty, Files, a text editor, a picture viewer, two PDF viewers, mpv, a calculator. Your own list instead:
+
+```nix
+yotland.programs = with pkgs; [ firefox ghostty nautilus libreoffice ];
+```
+
+To add to it, use `environment.systemPackages`. What stays in the dock is `~/.config/yotland/dock.txt`, one name per line, or drag the icons.
+
 ## Keys
 
 `~/.config/yotland/user.lua` runs last. Tap `Super`, `,`, `u` to edit it; it takes effect when you close the editor:

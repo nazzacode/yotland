@@ -76,11 +76,11 @@ The whole system is text files, with instructions for AI agents. [AGENTS.md](AGE
 - **[Answers](docs/change.md#tasks-answers-dictation)**: a question in `Super+D` gets one. Needs an Anthropic key, and you pay for it there. `yotland.ask.model`
 - **[Dictation](docs/change.md#tasks-answers-dictation)**: `Super+S`, speak, `Super+S`, and it types what you said. Runs on your computer, with a speech model you fetch once. `yotland.dictation.enable`
 
-Your editor and your other programs are yours to add. Yotland brings the desktop, a terminal (Ghostty) and a file manager.
+Your editor and your other programs are yours to add. Yotland brings the desktop and [a short list](modules/programs.nix) to start with: Firefox, a terminal, files, text, pictures, PDFs, video, a calculator.
 
 ## Parts of the desktop
 
-Tabstack, Arpeggio, Wallpick and Glass Mode have their own pages and also work without Yotland. Arpeggio and Wallpick are newer here than on their pages.
+Tabstack, Arpeggio, Wallpick and Glass Mode have their own pages and also work without Yotland. The first three are newer here than on their pages.
 
 <table>
 <tr>

@@ -40,6 +40,9 @@ The first window on a workspace starts a group of tabs. The next one opens as a 
 - `Super+R` steps the width through ⅓, ½, ⅔; `Super+Shift+R` the height
 - `Super+arrows` move a border. So does `Super` + right-drag.
 - `Super+Backspace` makes everything even again
+- `Super+Z` puts the windows back to where they stood, `Super+Shift+Z` forward again
+- `Super+Alt+V` lets all windows stand freely with air round them; again, and they are back in their columns
+- ``Super+` `` clears the desk: a tap and it stays clear, hold it and it comes back when you let go
 
 Everything always fits the screen; nothing scrolls. Each workspace remembers its columns. The layout is `desktop/tabstack`, also [on its own](https://github.com/nazzacode/tabstack) for other Hyprland setups.
 
@@ -53,7 +56,7 @@ Tap `Super` and type. `o b` opens the browser, `c r` captures a region, `, s` op
 
 ## Glass
 
-One slider, one line: solid light at the left end, clear in the middle, solid dark at the right end. It is in the control centre, and `Super+Alt+G` brings it up. `Super+Alt+↑` more, `Super+Alt+↓` less, `Super+Alt+0` back. It sets the bar, its popups, the tabs and the terminal. `Super+Shift+T` switches between dark and light.
+One slider, one line: solid light at the left end, clear in the middle, solid dark at the right end. It is in the control centre, and `Super+Alt+G` brings it up. `Super+Alt+↑` more, `Super+Alt+↓` less, `Super+Alt+0` back. It sets the bar, its popups, the tabs, the terminal and the files window. The terminal's colours come from the wallpaper; `/etc/yotland/root/bin/term-colours fixed` stops that. `Super+Shift+T` switches between dark and light.
 
 The glass never gets so clear that text on it stops being readable. How that is worked out: [`design/SPEC.md`](../desktop/design/SPEC.md).
 
@@ -62,12 +65,14 @@ The glass never gets so clear that text on it stops being readable. How that is 
 ![The bar moves from the top edge to the bottom edge and back](img/bar.webp)
 
 - The bar is plain text on the wallpaper. It is dark or light by what is behind it, measured for each wallpaper. `Super+U` hides it.
-- `Super+[` opens the calendar, `Super+]` the control centre
+- `Super+[` opens the calendar (`yot-calendar add` brings yours in, read only), `Super+]` the control centre
 - Tap `Super`, `,`, `b` for its look: pills instead of plain text, at the bottom instead of the top, workspaces as words or drawn small
 - Twelve workspaces, all of them always in the bar; the settings go from 1 to 16
-- The dock shows on an empty workspace and leaves when a window opens. Push the bottom edge to see it, `Super+N` turns it off
+- The dock shows on an empty workspace and leaves when a window opens. Push the bottom edge to see it, `Super+N` turns it over on this workspace. Drag an icon to move it; over the thin line it stays there, off the dock it goes
+- Down or Tab in the empty `Super+D` shows every program there is
+- Tap `Super`, `t`, `m` for a timer beside the clock
 - Everything larger or smaller: the Size slider in the control centre
-- All of this in one window with a search: the mark at the left end of the bar, then Settings
+- All of this in one window with a search: `Super+P`, or the mark at the left end of the bar
 - `Super+O` or three fingers up: every workspace. Go there, drag windows from one to another, `r` names one, `/` finds a window
 - `Super` tapped twice: the windows of this workspace side by side, also those behind a tab
 - `Super+Shift+V` clipboard
