@@ -72,7 +72,9 @@ Generated from the table in `hypr/hyprland.lua` and the menu in `leader/tree.lua
 | `M-BackSpace` | even columns / rows, gaps stay (scratch: its default size) |
 | `M-S-BackSpace` | the same, and the gaps back to default |
 | `M-r / M-S-r` | column width / row height → ⅓ ½ ⅔ (niri) |
+| `M-S-m` | gapless on / off (this ws) |
 | `M-- / M-=` | zoom: gaps + / - (window grows/shrinks; floating: resizes it) |
+| `M-S-←↓↑→` | gaps: ↑ / ↓ top+bottom bigger / smaller · → / ← sides bigger / smaller |
 | `M-drag / M-rdrag` | move / resize with mouse |
 | `M-scroll` | workspace next / prev |
 

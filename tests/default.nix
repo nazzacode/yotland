@@ -44,7 +44,7 @@ in
   '';
   # to-dos and answers against a stand-in: no real service, no real key
   extras = run "yotland-extras" [ pkgs.python3 ] ''
-    for t in extras mend; do python3 -B desktop/bin/tests/"$t"_test.py; done
+    for t in extras mend yotland; do python3 -B desktop/bin/tests/"$t"_test.py; done
   '';
   # no personal strings (tests/scrub-check.sh needs a git tree, so make one)
   scrub = pkgs.runCommand "yotland-scrub" { nativeBuildInputs = [ pkgs.git ]; } ''

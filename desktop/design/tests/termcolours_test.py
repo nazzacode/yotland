@@ -21,7 +21,7 @@ def every(mode, pic, name):
         assert p["alpha"] >= L and abs(E - p["seen"]) < .01
         for n in [*range(1, 16), "foreground", "cursor"]: assert g.wcag(g.hexrgb(c[n]), (E,) * 3) >= 4.5, (name, mode, L, n, c[n], g.wcag(g.hexrgb(c[n]), (E,) * 3))
         assert g.wcag(g.hexrgb(c["selected"]), g.hexrgb(c["selection"])) >= 4.5, (name, mode, c["selected"], c["selection"])
-        for n, h in {1: 25, 9: 25, 2: 150, 10: 150, 3: 90}.items(): assert tc.apart(lch(c[n])[2], h) < 8 and lch(c[n])[1] > .025, (name, mode, n, c[n], lch(c[n]))
+        for n, (h, by) in {1: (25, 18), 9: (25, 18), 2: (145, 32), 10: (145, 32), 3: (90, 18)}.items(): assert tc.apart(lch(c[n])[2], h) < by and lch(c[n])[1] > .025, (name, mode, n, c[n], lch(c[n]))
         for a, b in itertools.combinations((1, 2, 3), 2): assert gap(c[a], c[b]) > .055, (name, mode, L, a, b)
         for n in (4, 5, 6):  # never to be taken for an error or a new line
             C, h = lch(c[n])[1:]
@@ -44,11 +44,22 @@ for h in range(0, 360, 40):
         pic = tc.look(picture([h], .1, lights))
         for mode in TINT:
             p = tc.palette(pic, mode, TINT[mode], 0, 0); c = p["colours"]; assert p["alpha"] == 0
-            for n, w in {1: 25, 2: 150, 3: 90}.items(): assert tc.apart(lch(c[n])[2], w) < 12 and lch(c[n])[1] > .025, (mode, h, n, c[n], lch(c[n]))
+            for n, (w, by) in {1: (25, 20), 2: (145, 34), 3: (90, 20)}.items(): assert tc.apart(lch(c[n])[2], w) < by and lch(c[n])[1] > .025, (mode, h, n, c[n], lch(c[n]))
 
 # two pictures give two terminals; the picture's own colour is in it
 def near(pic, h): c = next(every("dark", pic, "own")); return min(tc.apart(lch(c[n])[2], h) for n in (4, 5, 6) if lch(c[n])[1] > .05)
 for h in (55, 200, 250, 300, 340): assert near(tc.look(picture([h], .1, LIGHTS["day"])), h) < 12, h
+
+# as the eye names it, not as the numbers have it
+wood = [tc.rgb(random.uniform(.15, .35), .035, random.gauss(78, 8)) for _ in range(600)] + [tc.rgb(random.uniform(.6, .85), .03, random.gauss(320, 15)) for _ in range(350)]
+seen = tc.look(wood); assert 100 < seen["hues"][0] < 150, seen  # brown leaves under a violet sky: green first
+sand = tc.look([tc.rgb(random.uniform(.6, .9), .06, random.gauss(75, 6)) for _ in range(700)]); assert tc.apart(sand["hues"][0], 75) < 12, sand  # light sand stays sand
+assert tc.apart(tc.lead([20, 250]), 250) < 1 and tc.lead([20]) == 20 and tc.lead([]) == 250
+for mode in TINT:
+    t = tc.shell(tc.accent(seen, mode, .3), mode); assert set(t) < set(json.loads((D / "dms/yotland-theme.json").read_text())[mode]), t
+    assert g.wcag(g.hexrgb(t["primary"]), g.hexrgb(t["primaryText"])) >= 4.5, (mode, t)
+    v = tc.vim(seen, mode); ground = {"dark": (40,) * 3, "light": (235,) * 3}[mode]
+    assert all(g.wcag(g.hexrgb(v[k]), ground) >= 4 for k in ("str", "com", "blue")), (mode, v)
 
 # the files, in a scratch home
 H = Path(tempfile.mkdtemp(prefix="colours-test-")); state = H / ".local/state"
@@ -67,6 +78,12 @@ rock = wall("rock.jpg"); assert rock != sea and wall("not-there.mp4") == rock an
 assert run("term-colours") == "wall"; run("term-colours", "fixed"); assert run("term-colours") == "fixed" and "theme" not in now().replace("term-", "")
 assert wall("rock.jpg") == sea; run("term-colours", "wall"); assert (H / ".config/ghostty/themes/wall-dark").read_text() == rock and "theme = " in now()
 run("glass-level", "0.9"); assert "background-opacity = 1.00" in (H / ".config/ghostty/themes/wall-dark").read_text() or (H / ".config/ghostty/themes/wall-dark").read_text() != rock
+own = lambda: json.loads((H / ".local/state/yotland/dms-theme.json").read_text())["dark"]["primary"]; drawn = json.loads((D / "dms/yotland-theme.json").read_text())["dark"]["primary"]
+wall("sea.mp4"); blue = own(); thumb("wood.jpg", 130, .1); wall("wood.jpg"); assert own() != blue and tc.apart(lch(own())[2], 130) < 10, own()
+assert set(json.loads((H / ".local/state/yotland/vim.json").read_text())) == {"dark", "light"}
+run("term-colours", "fixed"); assert own() == drawn and not (H / ".local/state/yotland/vim.json").exists(); run("term-colours", "wall"); assert own() != drawn; wall("rock.jpg")
+# a wallpaper nobody has drawn a thumbnail of yet: the file itself is measured
+(H / ".cache/wallpick" / (hashlib.md5(b"/x/wood.jpg").hexdigest()[:16] + ".jpg")).replace(H / "new.jpg"); (state / "wallpick/current").write_text(f"{H}/new.jpg\n"); run("glass-level", "follow"); assert json.loads((H / ".local/state/yotland/wall.json").read_text())["of"][0] == "new.jpg"; wall("rock.jpg")
 hint = lambda: json.loads((H / ".local/state/yotland/accent.json").read_text())
 assert run("accent") == "wall" and set(hint()) == {"dark", "light"}; mine = hint()
 run("accent", "none"); assert hint() == {}; run("accent", "#8fb1d9"); assert hint() == {"dark": "#8fb1d9", "light": "#8fb1d9"}; run("accent", "wall"); assert hint() == mine

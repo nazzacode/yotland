@@ -58,4 +58,12 @@ for m in ("light", "dark"):  # Files: readable on every picture on tinted glass
         for L in (0, 0.25, 0.5, 0.75, 1):
             a = g.files(m, L, e)
             assert a >= g.tiers(m, L, e)["content"] and (L < 0.75 or g.files_worst(m, a, e) >= 4.5), (m, pic, L, a, g.files_worst(m, a, e))
+
+# which terminals are told: those that listen, by name or by path. One that is still starting would die of the signal
+import importlib.machinery, importlib.util, signal, time
+load = importlib.machinery.SourceFileLoader("glass_level", str(D / "bin/glass-level")); sys.dont_write_bytecode = True; G = importlib.util.module_from_spec(importlib.util.spec_from_loader("glass_level", load)); load.exec_module(G)
+EAR = "import signal, time; signal.signal(signal.SIGUSR2, lambda *a: None); time.sleep(20)"
+there = [subprocess.Popen([n, "-c", c], executable=sys.executable) for n, c in (("ghostty", EAR), ("/nix/store/x/bin/ghostty", EAR), ("ghostty", "import time; time.sleep(20)"), ("ghostty-notes", EAR))]
+time.sleep(1); told = set(G.ghosttys()); [p.kill() for p in there]
+assert [p.pid in told for p in there] == [True, True, False, False], told
 print("ok")

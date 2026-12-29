@@ -18,7 +18,7 @@ surface below draws its tier, so the bar, the Zen sidebar and a page's sidebar c
   Files     glass.json "files" (content): files/glass.py watches it, no restart
   zathura   ~/.config/zathura/glass (paper tint = Files' alpha, ink), live over D-Bus: pdf/zathurarc includes it
   Hyprland  blur, hyprglass, tab frames: YOT_GLASS() in hypr/hyprland.lua reads the number, no reload"""
-import glob, hashlib, json, os, select, subprocess, sys, time
+import glob, hashlib, json, os, re, select, signal, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,17 +129,17 @@ def apply_ghostty(L):
         write_atomic(f, "\n".join(lines) + "\n")
 
 def seen():
-    """what the terminal needs to know of this wallpaper, measured once: wall.json. None = no thumbnail yet"""
+    """what the colours need to know of this wallpaper, measured once: wall.json. No thumbnail yet → the file itself. None = a shader without one, or no file"""
     try: name = (HOME / ".local/state/wallpick/current").read_text().strip()
     except OSError: return None
     thumb = HOME / ".cache/wallpick" / hashlib.md5(name.encode()).hexdigest()[:16]  # as bin/bar-ink, source()
     ways = [thumb.with_suffix(".strip.jpg"), thumb.with_suffix(".jpg"), Path(name).with_suffix(".jpg") if name.endswith(".glsl") else Path(name)]
     f = next((p for p in ways if name and p.is_file()), None)
     if not f: return None
-    keep, key = STATE.with_name("wall.json"), [f.name, f.stat().st_mtime_ns]
+    keep, key = STATE.with_name("wall.json"), [f.name, f.stat().st_mtime_ns, 2]  # 2: raise it when what is measured changes
     old = read_json(keep) or {}
     if old.get("of") == key: return old
-    try: new = {"of": key, **tc.look(tc.samples(str(f)))}
+    try: new = {"of": key, **tc.look(tc.samples(str(f)), tc.samples(str(f), tc.FINE))}
     except (OSError, subprocess.SubprocessError, ZeroDivisionError, IndexError): return None
     write_atomic(keep, json.dumps(new) + "\n")
     return new
@@ -151,15 +151,31 @@ def apply_colours(L):
         write_atomic(f, text); return True
     if not GHOSTTY.exists(): return False
     now, choice = GHOSTTY.parent / "now", STATE.with_name("term-colours")
-    if choice.exists() and choice.read_text().strip() == "fixed": return put(now, "# fixed colours. They follow the wallpaper again: term-colours wall\n")
+    if choice.exists() and choice.read_text().strip() == "fixed":
+        STATE.with_name("vim.json").unlink(missing_ok=True)
+        return put(now, "# fixed colours. They follow the wallpaper again: term-colours wall\n")
     pic = seen()
     if not pic: return False
     e = {"lo": max(0, pic["light"] - lg.TAILS), "hi": min(255, pic["dark"] + lg.TAILS)}
     new = [put(GHOSTTY / f"wall-{m}", tc.theme(tc.palette(pic, m, TERM_TINT[m], term(m, L, e), lg.held(L)), TERM_TINT[m])) for m in ("light", "dark")]
+    put(STATE.with_name("vim.json"), json.dumps({m: tc.vim(pic, m) for m in ("dark", "light")}) + "\n")
     return put(now, "theme = light:wall-light,dark:wall-dark\n") or any(new)
 
+def ghosttys(proc=Path("/proc")):
+    """open terminals that listen: started by name or by the whole path (dock, Super+D, D-Bus). One still starting has no ear for the signal yet and would
+    die of it, as would `ghostty +command`; it reads the new colours by itself"""
+    for d in proc.glob("[0-9]*"):
+        try:
+            argv = (d / "cmdline").read_bytes().split(b"\0")
+            if os.path.basename(argv[0]) != b"ghostty" or d.stat().st_uid != os.getuid(): continue
+            if int(re.search(r"SigCgt:\s*(\w+)", (d / "status").read_text())[1], 16) >> (signal.SIGUSR2 - 1) & 1: yield int(d.name)
+        except (OSError, TypeError, ValueError): pass
+
 def reload_ghostty():
-    if HOME == Path.home(): return subprocess.Popen(["pkill", "-USR2", "-f", "^ghostty( |$)"])  # live reload; argv0 anchored (comm = .ghostty-wrapped), never this script
+    if HOME != Path.home(): return
+    for pid in ghosttys():
+        try: os.kill(pid, signal.SIGUSR2)  # live reload
+        except OSError: pass
 
 def apply_accent(L):
     """accent.json {dark, light}: from the wallpaper, or what bin/accent says (none, or one colour for both)"""
@@ -168,6 +184,17 @@ def apply_accent(L):
     pic = seen() if own == "wall" else None
     if own == "wall" and not pic: return
     new = json.dumps({m: tc.accent(pic, m, L, HYPRGLASS) for m in ("dark", "light")} if pic else {} if own == "none" else {"dark": own, "light": own}) + "\n"
+    if not f.exists() or f.read_text() != new: write_atomic(f, new)
+
+THEME = "dms/yotland-theme.json"
+
+def apply_theme():
+    """dms-theme.json = Yotland's theme with the one colour in it: DMS reads it live and hands it on (bar, menus, Super+Space, Vim, GTK and Qt programs). term-colours fixed or accent none → as drawn"""
+    if not (ROOT / THEME).exists(): return
+    t, one, fixed = json.loads((ROOT / THEME).read_text()), read_json(STATE.with_name("accent.json")) or {}, STATE.with_name("term-colours")
+    if fixed.exists() and fixed.read_text().strip() == "fixed": one = {}
+    new = json.dumps({**t, **{m: {**t[m], **tc.shell(one[m], m)} for m in ("dark", "light") if one.get(m)}}, indent=1) + "\n"
+    f = STATE.with_name("dms-theme.json")
     if not f.exists() or f.read_text() != new: write_atomic(f, new)
 
 GEN = "/* GENERATED by bin/glass-level (L=%s) from design/legibility.py: do not edit. */\n"
@@ -244,7 +271,7 @@ class Live:
     def rest(self, mode):
         if self.due is None: return
         L, self.due, self.at = self.due, None, time.monotonic()
-        apply_state(L); apply_accent(L); apply_dms(L, mode); apply_ghostty(L); apply_colours(L); reload_ghostty(); apply_zathura(L, mode)
+        apply_state(L); apply_accent(L); apply_theme(); apply_dms(L, mode); apply_ghostty(L); apply_colours(L); reload_ghostty(); apply_zathura(L, mode)
 
 def glide(to, secs):
     live, a, t0, seen_ = Live(), pos(read_level(), dms_mode()), time.monotonic(), None
@@ -271,7 +298,7 @@ def main(argv):
     if not argv:
         print(cur); return 0
     if argv[0] == "colours":  # bin/term-colours, bin/accent
-        apply_accent(cur)
+        apply_accent(cur); apply_theme()
         if apply_colours(cur): reload_ghostty()
         return 0
     if argv[0] == "pos":
@@ -289,7 +316,7 @@ def main(argv):
     else: L, mode = r3(clamp(parse(argv[0], cur))), dms_mode()
     if not again: write_atomic(STATE, f"{L}\n")  # the level OSD pops up on every write
     apply_state(L)
-    apply_accent(L)
+    apply_accent(L); apply_theme()
     apply_dms(L, mode)
     if not again: apply_ghostty(L)  # its files are tracked in git and hold both modes: a sync would only dirty the repo
     apply_zen(L)

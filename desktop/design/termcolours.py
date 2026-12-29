@@ -1,7 +1,7 @@
 """The terminal's 16 colours from the wallpaper. Spec: SPEC.md § Terminal colours. bin/glass-level writes them; print only: termcolours.py <picture> [L]
 
   picture → its main colours (hue, by how much of it is coloured how strongly) + greys behind the glass, blurred as Hyprland does
-  red, green, yellow keep their hue (errors, diffs, warnings), only as strong as the picture is colourful
+  red, green, yellow keep their hue (errors, diffs, warnings), only as strong as the picture is colourful; the picture's own green, if it has one
   blue, magenta, cyan take the picture's own colours; each goes where it changes the least, none comes near red or green
   a picture without colour: greys, and a pale red, green, yellow
   every colour but black reads 4.5:1 and a little more on the glass over the hardest spot: first lighter (darker), then the glass gets thicker"""
@@ -10,6 +10,7 @@ import legibility as lg
 
 WANT = 4.9  # asked for 4.5: the blur also strengthens colours, which costs up to .3 (measured on the drawn window, 2026-12-27)
 FRAME = (16, 9)  # samples of a frame: about what the blur leaves
+FINE = (96, 54)  # for the hues: trees, a roof and a strip of sky each count by themselves
 READS = {"dark": 0.76, "light": 0.47}  # OKLab lightness a colour must be able to have; the glass is made thick enough for it
 hexc = lg.rgbhex
 
@@ -33,19 +34,33 @@ def rgb(L, C, h):
 def apart(a, b): return abs((a - b + 180) % 360 - 180)
 
 # ---- the picture ----------------------------------------------------------------------------------------------------
-def samples(path):
-    """a still, or the wallpaper program's sheet of 40 frames (….strip.jpg): the blurred picture as a list of colours"""
-    w, h = FRAME
+def samples(path, size=FRAME):
+    """a still, a clip (its first frame), or the wallpaper program's sheet of 40 frames (….strip.jpg): the picture, this coarse, as a list of colours"""
+    w, h = FRAME if path.endswith(".strip.jpg") else size
     grid = f"crop=iw:ih,scale={w * 8}:{h * 5}" if path.endswith(".strip.jpg") else f"scale={w}:{h}"
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf", grid + ":flags=area,format=rgb24", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
     return list(zip(raw[::3], raw[1::3], raw[2::3]))
 
+EYE = .7  # how far the eye takes a picture's average for grey: under a violet evening sky brown leaves look green, and grey hills blue
+
+def named(L, h):
+    """a dark yellow is called olive, so green. Made light by its number alone it would come out as sand"""
+    return h + 40 * min(1, (h - 62) / 12) * min(1, (.5 - L) / .15) if 62 < h < 105 and L < .5 else h
+
 def hues(px):
-    """→ (how colourful 0…1, [main hues, strongest first]). A hue counts by area × strength, so a small red roof does not colour the terminal"""
+    """→ (how colourful 0…1, [main hues, first the one that covers most]), as the eye names them, not as the numbers have them"""
     lch = [oklch(p) for p in px]
     colourful = min(1, sum(c for _, c, _ in lch) / len(lch) / .045)
-    bins = [0.] * 36
-    for l, c, h in lch: bins[int(h / 10) % 36] += c if .12 < l < .97 and c > .012 else 0
+    ab = [(L, c * math.cos(math.radians(h)), c * math.sin(math.radians(h))) for L, c, h in lch]
+    mid = [sum(p[i] for p in ab) / len(ab) for i in (1, 2)]
+    def count(much):
+        bins = [0.] * 36
+        for L, a, b in ab:
+            a, b = a - much * mid[0], b - much * mid[1]; c = math.hypot(a, b)
+            if .12 < L < .97 and c > .012: bins[int(named(L, math.degrees(math.atan2(b, a)) % 360) / 10) % 36] += c ** .5  # area first, strength second
+        return bins
+    bins, plain = count(EYE), count(0)
+    if sum(bins) < .35 * sum(plain): bins = plain  # one colour all over: nothing for the eye to set it against
     soft = [sum(bins[(i + d) % 36] * w for d, w in ((-2, .3), (-1, .8), (0, 1), (1, .8), (2, .3))) for i in range(36)]
     found = []
     for i in sorted(range(36), key=lambda i: -soft[i]):
@@ -55,15 +70,15 @@ def hues(px):
     return colourful, found[:3]
 
 # ---- the glass ------------------------------------------------------------------------------------------------------
-def worst(px, mode):
-    """the hardest grey behind the letters: brightest for light ones, darkest for dark ones, but for one part in fifty"""
+def worst(px, mode, but=50):
+    """the hardest grey behind the letters: brightest for light ones, darkest for dark ones, but for one part in fifty (but)"""
     y = sorted(255 * (sum(k * (v / 255) ** 2.4 for k, v in zip((.2126, .7152, .0722), p))) ** (1 / 2.4) for p in px)
-    return round(y[len(y) * 49 // 50] if mode == "dark" else y[len(y) // 50], 1)
+    return round(y[len(y) * (but - 1) // but] if mode == "dark" else y[len(y) // but], 1)
 
-def look(px):
-    """all the terminal needs to know of a picture (glass-level keeps it, so the slider does not measure again)"""
-    k, found = hues(px)
-    return {"colourful": round(k, 3), "hues": [round(h) for h in found], "dark": worst(px, "dark"), "light": worst(px, "light")}
+def look(px, fine=None):
+    """all the terminal needs to know of a picture (glass-level keeps it, so the slider does not measure again). usual: behind four letters in five"""
+    k, found = hues(fine or px)
+    return {"colourful": round(k, 3), "hues": [round(h) for h in found], **{m: worst(px, m) for m in ("dark", "light")}, "usual": {m: worst(px, m, 5) for m in ("dark", "light")}}
 
 grey = lambda v: (v, v, v)
 
@@ -93,43 +108,65 @@ def accents(found):
     best = min(itertools.permutations(OWN), key=lambda p: sum(apart(OWN[s], h) for s, (h, _) in zip(p, got)))
     return dict(zip(best, got))
 
-STRETCH = .12  # on clear glass a colour goes this far to be read, no further: all of them white is no terminal
+FEW = 3.4  # what a word in colour gets on clear glass
+STRETCH = .05  # on clear glass a colour goes this far to be read, no further: all of them white is no terminal
 
 def palette(pic, mode, tint, least, held=1.0):
     """look() → {alpha, seen, colours: {name or number: #hex}}"""
     dark = mode == "dark"
-    k, found = pic["colourful"], pic["hues"]
+    k, found = min(1, 1.4 * pic["colourful"]), pic["hues"]
     a, E = glass(pic, mode, tint, least, held)
     first = found[0] if found else 250
-    def reads(L, C, h):
-        end = (min(1, L + STRETCH) if dark else max(0, L - STRETCH)) if held < 1 else 1 if dark else 0
-        while lg.wcag(lg.hexrgb(hexc(rgb(L, C, h))), grey(E)) < WANT and (L < end if dark else L > end): L += .004 if dark else -.004
+    T = lg.hexrgb(tint)[1]; usual = E + (a * T + (1 - a) * pic.get("usual", pic)[mode] - E) * (1 - held)
+    def reads(L, C, h, E=E, far=.12, want=WANT):
+        end = (min(1, L + far) if dark else max(0, L - far)) if held < 1 else 1 if dark else 0
+        while lg.wcag(lg.hexrgb(hexc(rgb(L, C, h))), grey(E)) < want and (L < end if dark else L > end): L += .004 if dark else -.004
         return hexc(rgb(L, C, h))
+    few = WANT - (WANT - FEW) * (1 - held)
     mix = lambda quiet, full: quiet + (full - quiet) * k
     own = accents(found)
-    plain = {1: (25, mix(.085, .125)), 2: (150, mix(.075, .1)), 3: (90, mix(.065, .088)), **{s: (h, mix(.006, .09) * w if k > .15 else .006) for s, (h, w) in own.items()}}
+    lean = lambda h, by: next((f for f in found if apart(f, h) <= by), h)  # the picture's own red, green or yellow, if it has one there
+    plain = {1: (lean(25, 14), mix(.085, .125)), 2: (max(134, lean(145, 28)), mix(.075, .11)), 3: (min(95, lean(90, 14)), mix(.065, .088)), **{s: (h, mix(.006, .09) * w if k > .15 else .006) for s, (h, w) in own.items()}}
     base, up = ({1: .77, 2: .80, 3: .85, 4: .79, 5: .79, 6: .83}, .075) if dark else ({1: .47, 2: .46, 3: .46, 4: .46, 5: .45, 6: .44}, .05)
     pale = mix(.002, .012)
-    out = {n: reads(base[n], c, h) for n, (h, c) in plain.items()}
-    out |= {n + 8: reads(base[n] + up, c * .85, h) for n, (h, c) in plain.items()}
+    # words in colour are few: on clear glass they are solved for what is usually behind them, plain text still for the hardest spot
+    out = {n: reads(base[n], c, h, usual, STRETCH, few) for n, (h, c) in plain.items()}
+    out |= {n + 8: reads(base[n] + up, c * .85, h, usual, STRETCH, few) for n, (h, c) in plain.items()}
     out |= ({0: hexc(rgb(.35, pale, first)), 7: reads(.86, pale, first), 8: reads(.64, pale, first), 15: reads(.98, pale / 2, first)} if dark else
             {0: reads(.24, pale, first), 7: reads(.40, pale, first), 8: reads(.52, pale, first), 15: reads(.30, pale, first)})
-    main = next(iter(sorted(own.items(), key=lambda s: -s[1][1])))[0]
-    out |= {"foreground": reads(.92 if dark else .20, pale, first), "cursor": out[main],
-            "selection": hexc(rgb(.40 if dark else .84, mix(.004, .045), own[main][0])), "selected": hexc(rgb(.96 if dark else .20, 0, 0)), "line": hexc(rgb(.35 if dark else .82, pale, first))}
+    out |= {"foreground": reads(.92 if dark else .20, pale, first), "cursor": reads(base[4], mix(.006, .1), first, usual, STRETCH, few),
+            "selection": hexc(rgb(.40 if dark else .84, mix(.004, .045), first)), "selected": hexc(rgb(.96 if dark else .20, 0, 0)), "line": hexc(rgb(.35 if dark else .82, pale, first))}
     return {"alpha": round(a, 3), "seen": E, "colours": out}
 
+def lead(found):
+    """the picture's one colour: what covers most of it. Red only if there is nothing else (29 December: rather bluer than red)"""
+    return next((h for h in found if apart(h, 20) > 32), found[0] if found else 250)
+
 def accent(pic, mode, level, glass=True):
-    """the one colour for a hint (the menu's letters): the picture's blue if it has one (29 December: rather bluer than red), else its warmest main hue; a grey picture gives grey.
+    """the one colour, for hints, folders and what is chosen in the shell; a grey picture gives grey.
     On a popup's glass over THIS picture's hardest spot it reads 3:1, no more: the letter is large and firm, and 4.5 would leave it white"""
-    dark, blue = mode == "dark", [h for h in pic["hues"] if apart(h, 250) <= 75]
-    h = min(blue or pic["hues"], key=lambda h: apart(h, 250 if blue else 45), default=250)
+    dark, h = mode == "dark", lead(pic["hues"])
     fill, tint = lg.popup(mode, level, glass)["fill"], lg.hexrgb(lg.TINT[mode])
     seen = lg.popup_seen(mode, level, 0, pic[mode], glass)
     back = tuple(t * fill + seen * (1 - fill) for t in tint)
     L, C = .78 if dark else .50, .012 + .108 * pic["colourful"]
     while lg.wcag(lg.hexrgb(hexc(rgb(L, C, h))), back) < 3 and .1 < L < .97: L += .005 if dark else -.005
     return hexc(rgb(L, C, h))
+
+def shell(one, mode):
+    """the shell's few colours that are not grey, from the one colour: focus and what is chosen. Calmer than the hint, as they fill more"""
+    dark, (L, C, h) = mode == "dark", oklch(lg.hexrgb(one)); C = min(C, .085)
+    main = hexc(rgb(.75 if dark else .52, C, h))
+    return {"primary": main, "surfaceTint": main, "info": main, "primaryText": hexc(rgb(.24, C / 3, h)) if dark else "#ffffff",
+            "primaryContainer": hexc(rgb(.345 if dark else .92, C * .45 if dark else C * .25, h)), "secondary": hexc(rgb(.76 if dark else .56, C * .5, h))}
+
+def vim(pic, mode):
+    """Neovim's few tints (nvim/colors/mono.lua): words in quotes, comments, what is chosen, notes. The rest there is grey, and red, amber, green mean something"""
+    dark, found, k = mode == "dark", pic["hues"], pic["colourful"]
+    one = lead(found); two = next((h for h in found if h != one), one); C = lambda c: .004 + (c - .004) * k
+    tone = lambda L, c, h: hexc(rgb(L, C(c), h))
+    return {"str": tone(.84, .055, one), "com": tone(.68, .04, two), "sel": tone(.36, .03, one), "blue": tone(.79, .05, two)} if dark else \
+           {"str": tone(.42, .065, one), "com": tone(.50, .04, two), "sel": tone(.84, .025, one), "blue": tone(.44, .065, two)}
 
 def theme(p, tint):
     """a ghostty theme"""
@@ -140,7 +177,7 @@ def theme(p, tint):
                       *(f"palette = {n}={c[n]}" for n in range(16)), f"split-divider-color = {c['line']}"]) + "\n"
 
 if __name__ == "__main__":
-    pic = look(samples(sys.argv[1])); print(pic)
+    pic = look(samples(sys.argv[1]), samples(sys.argv[1], FINE)); print(pic)
     for mode, tint in (("dark", "#101012"), ("light", lg.TINT["light"])):
         p = palette(pic, mode, tint, float(sys.argv[2]) if len(sys.argv) > 2 else .1)
         print(mode, {k: v for k, v in p.items() if k != "colours"})

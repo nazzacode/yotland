@@ -233,13 +233,17 @@ Source art stays on the machine; the repo holds the generator and the few one-co
 - Dark: accent blue #8fb1d9 · green #93c79c · terracotta #d9a07c · red #e09080. Light, the same hues darker: blue #4a76a8 · green #5f9e6e · terracotta #c0784f.
 - Selection = neutral fill, not an accent fill. Accent marks focus, never a big surface.
 
-## Terminal colours
-From the wallpaper (`termcolours.py`, written by `bin/glass-level` → `ghostty/themes/wall-*`, `ghostty/now`). `term-colours fixed` = the ones in `yotland-*`.
-- Red, green and yellow keep their hue (25, 150, 90), so errors and diffs stay what they are; how strong follows the picture.
-- Blue, magenta, cyan = the picture's own colours by area × strength, moved clear of red and green, each in the slot it changes least. Too few → the quiet opposite.
-- No colour in the picture → greys, and a pale red, green, yellow.
-- All but black (0, a ground) read ≥ 4.5:1 at the hardest 2 % of the blurred picture: solved for 4.9, the blur strengthens colours. Glass gets thicker only as far as needed.
-- Programs that bring colours of their own (Neovim's theme) are not touched.
+## Colours from the wallpaper
+Another wallpaper → `bin/glass-level follow` → everything below, live, nothing restarts. `term-colours fixed` = colours as drawn; `accent none|#rrggbb` = the one colour by hand.
+- **Which hues** (`termcolours.hues`). As the eye names them: the picture's average counts as grey by `EYE` .7
+  (brown leaves under a violet sky are green, grey hills blue), and a dark yellow is olive, so green (`named`). Order = area first, strength second. matugen 4 and wallust 3.5 say brown for the same picture.
+- **The one colour** (`lead`, `accent.json`): the hue that covers most; red only if there is nothing else. Folders, menu letters.
+- **The shell** (`shell`, `dms-theme.json` = `dms/yotland-theme.json` + that colour, calmer): DMS reads it live and hands it on (bar, menus, GTK, Qt, Zen). Greys stay grey.
+- **Vim** (`vim`, `vim.json`): strings, comments, selection, notes; the rest is grey. **The star** (`bin/yotland`): solid, in steps; arms by turns in the light and the deep one of the terminal's two blues.
+- **Terminal** (`ghostty/themes/wall-*`, `ghostty/now`). Red, green, yellow stay what they are (errors, diffs), leaning to the picture's own if it has one there. Blue, magenta, cyan = the picture's colours,
+  clear of red and green, each in the slot it changes least; too few → the quiet opposite. No colour in the picture → greys, and a pale red, green, yellow.
+- **Reads**: plain text ≥ 4.5:1 at the hardest 2 % of the blurred picture. Words in colour the same from the default glass up; clearer than that they are solved for 3.4:1 on what is usually behind them (`FEW`), else all of them end up white.
+- Open terminals reload by signal, by name and by path, only those that listen already (`ghosttys`). No thumbnail yet → the file itself is measured. Not yet: VS Code, Emacs (own themes).
 
 
 ## Legibility: glass is solved, not tuned

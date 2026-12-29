@@ -105,6 +105,13 @@ def write(path, d):
 def seed():
     return {**json.loads(DEFAULT.read_text()), "customThemeFile": str(REPO / THEME)}
 
+def follow(s):
+    """our own theme → the copy with the wallpaper's colour in it (bin/glass-level › apply_theme). A theme you picked yourself stays"""
+    f = STATE.with_name("dms-theme.json")
+    if not str(s.get("customThemeFile", "")).endswith(THEME): return s
+    if not f.exists(): f.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(REPO / THEME, f)
+    return {**s, "customThemeFile": str(f)}
+
 def shareable(s):
     drop = {"customThemeFile", "cursorSettings", "showDock"}
     main = [{**b, "screenPreferences": ["all"], "noBackground": False} for b in s["barConfigs"] if b.get("id") == "default"]
@@ -121,7 +128,7 @@ def main(argv):
     plugins()
     dock()
     s = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else None
-    new = apply(s or seed(), t, style())
+    new = follow(apply(s or seed(), t, style()))
     if new != s:
         write(SETTINGS, new)
     LAYOUT.write_text(f"{SIDES[0]}\n")
