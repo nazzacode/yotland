@@ -106,6 +106,8 @@ dms-shell.overrideAttrs (o: {
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
+    # lock: letters typed while a wrong password is still being checked were thrown away, so the right one right after it failed too
+    patch -d .. -p1 < ${./patches/dms-lock-ahead.patch}
     # what a newcomer sees first; last of the patches
     patch -d .. -p1 < ${./patches/dms-newcomer.patch}
     # Processes: the interface font; the Keyboard Shortcuts page knows none of our keys and offers to set up its own

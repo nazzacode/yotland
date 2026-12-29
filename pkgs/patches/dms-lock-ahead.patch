@@ -1,0 +1,92 @@
+--- a/quickshell/Modules/Lock/LockScreenContent.qml
++++ b/quickshell/Modules/Lock/LockScreenContent.qml
+@@ -21,6 +21,9 @@
+     readonly property var log: Log.scoped("LockScreenContent")
+ 
+     property string passwordBuffer: ""
++    // typed while the word before is still being checked (2 s after a wrong one, longer on a slow computer): kept, not thrown away
++    property string ahead: ""
++    property bool aheadEntered: false
+     property bool demoMode: false
+     property var pam: demoPam
+     property string screenName: ""
+@@ -332,6 +335,17 @@
+                             cursorPosition = Math.max(0, Math.min(cursorPosition, text.length));
+                         }
+ 
++                        function typeAhead(event) {
++                            if (root.aheadEntered)
++                                return;
++                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
++                                root.aheadEntered = root.ahead.length > 0;
++                            else if (event.key === Qt.Key_Backspace)
++                                root.ahead = root.ahead.slice(0, -1);
++                            else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) && isPrintableText(event.text))
++                                root.ahead += event.text;
++                        }
++
+                         function clear() {
+                             root.passwordEdited("");
+                             cursorPosition = 0;
+@@ -427,6 +441,8 @@
+                         onTextChanged: cursorPosition = text.length
+                         onAccepted: {
+                             if (!demoMode && !root.unlocking && !pam.passwd.active && !pam.u2fPending) {
++                                root.ahead = "";
++                                root.aheadEntered = false;
+                                 pam.passwd.start();
+                             }
+                         }
+@@ -448,13 +464,15 @@
+                                     event.accepted = true;
+                                     return;
+                                 }
++                                root.ahead = "";
++                                root.aheadEntered = false;
+                                 clear();
+                                 event.accepted = true;
+                                 return;
+                             }
+ 
+                             if (pam.passwd.active) {
+-                                log.debug("PAM is active, ignoring input");
++                                typeAhead(event);
+                                 event.accepted = true;
+                                 return;
+                             }
+@@ -575,8 +593,13 @@
+                                     return;
+                                 const committed = text;
+                                 text = "";
+-                                if (demoMode || root.unlocking || pam.passwd.active)
++                                if (demoMode || root.unlocking)
+                                     return;
++                                if (pam.passwd.active) {
++                                    if (!root.aheadEntered)
++                                        root.ahead += committed;
++                                    return;
++                                }
+                                 passwordField.insertText(committed);
+                             }
+                         }
+@@ -1017,12 +1040,20 @@
+         target: root.pam?.passwd ?? null
+ 
+         function onCompleted(result) {
++            const next = root.ahead, entered = root.aheadEntered;
++            root.ahead = "";
++            root.aheadEntered = false;
+             if (result === PamResult.Success)
+                 return;
+             passwordField.clear();
+             Qt.callLater(() => {
+                 root.pamState = root.pam.state;
+                 placeholderDelay.restart();
++                if (next.length === 0 || root.unlocking)
++                    return;
++                passwordField.insertText(next);
++                if (entered)
++                    passwordField.accepted();
+             });
+         }
+     }

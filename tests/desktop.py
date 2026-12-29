@@ -256,6 +256,12 @@ try:
             machine.send_chars("yotland\n", delay=0.05)
             until(lambda: not locked(), "the right word does not open it")
             machine.sleep(2)
+        machine.send_key("meta_l-esc")
+        until(locked, "does not lock")
+        machine.sleep(4)
+        machine.send_chars("wrong-word\nyotland\n", delay=0.05) # no pause: the second word is typed while the first is being checked
+        until(lambda: not locked(), "the right word straight after a wrong one does not open it")
+        machine.sleep(2)
 
     with subtest("the dock shows a live picture of the window under the pointer, from another workspace"):
         go = lambda ws: machine.succeed(user(f"hyprctl dispatch \"hl.dsp.focus({{ workspace = {ws} }})\""))
