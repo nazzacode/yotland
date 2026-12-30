@@ -222,6 +222,8 @@ pre{font-family:var(--mono)}.sc pre,.desk pre{font-size:.95em;line-height:1.6;pa
 @media(max-width:1100px){.rmb{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.rmb{grid-template-columns:minmax(0,1fr)}}
 /* films and jokes from the board fill their card */
 .art>.fv{display:block;width:100%;height:auto;aspect-ratio:28/16;object-fit:cover;background:#25242c}.feat.fun{padding-top:0}.feat.fun .grp{padding-top:clamp(3rem,7vh,5rem);scroll-margin-top:6rem}.src{margin-top:2rem;font-size:var(--small);color:var(--sky)}.src a{color:inherit}
+/* FAQ */
+.faq .qs{display:grid;gap:.7rem;max-width:52rem;margin-top:2rem;padding-bottom:4rem}.faq details{border-radius:var(--r)}.faq summary{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:1rem 1.3rem;cursor:pointer;list-style:none;font-size:var(--label);font-weight:500}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"";flex:none;width:.5em;height:.5em;border:solid;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -.15em;opacity:.7}.faq details[open] summary::after{rotate:225deg;translate:0 .15em}.faq details>div{padding:0 1.3rem 1.2rem;max-width:42em}.faq details p+p{margin-top:.7rem}
 /* pictures: pics_a.css, pics_b.css, put here by short.py */
 /* Pictures for the features page, part A (pics_a.py). Every animation is complete at 0% and rests there most of the time. */
 .six .pa-s{background-position:center}.six .pa-s.g-soft{background:#8d8998 url(ground/bay-soft.webp) center/cover;background-blend-mode:multiply}
