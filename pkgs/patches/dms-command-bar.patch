@@ -153,6 +153,23 @@ index bc8e311..1d8330f 100644
              for (var j = 0; j < clipboardLimit; j++) {
                  clipboardItems[j]._preScored = 840 - j;
                  allItems.push(transformBuiltInSearchItem(clipboardItems[j], "dms_clipboard_search"));
+@@ -2178,14 +2180,14 @@ Item {
+     function openFile(path) {
+         if (!path)
+             return;
+-        Qt.openUrlExternally("file://" + path);
++        Qt.openUrlExternally("file://" + path.split("/").map(encodeURIComponent).join("/")); // a # or % in a name
+     }
+ 
+     function openFolder(path) {
+         if (!path)
+             return;
+         var folder = path.substring(0, path.lastIndexOf("/"));
+-        Qt.openUrlExternally("file://" + folder);
++        Qt.openUrlExternally("file://" + folder.split("/").map(encodeURIComponent).join("/"));
+     }
+ 
+     function openTerminal(path) {
 diff --git a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
 index af5f5c6..4d0ae6b 100644
 --- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml

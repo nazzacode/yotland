@@ -11,8 +11,10 @@ def looks(words, home=HOME):
     rest = [a for w in words[1:] for a in ("--and", w)]
     try:
         out = subprocess.run([FD, "--color=never", "-i", "-F", "-t", "f", "-t", "d", "-E", "node_modules", "-E", "__pycache__", *rest, "--", words[0], home],
-                             capture_output=True, text=True, timeout=2).stdout
-    except (OSError, subprocess.TimeoutExpired):
+                             capture_output=True, text=True, timeout=4).stdout
+    except subprocess.TimeoutExpired as e:  # a cold disk: what it has found so far
+        out = (e.stdout or b"").decode(errors="ignore")
+    except OSError:
         return []
     return [l for l in out.splitlines() if l]
 

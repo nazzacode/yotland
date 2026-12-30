@@ -375,6 +375,7 @@ hl.config({
       vibrancy = 0.25,
       new_optimizations = true,
       popups = true,
+      input_methods = true, input_methods_ignorealpha = 0.3, -- a small window at the caret: input methods, dictation
     },
   },
   animations = { enabled = true },
