@@ -131,3 +131,4 @@ section[data-ground]{position:relative}
 .text .cmd{padding:calc(6*var(--u)) calc(6*var(--u)) calc(6*var(--u)) 1rem}.text .cmd pre{flex:1;margin:0;padding:0;background:none;overflow-x:auto;scrollbar-width:thin}.text .cmd .btn{min-height:calc(34*var(--u))}.text .many{align-items:flex-start}.text .many pre{padding:.45rem 0}.text .cmd code{background:none}
 .text .cmd:not(.many) pre code{white-space:pre-wrap;overflow-wrap:anywhere}.text td:first-child{white-space:nowrap}.text td{text-wrap:pretty}
 @media(max-width:640px){.text tr:has(>:nth-child(3):last-child){display:grid;grid-template-columns:7rem 1fr;border-bottom:1px solid var(--line)}.text tr:has(>:nth-child(3):last-child)>*{border:0;padding-bottom:.2rem}.text tr>td:nth-child(3):last-child{grid-column:1/-1;padding:0 0 .7rem}.text tr>th:nth-child(3):last-child{display:none}}
+.docs .text :is(p,figure)+h3{margin-top:2.2rem}
