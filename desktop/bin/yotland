@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""yotland          the star in small dots, in the two blues of the wallpaper's terminal, the name and four facts beside it
-yotland --solid  the star as a picture, in steps (where the terminal shows pictures)
+"""yotland          the star in fine dots, in the two blues of the wallpaper's terminal, the name and four facts beside it
+yotland --dots   the star in letters made of dots: what a terminal without pictures, tmux and ssh get
 yotland --text   no star; also what a pipe and a narrow window get
 yotland --quote  a quotation and nothing else: what every terminal but the first gets (zsh/zshrc)
 
-The solid star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
-import base64, fcntl, hashlib, json, os, random, shutil, struct, subprocess, sys, textwrap, zlib
+The star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
+import base64, fcntl, hashlib, json, math, os, random, shutil, struct, subprocess, sys, textwrap, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "design"))
@@ -71,22 +71,34 @@ def filled(n, fine=4):
     return px
 
 
-def png(n, two):
-    """solid, in steps, as if set from blocks"""
-    grid = 32; px = {q: k for q, (k, much) in filled(grid).items() if much > .5}; rows = []
-    for y in range(n):
-        gy = y * grid // n
-        rows.append(b"\0" + b"".join(bytes((*between(two[px[q]], along(ARMS[px[q]], (q[0] + .5) / grid * SIZE + LEFT, (gy + .5) / grid * SIZE + TOP)), 255)) if q in px else b"\0\0\0\0"
-                                     for q in ((x * grid // n, gy) for x in range(n))))
+FINE, CAP, BASE = 36, .22, .20  # dots from top to bottom; how far the capitals start below the top of a line and end above its foot, in lines
+
+
+def png(n, wide, room, two):
+    """round dots, each a little lit from above, large at the tip of an arm and small at its root, with a soft shadow under them. n: the star's height, room: the edge for the shadow"""
+    m = min(FINE, max(20, round(n / 4))); step = n / m; h = n + 2 * room; ink = [[(0, 0, 0, 0.)] * wide for _ in range(h)]; dark = [[0.] * wide for _ in range(h)]; down = .55 * step
+    for (i, j), (k, much) in filled(m).items():
+        if much < .3: continue
+        t = along(ARMS[k], (i + .5) / m * SIZE + LEFT, (j + .5) / m * SIZE + TOP); col = between(two[k], t); x, y = (i + .5) * step + room, (j + .5) * step + room; r = step / 2 * (.96 - .36 * t) * min(1, .6 + .4 * much); far = r + .8 * step
+        for q in range(max(0, int(y - r - 1)), min(h, int(y + down + far + 1))):
+            for p in range(max(0, int(x - far)), min(wide, int(x + far + 1))):
+                dx, dy = p + .5 - x, q + .5 - y; a = min(1., r - math.hypot(dx, dy) + .5); s = 1 - math.hypot(dx, dy - down) / far
+                if a > ink[q][p][3]: up = 1 - .35 * (dx + 1.6 * dy) / (2 * r); ink[q][p] = (*(max(0, min(255, round(c * up))) for c in col), a)
+                if s > 0: dark[q][p] = 1 - (1 - dark[q][p]) * (1 - .5 * s * s)
+    rows = []
+    for one, under in zip(ink, dark):
+        row = bytearray(b"\0")
+        for (*c, a), s in zip(one, under): all_ = a + .6 * s * (1 - a); row += bytes((*(round(v * a / all_) for v in c), round(all_ * 255))) if all_ > .004 else b"\0\0\0\0"
+        rows.append(bytes(row))
     part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(rows))) + part(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, h, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(rows))) + part(b"IEND", b"")
 
 
 def picture(high, wide, light):
-    """→ the letters that show the star, and how many columns it takes. high, wide: one cell in pixels"""
-    n = ROWS * high; two = tones(light); f = CACHE / f"star-{hashlib.sha1(repr((n, two, 2)).encode()).hexdigest()[:12]}.png"
-    if not f.exists(): CACHE.mkdir(parents=True, exist_ok=True); [o.unlink(missing_ok=True) for o in sorted(CACHE.glob("star-*.png"), key=os.path.getmtime)[:-8]]; t = f.with_suffix(f".{os.getpid()}"); t.write_bytes(png(n, two)); t.rename(f)
-    d = base64.b64encode(f.read_bytes()).decode(); bits = [d[i:i + 4096] for i in range(0, len(d), 4096)]; cols = -(-n // wide)
+    """→ the letters that show the star, and how many columns it takes. It starts and ends with the words: top of the capitals in the first line, foot of the letters in the last. high, wide: one cell in pixels"""
+    n = round((ROWS - CAP - BASE) * high); room = int(CAP * high); two = tones(light); f = CACHE / f"star-{hashlib.sha1(repr((n, room, two, 5)).encode()).hexdigest()[:12]}.png"
+    if not f.exists(): CACHE.mkdir(parents=True, exist_ok=True); [o.unlink(missing_ok=True) for o in sorted(CACHE.glob("star-*.png"), key=os.path.getmtime)[:-8]]; t = f.with_suffix(f".{os.getpid()}"); t.write_bytes(png(n, n + 2 * room, room, two)); t.rename(f)
+    d = base64.b64encode(f.read_bytes()).decode(); bits = [d[i:i + 4096] for i in range(0, len(d), 4096)]; cols = -(-(n + room) // wide)
     return "".join(f"\x1b_G{f'a=T,f=100,q=2,C=1,' if i == 0 else ''}m={int(i < len(bits) - 1)};{b}\x1b\\" for i, b in enumerate(bits)), cols
 
 
@@ -103,7 +115,7 @@ def dots(light):
 
 
 def main(a):
-    if set(a) - {"--solid", "--dots", "--text", "--still", "--quote"}: sys.exit(__doc__)  # --still, --dots: from the days when it grew, when it was solid
+    if set(a) - {"--solid", "--dots", "--text", "--still", "--quote"}: sys.exit(__doc__)  # --still, --solid: from the days when it grew, when it was solid
     if "--quote" in a: return print(quote(sys.stdout.isatty()))
     tty = sys.stdout.isatty(); env = os.environ.get; rows, cols, w, h = struct.unpack("HHHH", fcntl.ioctl(1, 0x5413, b"\0" * 8)) if tty else (0, 0, 0, 0)  # TIOCGWINSZ
     say = words(tty); pad = " " * SIDE
@@ -111,7 +123,7 @@ def main(a):
     try: light = "light" in subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"], capture_output=True, text=True, timeout=1).stdout
     except (OSError, subprocess.TimeoutExpired): light = False
     can = env("TERM") in ("xterm-ghostty", "xterm-kitty") or env("TERM_PROGRAM") in ("ghostty", "WezTerm")
-    if "--solid" not in a or not can or env("TMUX") or env("SSH_CONNECTION") or not h: return print("\n" + "\n".join(f"{pad}{l}{'':{GAP}}{r}" for l, r in zip(dots(light), say)) + "\n")
+    if "--dots" in a or not can or env("TMUX") or env("SSH_CONNECTION") or not h: return print("\n" + "\n".join(f"{pad}{l}{'':{GAP}}{r}" for l, r in zip(dots(light), say)) + "\n")
     star, wide = picture(h // rows, w // cols, light); to = SIDE + wide + GAP + 1
     print("\n" * (ROWS + 1) + f"\x1b[{ROWS}A\r{pad}{star}\r" + "\n".join(f"\x1b[{to}G{l}" for l in say) + "\n")
 
