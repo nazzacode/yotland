@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""loud: how loud the microphone is, 0..1, a line every 40 ms, until its reader goes away. For the wave in Super+D. Keeps nothing"""
+import array, math, subprocess, sys
+
+RATE, STEP = 8000, 320
+rec = subprocess.Popen(["pw-record", "--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16", "--latency", "40ms", "-"], stdout=subprocess.PIPE)
+try:
+    while chunk := rec.stdout.read(STEP * 2):
+        a = array.array("h", chunk)
+        db = 20 * math.log10(max(math.sqrt(sum(x * x for x in a) / len(a)) / 32768, 1e-6))
+        print(f"{min(1, max(0, (db + 46) / 34) ** 1.6):.2f}", flush=True)  # -46 dB a room, -12 near speech; the power keeps soft and loud apart
+except (BrokenPipeError, KeyboardInterrupt):
+    sys.stderr.close()
+finally:
+    rec.terminate()

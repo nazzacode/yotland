@@ -189,6 +189,12 @@ What a line means = `design/qml/spoken.js`, no AI: "open Linear for me" → Line
 Said and clear → done .8 s after the last word. Log out, Restart and Power off are only chosen: Enter does them. Overheard talk is searched, never sent;
 a question is. Off: `listen off` or the settings. Tests: `tests/spoken_test.js`, `bin/tests/listen_test.py`, `nix build .#checks.x86_64-linux.listen`.
 
+**Asking** (`dms-ask.patch`, `bin/ask`): a plain request ("volume 20", "cue the music", "name this workspace web") is one row, Run; it needs no model and no key.
+What was done stands under the line with its Undo, an answer as plain text; go on typing and the talk goes on. Said, it does itself .8 s after the last word.
+"light mode" keeps the row with the switch, and Enter goes to the side that was named. "Open in chat" takes a talk to the chat program. A message is a draft with
+Open in WhatsApp: nothing is ever sent. What it may do = `ACTIONS` in `bin/ask`, a fixed list, `PLAIN` the words for it; `think()` alone knows which model is asked.
+Without `yotland.ask.model` the plain ones are all there is. Heard: the wave in the box is `bin/loud`, it keeps nothing. Test: `tests/ask_test.py`.
+
 ## Overview, Exposé
 As few words as work. Overview: key and name under each workspace, `/ find  r name  esc` at the bottom. Workspaces in use are large, the empty ones
 one small row at the foot (`expose.js › plan`); behind them the wallpaper out of focus, never a flat dark (`Frost.qml`). A window's picture has its own glass but not

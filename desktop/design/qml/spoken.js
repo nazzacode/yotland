@@ -1,8 +1,8 @@
 .pragma library
 // What a line in Super+D means, said or typed: a program to open, a way to leave, or a search as ever. No AI, no Qt: tests/spoken_test.js. Letters by range: Qt's JavaScript has no \p{L}
 
-const POLITE = /^(?:(?:hey|hi|ok|okay|please|yotland|yotty|yotti|yacht ?land|yot ?land|(?:can|could|would|will) you(?: please)?|i(?: would|'d) like(?: you)? to|i want(?: you)? to|just)(?=[\s,.!?]|$)[\s,.!?]*)+/i;
-const AFTER = /(?:[\s,]+(?:for me|please|yotland|yotty|yotti|yacht ?land|yot ?land|now|thanks|thank you))+$/i;
+const POLITE = /^(?:(?:hey|hi|ok|okay|please|yotland|yotty|yotti|yott?ie|yacht(?:y|ie|i)|yacht ?land|yot ?land|(?:can|could|would|will) you(?: please)?|i(?: would|'d) like(?: you)? to|i want(?: you)? to|just)(?=[\s,.!?]|$)[\s,.!?]*)+/i;
+const AFTER = /(?:[\s,]+(?:for me|please|yotland|yotty|yotti|yott?ie|yacht(?:y|ie|i)|yacht ?land|yot ?land|now|thanks|thank you))+$/i;
 const VERB = /^(open up|open|start up|start|launch|show me|show)(?=\s|$)\s*/i;
 const NOT_VERB = [ // "open source licence", "startup", "show business": the first word belongs to the next
     /^open (?:source|sourced|air|access|office|street ?map|ai|web ?ui|weights?|sans|letters?|questions?|day|world|space|plan|minded|end|ended|mic|sea|water|university|gl|cl|cv|ssl|ssh|vpn|bsd|wrt)\b/i,
@@ -18,6 +18,8 @@ const LEAVE = [ // id and first name in Services/Leaving.qml. by = said, it may 
     { id: "restart", name: "restart", is: new RegExp("^(?:restart|reboot)" + THING + "$") },
     { id: "off", name: "power off", is: new RegExp("^(?:shut ?down|power ?off|turn off)" + THING + "$|^(?:shut|turn) (?:the |my |this )?(?:computer|machine|pc|laptop|desktop) (?:down|off)$") }];
 const QUESTION = /^(?:what|who|whom|whose|when|where|why|which|how|is|are|am|was|were|do|does|did|can|could|should|would|will|has|have|tell me|show me (?:how|what|where|why)|explain|define|translate|summari[sz]e|convert|calculate)(?:'s|'re)?\b/i;
+
+const DO = /^(?:cue|queue|q|play|pause|resume|stop|skip|next|previous|last|set|turn|make|switch|go|change|another|new|do not disturb|name|call|rename|volume|brightness|glass|light|dark|write|tell|send|draft)\b/i; // said, and nothing to open: bin/ask knows it, or asks
 
 function words(t) { return t.toLowerCase().split(/[^a-z0-9\u00c0-\uffff]+/).filter(w => w); }
 function squeeze(t) { return words(t).join(""); }
@@ -55,7 +57,8 @@ function question(t) { return QUESTION.test(t) || /\?\s*$/.test(t); }
 function read(text, names, said) {
     const line = text.trim().replace(/\s+/g, " ");
     const bare = line.replace(/[\s.,;:!?…]+$/, "");
-    const plain = { kind: "search", query: said && !question(line) ? bare : text, ask: !said || question(line.replace(POLITE, "")), run: false };
+    const told = question(line.replace(POLITE, "")) || DO.test(line.replace(POLITE, ""));
+    const plain = { kind: "search", query: said && !told ? bare : text, ask: !said || told, run: false };
     if (!/^[a-z\u00c0-\uffff]/i.test(line))
         return plain;
     const start = bare.replace(POLITE, ""), polite = start !== bare, core = start.replace(AFTER, "").replace(/[\s,]+$/, "");

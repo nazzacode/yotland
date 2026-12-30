@@ -1,59 +1,302 @@
 #!/usr/bin/env python3
-"""ask QUESTION: a short answer on stdout. Super+D runs it for anything of three words or more, once yotland.ask.model is set.
-The question goes to Anthropic with your own key, ~/.config/yotland/ask.key, and is billed to you."""
-import json, os, sys, time, urllib.error, urllib.request
+"""ask QUESTION          a short answer on stdout
+ask plain | look | do   what Super+D runs: the talk so far as JSON lines on stdin ({"role": "user"|"assistant", "text": ...}), what happens as JSON lines on stdout
+                          {"would": "Play the music"}   plain, look: Enter does this (no model asked, nothing sent). plain says "" when it is none
+                          {"did": "Named this workspace web", "undo": ["workspace_name", {"name": "1"}]}
+                          {"draft": "See you at seven", "to": "Maya", "app": "WhatsApp"}   written, never sent
+                          {"text": "..."}               the answer
+ask undo ACTION JSON    take one back
+
+plain = understood here or not at all: never asks anyone, changes nothing. look = while typing: may answer, cannot act.
+do = after Enter: may use ACTIONS below, and nothing else. No shell, no files, no sending, no deleting.
+Plain requests ("cue the music", "name this workspace web") work without a model and without a key.
+Everything else goes to Anthropic once yotland.ask.model is set, with your own key, ~/.config/yotland/ask.key, and is billed to you.
+Which model is asked is one function, think()."""
+import json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
 KEY = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "yotland/ask.key"
 MODEL = Path(os.environ.get("YOTLAND_ASK_MODEL_FILE", "/etc/yotland/ask-model"))
 URL = os.environ.get("YOTLAND_ASK_URL", "https://api.anthropic.com") + "/v1/messages"
-SYSTEM = f"""You answer inside a small search bar on a Linux desktop. Today is {time.strftime('%A %d %B %Y, %H:%M')}.
-Answer in one to three plain sentences, no greeting, no headings. A command goes on its own line in backticks."""
+TURNS = 5  # questions to the model for one Enter
+
+say = lambda **k: print(json.dumps(k, ensure_ascii=False), flush=True)
 
 
-class Sorry(Exception):
-    """a plain sentence, shown where the answer would be"""
+class Cannot(Exception):
+    """Said to the person as it is."""
+
+
+def run(*cmd):
+    try:
+        p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Cannot(f"{Path(str(cmd[0])).name} did not answer") from e
+    if p.returncode:
+        raise Cannot((p.stderr or p.stdout).strip().splitlines()[-1][:160] if (p.stderr or p.stdout).strip() else f"{cmd[0]} failed")
+    return p.stdout.strip()
+
+
+# ---- what it may do: each returns (what was done, how to undo it or None)
+def music(do):
+    if do in ("play", "pause", "next", "previous"):
+        try:
+            run("playerctl", do)
+        except Cannot as e:
+            raise Cannot("Nothing is open that plays music") from e
+    back = {"play": "pause", "pause": "play", "next": "previous", "previous": "next"}[do]
+    return {"play": "Playing", "pause": "Paused", "next": "Next song", "previous": "Song before"}[do], ["music", {"do": back}]
+
+
+def volume(percent):
+    was = re.search(r"[\d.]+", run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))
+    run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{percent}%")
+    return f"Volume {percent}%", ["volume", {"percent": round(float(was[0]) * 100)}] if was else None
+
+
+def brightness(percent):
+    now, top = int(run("brightnessctl", "get")), int(run("brightnessctl", "max"))
+    run("brightnessctl", "set", f"{percent}%")
+    return f"Brightness {percent}%", ["brightness", {"percent": max(1, round(100 * now / top))}]
+
+
+def glass(percent):
+    was = float(run(HERE / "glass-level").split()[0])
+    run(HERE / "glass-level", f"{percent / 100:.2f}")
+    return f"Glass {percent}%", ["glass", {"percent": round(was * 100)}]
+
+
+def appearance(mode):
+    was = "light" if "light" in run("dms", "ipc", "call", "theme", "getMode").lower() else "dark"
+    if was != mode:
+        run("dms", "ipc", "call", "theme", mode)
+    return f"{mode.capitalize()} mode", ["appearance", {"mode": was}]
+
+
+def wallpaper(which):
+    if which == "next":
+        run("wallpick", "next")
+    else:  # wallpick has no way back of its own
+        rows = [l.split("\t") for l in run("wallpick", "list").splitlines()]
+        now, all_ = next((r[1] for r in rows if r[0] == "cur"), ""), [r[1] for r in rows if r[0] in ("still", "video", "shader")]
+        if not all_:
+            raise Cannot("There is no other wallpaper")
+        run("wallpick", all_[(all_.index(now) if now in all_ else 0) - 1])
+    return "Another wallpaper", ["wallpaper", {"which": "previous" if which == "next" else "next"}]
+
+
+def quiet(on):
+    run("dms", "ipc", "call", "notifications", *(["enableDoNotDisturbIndefinitely"] if on else ["disableDoNotDisturb"]))
+    return "Do not disturb is " + ("on" if on else "off"), ["quiet", {"on": not on}]
+
+
+lua = lambda s: '"' + "".join(c if c.isalnum() or c in " -_&+.,'!?()" else "" for c in s) + '"'  # into a Hyprland call: letters only, no way out of the quotes
+
+
+def workspace_name(name):
+    ws = json.loads(run("hyprctl", "-j", "activeworkspace"))
+    was = re.sub(r"^\d+\s*", "", ws["name"])
+    run("hyprctl", "dispatch", f"hl.dsp.workspace.rename({{ workspace = {int(ws['id'])}, name = {lua(name[:24])} }})")
+    return f"Named this workspace {name[:24]}" if name else "Took the name off", ["workspace_name", {"name": was}]
+
+
+def go_to(workspace):
+    was = json.loads(run("hyprctl", "-j", "activeworkspace"))["id"]
+    run("hyprctl", "dispatch", f"hl.dsp.focus({{ workspace = {workspace + 1} }})")  # shown from 0, counted from 1
+    return f"Workspace {workspace}", ["go_to", {"workspace": max(0, min(9, was - 1))}]
+
+
+def programs():
+    dirs = [Path(d) / "applications" for d in [os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share", *os.environ.get("XDG_DATA_DIRS", "/run/current-system/sw/share").split(":")] if d]
+    out = {}
+    for f in (f for d in dirs if d.is_dir() for f in sorted(d.glob("*.desktop"))):
+        head = f.read_text(errors="replace").split("\n[Desktop Action")[0]
+        name = re.search(r"^Name=(.+)$", head, re.M)
+        if name and not re.search(r"^(NoDisplay|Hidden)=true", head, re.M | re.I):
+            out.setdefault(name[1].strip(), f.stem)
+    return out
+
+
+def open_app(name):
+    known = programs()
+    low = name.lower().strip()
+    found = [n for n in known if n.lower() == low] or [n for n in known if low in n.lower()]
+    if len(found) != 1:
+        raise Cannot(f"More than one fits {name}: {', '.join(found[:4])}" if found else f"There is no program called {name}")
+    subprocess.Popen(["gtk-launch", known[found[0]]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return f"Opened {found[0]}", None
+
+
+pct = lambda lo=0: {"percent": {"type": "integer", "minimum": lo, "maximum": 100}}
+one = lambda k, *v: {k: {"type": "string", "enum": list(v)}}
+line = lambda k, about: {k: {"type": "string", "description": about}}
+ACTIONS = {  # name: (function, what the model is told, its inputs)
+    "music": (music, "Play, pause or skip what is playing.", one("do", "play", "pause", "next", "previous")),
+    "volume": (volume, "Set the sound volume.", pct()),
+    "brightness": (brightness, "Set the screen brightness.", pct(5)),
+    "glass": (glass, "How see-through windows are: 0 clear glass, 50 the usual, 100 frosted and nearly solid.", pct()),
+    "appearance": (appearance, "Light or dark mode.", one("mode", "light", "dark")),
+    "wallpaper": (wallpaper, "Change to the next or previous wallpaper.", one("which", "next", "previous")),
+    "quiet": (quiet, "Do not disturb: notifications held back or not.", {"on": {"type": "boolean"}}),
+    "workspace_name": (workspace_name, "Name the workspace on screen. An empty name takes it off.", line("name", "One or two words")),
+    "go_to": (go_to, "Go to a workspace by the number shown in the bar.", {"workspace": {"type": "integer", "minimum": 0, "maximum": 9}}),
+    "open_app": (open_app, "Open an installed program or web app by its name.", line("name", "Its name, for example Linear")),
+}
+DRAFT = {"name": "draft_message", "description": "Write a message, mail or chat reply. It is shown with a button; only the person can send it.",
+         "input_schema": {"type": "object", "additionalProperties": False, "required": ["app", "to", "text"], "properties": {**line("app", "WhatsApp, Gmail, ... or empty if not said"), **line("to", "Who, or empty if not said"), **line("text", "The message only")}}}
+tools = lambda: [{"name": n, "description": about, "input_schema": {"type": "object", "additionalProperties": False, "required": list(p), "properties": p}} for n, (_, about, p) in ACTIONS.items()] + [DRAFT]
+
+
+def fits(schema, v):
+    """What the model wrote, held to the action's own inputs before anything runs."""
+    p = schema["properties"]
+    if not isinstance(v, dict) or set(v) != set(p):
+        return False
+    kinds = {"string": str, "integer": int, "boolean": bool}
+    return all(type(v[k]) is kinds[s["type"]] and v[k] in s.get("enum", [v[k]]) and s.get("minimum", 0) <= (v[k] if s["type"] == "integer" else s.get("minimum", 0)) <= s.get("maximum", 1 << 30) for k, s in p.items())
+
+
+def act(name, given):
+    fn, about, p = ACTIONS[name]
+    if not fits({"properties": p}, given):
+        raise Cannot(f"{name} cannot take {json.dumps(given)[:80]}")
+    did, undo = fn(**given)
+    say(did=did, **({"undo": undo} if undo else {}))
+    return did
+
+
+# ---- plain requests, no model
+CALL = r"^(?:(?:hey|ok|okay|hi)\s+)?(?:yott?(?:y|i|ie)|yacht(?:y|ie|i)|yot ?land|yacht ?land)?[\s,]*(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+N = r"(\d{1,3})\s*(?:%|per ?cent)?"
+PLAIN = [
+    (r"(?:cue|queue|q|play|start|resume|put on)(?: (?:the|some|my))? music", "music", lambda m: {"do": "play"}, "Play the music"),
+    (r"(?:pause|stop)(?: (?:the|my))? (?:music|song)", "music", lambda m: {"do": "pause"}, "Pause the music"),
+    (r"(?:next|skip)(?: (?:the|this))? (?:song|track)", "music", lambda m: {"do": "next"}, "Next song"),
+    (r"(?:previous|last) (?:song|track)", "music", lambda m: {"do": "previous"}, "Song before"),
+    (r"(?:set |turn )?(?:the )?volume (?:to |at )?" + N, "volume", lambda m: {"percent": int(m[1])}, "Volume {percent}%"),
+    (r"(?:set |turn )?(?:the )?brightness (?:to |at )?" + N, "brightness", lambda m: {"percent": int(m[1])}, "Brightness {percent}%"),
+    (r"(?:set |turn )?(?:the )?glass (?:to |at )?" + N, "glass", lambda m: {"percent": int(m[1])}, "Glass {percent}%"),
+    (r"(?:make |turn )?(?:everything|the windows|it all) (?:in)?to glass|(?:make|turn) (?:everything|the windows|it all) glass", "glass", lambda m: {"percent": 12}, "Turn the windows to glass"),
+    (r"(?:switch to |turn on |go )?(light|dark) mode", "appearance", lambda m: {"mode": m[1].lower()}, "{mode} mode"),
+    (r"(?:change (?:the )?wallpaper|(?:next|another|new) wallpaper)", "wallpaper", lambda m: {"which": "next"}, "Another wallpaper"),
+    (r"(?:turn on )?do not disturb(?: on)?", "quiet", lambda m: {"on": True}, "Do not disturb"),
+    (r"(?:turn off do not disturb|do not disturb off)", "quiet", lambda m: {"on": False}, "Do not disturb off"),
+    (r"(?:name|call|rename) (?:this |the )?(?:workspace|desktop) (?:to |as )?[\"“]?([\w-]{1,16}(?: (?!and\b)[\w-]{1,16})?)[\"”]?", "workspace_name", lambda m: {"name": m[1].strip()}, "Name this workspace {name}"),
+]
+
+
+def plain(q):
+    """(action, inputs, in words) when the whole line is one plain request, else None."""
+    q = re.sub(CALL, "", q.strip(), flags=re.I)
+    q = re.sub(r"[\s,]*(?:please|now|for me)?[.!]*$", "", q, flags=re.I)
+    for rule, name, given, words in PLAIN:
+        if m := re.fullmatch(rule, q, re.I):
+            v = given(m)
+            if fits({"properties": ACTIONS[name][2]}, v):
+                w = words.format(**v)
+                return name, v, w[:1].upper() + w[1:]
+
+
+# ---- the model
+def system(may):
+    return f"""You answer inside a small search bar on a Linux desktop called Yotland. Today is {time.strftime('%A %d %B %Y, %H:%M')}.
+Answer in one to three plain sentences, British spelling, no greeting, no headings. A command goes on its own line in backticks.
+""" + ("""You can change a few things on this computer with your tools. Use them when asked to do something, then say in a few words what you did; the person already sees a line for each action. \
+Do only what was asked. For a message, use draft_message and do not repeat its text. If no tool fits, say so and what the person could do instead: "Open in chat" continues this conversation with more abilities."""
+           if may else """You cannot change anything yet: the person is still typing. If the line asks you to do something, say in one short sentence what pressing Enter will do.
+On Enter you could: play or pause music, set volume, brightness, glass or light and dark, change the wallpaper, name or switch workspaces, open programs, and draft (never send) a message.""") + """
+If it needs their files, mail or calendar, say in one sentence that "Open in chat" can."""
 
 
 def read(path, why):
     text = path.read_text().strip() if path.exists() else ""
     if not text:
-        raise Sorry(why)
+        raise Cannot(why)
     return text
 
 
 def send(key, body):
     req = urllib.request.Request(URL, json.dumps(body).encode(), {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return "".join(b.get("text", "") for b in json.load(r)["content"]).strip()
+        return json.load(r)
 
 
-def ask(q):
-    model = read(MODEL, "Answers are off. Set yotland.ask.model in your NixOS config.")
+def think(talk, may):
+    """One reply. The only place that knows whose model this is."""
+    model = read(MODEL, "Answers are off. Set yotland.ask.model in your NixOS config")
     key = read(KEY, f"No key yet. Put your Anthropic API key into {str(KEY).replace(str(Path.home()), '~')}")
-    body = {"model": model, "max_tokens": 2000, "system": SYSTEM, "messages": [{"role": "user", "content": q}]}
+    body = {"model": model, "max_tokens": 2000, "system": system(may), "messages": talk, **({"tools": tools()} if may else {})}
     try:
         try:
-            return send(key, {**body, "output_config": {"effort": "low"}}) or "No answer came back."
+            return send(key, {**body, "thinking": {"type": "between_tools"}, "output_config": {"effort": "low"}})
         except urllib.error.HTTPError as e:
             if e.code != 400:
                 raise
-            return send(key, body) or "No answer came back."  # a model without that setting
+            return send(key, body)  # a model without those settings
     except urllib.error.HTTPError as e:
         try:
             said = json.load(e)["error"]["message"]
         except (ValueError, KeyError, TypeError):
             said = e.reason
-        raise Sorry({401: "The key was not accepted. Check ~/.config/yotland/ask.key", 404: f"There is no model called {model}. Check yotland.ask.model",
-                     429: "Too many questions, or your limit is reached. Try again in a minute."}.get(e.code, f"No answer: {said}"))
-    except (OSError, ValueError, KeyError) as e:
-        raise Sorry(f"No connection to Anthropic.")
+        raise Cannot({401: "The key was not accepted. Check ~/.config/yotland/ask.key", 404: f"There is no model called {model}. Check yotland.ask.model",
+                      429: "Too many questions, or your limit is reached. Try again in a minute"}.get(e.code, f"No answer: {said}")) from e
+    except (OSError, ValueError) as e:
+        raise Cannot("No connection to Anthropic") from e
+
+
+def answer(lines, may):
+    talk = [{"role": m["role"], "content": m["text"]} for m in lines if m.get("text")]
+    for _ in range(TURNS):
+        r = think(talk, may)
+        if r.get("stop_reason") == "refusal":
+            return say(text="Claude will not answer this one.")
+        words = "".join(b["text"] for b in r["content"] if b["type"] == "text").strip()
+        if r.get("stop_reason") != "tool_use":
+            return say(text=words or "No answer came back.")
+        talk.append({"role": "assistant", "content": r["content"]})  # whole, as it came: the next request needs all of it
+        back = []
+        for b in (b for b in r["content"] if b["type"] == "tool_use"):
+            try:
+                if not may:
+                    raise Cannot("not allowed while typing")
+                if b["name"] == "draft_message":
+                    if not fits(DRAFT["input_schema"], b["input"]):
+                        raise Cannot("a draft needs app, to and text")
+                    say(draft=b["input"]["text"], to=b["input"]["to"], app=b["input"]["app"])
+                    got = {"content": "Shown to the person with a button. Not sent."}
+                elif b["name"] in ACTIONS:
+                    got = {"content": act(b["name"], b["input"])}
+                else:
+                    raise Cannot(f"there is no {b['name']}")
+            except Cannot as e:
+                got = {"content": str(e), "is_error": True}
+            back.append({"type": "tool_result", "tool_use_id": b["id"], **got})
+        talk.append({"role": "user", "content": back})
+    say(text="That took too many steps. Open it in chat to go on.")
+
+
+def main(a):
+    if a[:1] == ["undo"] and len(a) == 3 and a[1] in ACTIONS:
+        return act(a[1], json.loads(a[2]))
+    if a in (["plain"], ["look"], ["do"]):
+        lines, may = [json.loads(l) for l in sys.stdin if l.strip()], a == ["do"]
+        if not lines:
+            return
+        if hit := plain(lines[-1]["text"]):
+            return act(hit[0], hit[1]) if may else say(would=hit[2])
+        return say(would="") if a == ["plain"] else answer(lines, may)
+    if len(a) != 1 or a[0].startswith("-"):
+        sys.exit(__doc__)
+    r = think([{"role": "user", "content": a[0]}], False)
+    print("".join(b.get("text", "") for b in r["content"]).strip() or "No answer came back.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
+    machine = sys.argv[1:2] in (["plain"], ["look"], ["do"], ["undo"])
     try:
-        print(ask(sys.argv[1]))
-    except Sorry as e:
-        print(e)
+        main(sys.argv[1:])
+    except Cannot as e:
+        say(text=f"{e}.") if machine else print(f"{e}.")
+    except (OSError, ValueError, KeyError) as e:  # shown where the answer would be
+        say(text=f"That did not work ({type(e).__name__}).") if machine else print(f"No answer ({type(e).__name__}).")

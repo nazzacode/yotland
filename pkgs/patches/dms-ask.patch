@@ -1,0 +1,600 @@
+Super+D asks and does (2026-12-29): a plain request is one row, Run; what was done stands under the line with its Undo, or the answer; go on typing and it is a talk. bin/ask knows what, AskCard.qml draws it. SPEC.md § Asking.
+diff -ruN a/quickshell/Modals/DankLauncherV2/AskCard.qml b/quickshell/Modals/DankLauncherV2/AskCard.qml
+--- a/quickshell/Modals/DankLauncherV2/AskCard.qml
++++ b/quickshell/Modals/DankLauncherV2/AskCard.qml
+@@ -0,0 +1,151 @@
++import QtQuick
++import Quickshell
++import qs.DankCommon.Common
++import qs.DankCommon.Ds
++import qs.DankCommon.Widgets
++import qs.Common
++import qs.Services
++import qs.Widgets as W
++
++// Yotland: under the Super+D box: the answer while you type, and after Enter the talk: what you asked, what it did (each with Undo), a draft, the words
++Item {
++    id: card
++    property bool preview: false // the line is being typed: show what is known so far
++    property real most: 420
++    signal done // a button took you elsewhere
++    signal run // the row was clicked
++    readonly property bool open: AskService.talking || preview && (AskService.busy || AskService.answer !== "" || AskService.would !== "")
++    readonly property var last: AskService.talk[AskService.talk.length - 1] ?? null
++    readonly property bool ready: !AskService.talking && AskService.would !== "" // one row, as the results: what Enter does
++    height: !open ? 0 : ready ? one.height + inset * 2 : Math.min(all.height, most) + (foot.visible ? foot.height + Tokens.pad * 1.5 : Tokens.pad)
++    readonly property real inset: Math.round(Tokens.pad * 0.6) // SpotlightResultsList
++    clip: true
++    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++
++    component Words: W.StyledText {
++        wrapMode: Text.WordWrap
++        textFormat: Text.MarkdownText
++        lineHeight: 1.3
++        color: Ink.fg
++        font.pixelSize: Math.round(Tokens.text * 1.15)
++        opacity: 0
++        Component.onCompleted: opacity = 1
++        Behavior on opacity { NumberAnimation { duration: 220 } }
++    }
++
++    Rectangle {
++        id: one
++        visible: card.ready
++        x: card.inset
++        y: card.inset
++        width: parent.width - x * 2
++        height: Math.round(Tokens.text * 3.1)
++        radius: Tokens.inner
++        color: Theme.rowSelected
++        DankIcon { id: sign; x: Tokens.pad * 2 - one.x; name: "auto_awesome"; size: Math.round(Tokens.icon * 1.4); anchors.verticalCenter: parent.verticalCenter }
++        Label { anchors { left: sign.right; leftMargin: Tokens.pad * 1.4; right: enter.left; rightMargin: Tokens.pad; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; font.pixelSize: Math.round(Tokens.text * 1.25); text: AskService.would }
++        Label { id: enter; anchors { right: parent.right; rightMargin: Tokens.pad * 1.4; verticalCenter: parent.verticalCenter } text: "Run"; soft: true; font.pixelSize: Tokens.text }
++        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.run() }
++    }
++
++    Flickable {
++        id: view
++        visible: !card.ready
++        width: parent.width
++        height: Math.min(all.height, card.most)
++        contentHeight: all.height
++        contentY: Math.max(0, all.height - height)
++        interactive: all.height > height
++        Column {
++            id: all
++            x: Tokens.pad * 2
++            width: parent.width - x * 2
++            topPadding: Tokens.pad / 2
++            bottomPadding: Tokens.pad / 4
++            spacing: Tokens.pad
++
++            Words { // while typing
++                visible: !AskService.talking
++                width: parent.width
++                text: AskService.answer || "…"
++                color: AskService.answer ? Ink.fg : Ink.soft
++            }
++            Repeater {
++                model: AskService.talk.length // not the list itself: a line that is added must not draw the others anew
++                Column {
++                    id: turn
++                    required property int index
++                    readonly property var t: AskService.talk[index] ?? { q: "", did: [], draft: null, text: "" }
++                    width: all.width
++                    spacing: Tokens.pad * 0.75
++                    Label { width: parent.width; text: turn.t.q; soft: true; topPadding: turn.index ? Tokens.pad / 2 : 0 }
++                    Repeater {
++                        model: turn.t.did.length
++                        Row {
++                            id: did
++                            required property int index
++                            readonly property var d: turn.t.did[index] ?? { text: "", undo: null, gone: false }
++                            spacing: Tokens.pad
++                            opacity: d.gone ? 0.5 : 1
++                            DankIcon { name: did.d.gone ? "undo" : "check"; anchors.verticalCenter: parent.verticalCenter }
++                            Label { text: did.d.text; font.strikeout: did.d.gone; anchors.verticalCenter: parent.verticalCenter }
++                            Label {
++                                visible: !!did.d.undo && !did.d.gone
++                                text: "Undo"
++                                soft: true
++                                leftPadding: Tokens.pad / 2
++                                anchors.verticalCenter: parent.verticalCenter
++                                font.underline: over.containsMouse
++                                MouseArea { id: over; anchors { fill: parent; margins: -4 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AskService.undo(turn.index, did.index) }
++                            }
++                        }
++                    }
++                    Rectangle { // a draft, as a message: nothing has been sent
++                        visible: !!turn.t.draft
++                        width: parent.width
++                        height: visible ? draft.height + Tokens.pad * 2 : 0
++                        radius: Tokens.inner
++                        color: Ink.wash(Tokens.fill * 0.7)
++                        Column {
++                            id: draft
++                            x: Tokens.pad * 1.25; y: Tokens.pad
++                            width: parent.width - x * 2
++                            spacing: 2
++                            Label { visible: text !== ""; soft: true; width: parent.width; text: [turn.t.draft?.to ? "To " + turn.t.draft.to : "", turn.t.draft?.app ?? ""].filter(x => x).join("  ·  ") }
++                            Words { width: parent.width; textFormat: Text.PlainText; text: turn.t.draft?.text ?? "" }
++                        }
++                    }
++                    Words { visible: turn.t.text !== ""; width: parent.width; text: turn.t.text }
++                    Label { visible: AskService.busy && turn.index === AskService.talk.length - 1 && !turn.t.text; text: "…"; soft: true }
++                }
++            }
++        }
++    }
++
++    Row { // what you can do with it
++        id: foot
++        anchors { right: parent.right; rightMargin: Tokens.pad * 1.5; top: view.bottom; topMargin: Tokens.pad / 2 }
++        spacing: Tokens.pad / 2
++        height: Tokens.control
++        visible: !card.ready && (!AskService.talking || AskService.able && !AskService.busy)
++        Label { visible: !AskService.talking && !AskService.busy; text: "Enter to go on"; soft: true; height: parent.height; rightPadding: Tokens.pad / 2 }
++        Button {
++            readonly property var d: card.last?.draft ?? null
++            visible: AskService.talking && !AskService.busy && !!d
++            strong: true
++            text: /whatsapp/i.test(d?.app ?? "") ? "Open in WhatsApp" : /mail/i.test(d?.app ?? "") ? "Open in mail" : "Copy"
++            onClicked: { // the message is there, filled in; the person presses send
++                const t = encodeURIComponent(d.text);
++                Quickshell.execDetached(/whatsapp/i.test(d.app) ? ["xdg-open", "https://web.whatsapp.com/send?text=" + t] : /mail/i.test(d.app) ? ["xdg-open", "mailto:?body=" + t] : ["wl-copy", "--", d.text]);
++                card.done();
++            }
++        }
++        Button {
++            visible: !AskService.busy && (!AskService.talking || AskService.worded)
++            quiet: true
++            text: "Open in chat"
++            opacity: 0.75
++            onClicked: { AskService.chat(); card.done(); }
++        }
++    }
++}
+diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+--- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+@@ -8,6 +8,7 @@
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DankCommon.Ds as Ds
+ import "../../DankCommon/Ds/spoken.js" as Spoken
+ import "../../DankCommon/Ds/sum.js" as Sum
+ 
+@@ -42,6 +43,7 @@
+     Component.onDestruction: {
+         Listening.stop();
+         AskService.mute = false;
++        AskService.leave();
+     }
+     Connections {
+         target: Listening
+@@ -62,14 +64,58 @@
+         id: settled
+         interval: 800
+         onTriggered: {
+-            if (!root.said || !root.line.run || !root.parentModal?.spotlightOpen || contextMenu.visible)
++            if (!root.said || !root.parentModal?.spotlightOpen || contextMenu.visible)
++                return;
++            if (root.deed)
++                return root._ask();
++            if (!root.line.run)
+                 return;
+             if (Spoken.sure(root.line, root.controller.selectedItem))
+                 root.controller.executeSelected();
+         }
+     }
+ 
+-    readonly property bool _hasQuery: root.showResultsWithoutQuery || (searchInput.text.length > 0 && line.kind !== "wait")
++    // a plain request ("volume 20"): one row says what Enter does. "light mode" keeps its row with the switch
++    readonly property bool deed: !AskService.talking && AskService.knows(searchInput.text)
++    readonly property bool _switchRow: !!_resultRows[0]?.item?.on
++    property bool _entered: false // Enter came before it was known whether this is one
++    Connections {
++        target: AskService
++        function onGuessed() {
++            if (root._entered)
++                root._enter();
++            else if (root.said && root.deed && !settled.running)
++                root._ask();
++        }
++    }
++    Connections {
++        target: root.parentModal
++        ignoreUnknownSignals: true
++        function onSpotlightOpenChanged() {
++            root._entered = false;
++            if (root.parentModal.spotlightOpen)
++                AskService.away = false;
++            else
++                AskService.leave();
++        }
++    }
++    function _enter() {
++        _entered = false;
++        const item = root.controller.selectedItem;
++        const talks = AskService.talking && !["open", "leave"].includes(line.kind);
++        if (talks || deed && (!_switchRow || item?.on && item.which?.test(searchInput.text.trim())) || asking && item?.id === "desk:ask")
++            root._ask();
++        else
++            root.controller.executeSelected();
++    }
++    function _ask() { // from here on it is a talk, the box empty for the next line
++        AskService.go(searchInput.text);
++        Listening.stop();
++        searchInput.text = "";
++        root._focusSearch();
++    }
++
++    readonly property bool _hasQuery: root.showResultsWithoutQuery || (searchInput.text.length > 0 && line.kind !== "wait" && (!AskService.talking || ["open", "leave"].includes(line.kind)))
+     // large and few: one field, and under it, apart, a card with what it found
+     readonly property real _searchBarH: Math.round(Tokens.text * 4.2)
+     readonly property real cardGap: Math.round(Tokens.pad * 1.2)
+@@ -78,12 +124,13 @@
+     readonly property alias searchAreaHeight: root._searchAreaH
+     readonly property real actionPanelHeight: actionPanel.height
+     readonly property real _statusH: asking ? 0 : _rowH + resultsList.inset * 2
+-    readonly property bool asking: line.ask !== false && AskService.wants(searchInput.text)
++    readonly property bool asking: deed || line.ask !== false && AskService.wants(searchInput.text)
+     readonly property real _rowH: resultsList.rowHeight
+     readonly property real _maxResultsH: root.maxResultsHeight > 0 ? root.maxResultsHeight : 6 * _rowH + resultsList.inset * 2
+     readonly property var _resultRows: _buildRows()
+     readonly property real _resultsContentH: _resultRows.length > 0 ? _resultRows.length * _rowH + resultsList.inset * 2 : _statusH
+-    readonly property real _resultsH: _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
++    readonly property bool _onlyAsk: deed ? !_switchRow : asking && reply.open && _resultRows.length === 1 && root.controller.selectedItem?.id === "desk:ask" // the card says it
++    readonly property real _resultsH: _onlyAsk ? 0 : _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
+     readonly property int _fastDuration: 90
+     readonly property int _resizeDuration: Theme.expressiveDurations.fast
+     readonly property bool _blurActive: Theme.blurForegroundLayers || Theme.transparentBlurLayers
+@@ -323,8 +370,11 @@
+                 root.controller.pasteSelected();
+             } else if (actionPanel.expanded && actionPanel.selectedActionIndex > 0) {
+                 actionPanel.executeSelectedAction();
++            } else if (AskService.guessing) {
++                root._entered = true;
++                AskService.guess();
+             } else {
+-                root.controller.executeSelected();
++                root._enter();
+             }
+             event.accepted = true;
+             return;
+@@ -562,14 +612,24 @@
+                 }
+             }
+ 
++            Ds.Wave { // you are heard
++                id: heard
++                visible: Listening.on
++                active: visible
++                level: loud.level
++                bars: 22
++                anchors { right: rightControls.left; rightMargin: Tokens.pad / 2; verticalCenter: parent.verticalCenter }
++                Ds.Level { id: loud; active: heard.visible }
++            }
++
+             DankTextField {
+                 id: searchInput
+                 anchors.left: leadingWell.right
+-                anchors.right: rightControls.left
++                anchors.right: heard.visible ? heard.left : rightControls.left
+                 anchors.top: parent.top
+                 anchors.bottom: parent.bottom
+                 font.pixelSize: Math.round(Tokens.text * 1.55)
+-                placeholderText: Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
++                placeholderText: AskService.talking && AskService.able ? "Go on" : Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
+                 placeholderColor: Theme.surfaceVariantText
+                 hidePlaceholderOnFocus: false
+                 backgroundColor: "transparent"
+@@ -582,9 +642,11 @@
+                         root._typed();
+                     root.said = root._hearing;
+                     root.line = Spoken.read(text, root._names, root.said);
+-                    AskService.away = false;
++                    root._entered = false;
++                    if (text && AskService.talking && !AskService.able && !AskService.busy)
++                        AskService.leave(); // no model, no talk: the next line is a new one
+                     AskService.mute = ["open", "leave", "wait"].includes(root.line.kind) || Sum.looks(text);
+-                    AskService.hear(root.line.ask ? text : "");
++                    AskService.hear(root.line.ask || root.line.kind === "open" && !root.line.name ? text : ""); // "start the music" opens nothing
+                     if (root.suspendSearchUpdates)
+                         return;
+                     actionPanel.hide();
+@@ -648,35 +710,14 @@
+         }
+     }
+ 
+-    // the answer, under the results
+-    Item {
++    AskCard { // under the results: the answer, or the talk
+         id: reply
+-        readonly property bool open: root.asking && (AskService.busy || AskService.answer !== "")
+         anchors.top: resultsContainer.bottom
+         width: parent.width
+-        height: open ? words.height + Tokens.pad * 2.5 : 0
+-        clip: true
+-        Behavior on height {
+-            NumberAnimation {
+-                duration: 120
+-                easing.type: Easing.OutCubic
+-            }
+-        }
+-        StyledText {
+-            id: words
+-            x: Tokens.pad * 2
+-            y: Tokens.pad / 2
+-            width: parent.width - x * 2
+-            wrapMode: Text.WordWrap
+-            maximumLineCount: 9
+-            elide: Text.ElideRight
+-            textFormat: Text.MarkdownText
+-            lineHeight: 1.25
+-            text: AskService.answer || "…"
+-            font.pixelSize: Math.round(Tokens.text * 1.15)
+-            color: Theme.surfaceText
+-            opacity: AskService.answer ? 1 : 0.5
+-        }
++        preview: root.asking && !(root.deed && root._switchRow)
++        most: (root.parentModal?.screenHeight ?? 900) * 0.45
++        onRun: root._ask()
++        onDone: root.parentModal?.hide()
+     }
+ 
+     ActionPanel {
+diff -ruN a/quickshell/Services/AskService.qml b/quickshell/Services/AskService.qml
+--- a/quickshell/Services/AskService.qml
++++ b/quickshell/Services/AskService.qml
+@@ -4,61 +4,180 @@
+ import Quickshell
+ import Quickshell.Io
+ 
+-// Yotland: a question typed in Super+D. It starts once you stop typing for a moment; close the bar before it is done and the
+-// answer comes as a notification. bin/ask does the asking (your own key), nothing is sent for fewer than three words
++// Yotland: a line typed or said in Super+D that is no program and no way to leave.
++// A plain request ("volume 20") is known at once, by bin/ask itself: no model, no key (ask plain). For anything longer the model may answer while you type
++// (ask look: it can change nothing). Enter lets it act (ask do: a short fixed list, each with its undo) and starts a talk that stays under the box until the
++// box closes. Close it before it is done and the answer comes as a notification. Nothing is sent for fewer than three words
+ Singleton {
+     id: root
++    readonly property string bin: (Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/ask"
+     property string question: ""
+     property string answer: ""
+-    readonly property bool busy: run.running
+-    property bool away: false // the bar closed on Enter: tell it when done
++    property string would: "" // what Enter does with this line
++    property var talk: [] // after Enter: [{ q, did: [{ text, undo, gone }], draft: { text, to, app } | null, text }]
++    readonly property bool talking: talk.length > 0
++    readonly property bool worded: talk.some(t => t.text || t.draft) // more than deeds: something to go on about
++    readonly property bool busy: run.running || peek.running && peek.how === "look"
++    readonly property bool guessing: quick.running || peek.next === "plain" || peek.running && peek.how === "plain" && !peek.settled // is it a plain request? A moment
++    property bool away: false // the box closed: tell it when done
+     readonly property bool able: extras.text().trim().split(" ").includes("ask") // yotland.ask.model is set
+-
+     property bool mute: false // the line in the box is a command ("open Linear for me"): nothing to ask
++    signal guessed
++
+     function wants(q) { return able && !mute && q.trim().split(/\s+/).length >= 3; }
++    function knows(q) { return would !== "" && q.trim() === question; }
+     function hear(q) {
+         q = q.trim();
+-        if (q === question && (busy || answer))
++        if (talking || q !== "" && q === question)
+             return;
++        forget();
++        question = q;
++        if (/\S\s+\S/.test(q))
++            quick.restart();
++    }
++    function forget() {
++        quick.stop();
+         pause.stop();
+-        run.running = false;
+-        answer = "";
+-        question = "";
+-        if (wants(q)) {
+-            pause.q = q;
+-            pause.restart();
++        peek.of = peek.next = "";
++        peek.running = false;
++        answer = would = question = "";
++    }
++    function guess() { // Enter came first: now, not in a moment
++        if (quick.running) {
++            quick.stop();
++            quick.triggered();
+         }
+     }
+-    function now(q) {
+-        if (q.trim() === question)
++    function go(q) {
++        q = q.trim();
++        if (!q || run.running)
+             return;
+-        hear(q);
+-        if (pause.running) {
+-            pause.stop();
+-            pause.triggered();
+-        }
++        forget();
++        talk = talk.concat([{ q: q, did: [], draft: null, text: "" }]);
++        run.what = text(lines());
++        run.stdinEnabled = true;
++        run.running = true;
++    }
++    function text(list) { return list.map(l => JSON.stringify(l)).join("\n") + "\n"; }
++    function lines() { // the talk as bin/ask reads it
++        const out = [];
++        talk.forEach((t, i) => {
++            out.push({ role: "user", text: t.q });
++            if (i < talk.length - 1 || !run.running && (t.did.length || t.draft || t.text))
++                out.push({ role: "assistant", text: [t.did.map(d => d.text + (d.gone ? " (undone)" : "")).join(". "), t.draft ? "Draft: " + t.draft.text : "", t.text].filter(x => x).join("\n") || "Done." });
++        });
++        return out;
++    }
++    function change(f) { // the last turn, changed: a new list, so that what shows it hears of it
++        const all = talk.slice(), t = Object.assign({}, all[all.length - 1]);
++        f(t);
++        all[all.length - 1] = t;
++        talk = all;
++    }
++    function undo(turn, n) {
++        const all = talk.slice(), t = Object.assign({}, all[turn]), d = t.did[n];
++        if (!d?.undo || d.gone)
++            return;
++        Quickshell.execDetached([bin, "undo", d.undo[0], JSON.stringify(d.undo[1])]);
++        t.did = t.did.map((x, i) => i === n ? Object.assign({}, x, { gone: true }) : x);
++        all[turn] = t;
++        talk = all;
++    }
++    function chat() { // the whole talk goes on in the program for talking
++        const said = lines().map(l => talk.length > 1 ? (l.role === "user" ? "Me: " : "You: ") + l.text : l.text).join("\n\n");
++        Quickshell.execDetached(["xdg-open", "claude://claude.ai/new?q=" + encodeURIComponent(said || question)]);
++    }
++    function leave() { // the box is shut
++        forget();
++        if (run.running)
++            away = true;
++        else
++            talk = [];
+     }
+     FileView { id: extras; path: "/etc/yotland/extras"; blockLoading: true; watchChanges: true; onFileChanged: reload(); printErrors: false }
+-    Timer {
+-        id: pause
+-        property string q: ""
+-        interval: 900
+-        onTriggered: {
+-            root.question = q;
+-            run.command = [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/ask", q];
+-            run.running = true;
++    component Ask: Process {
++        property string how: ""
++        property string what: ""
++        command: [root.bin, how]
++        onStarted: {
++            write(what);
++            stdinEnabled = false;
+         }
+     }
+-    Process {
+-        id: run
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                root.answer = text.trim();
+-                if (!root.away || !root.answer)
++    function look(how) {
++        if (peek.running) { // the one before is still on its way out
++            peek.next = how;
++            peek.running = false;
++            return;
++        }
++        peek.how = how;
++        peek.settled = false;
++        peek.of = question;
++        peek.what = text([{ role: "user", text: question }]);
++        peek.stdinEnabled = true;
++        peek.running = true;
++    }
++    Timer { id: quick; interval: 150; onTriggered: root.look("plain") }
++    Timer { id: pause; interval: 750; onTriggered: root.look("look") }
++    Ask { // while you type
++        id: peek
++        property string of: "" // the line it is about
++        property string next: ""
++        property bool settled: false
++        stdout: SplitParser {
++            onRead: line => {
++                if (peek.of !== root.question || root.talking)
+                     return;
+-                root.away = false;
+-                Quickshell.execDetached(["notify-send", "-a", "Yotland", root.question, root.answer]);
++                let l;
++                try { l = JSON.parse(line); } catch (e) { return; }
++                root.would = l.would ?? "";
++                root.answer = l.text ?? "";
++                if (peek.how === "plain")
++                    peek.known();
++            }
++        }
++        onExited: code => {
++            if (peek.next) {
++                const how = peek.next;
++                Qt.callLater(() => {
++                    peek.next = "";
++                    root.look(how);
++                });
++                return;
+             }
++            if (code !== 0 && peek.how === "plain" && peek.of !== "" && peek.of === root.question && !root.talking)
++                known(); // it broke: go on without
++        }
++        function known() { // its line, not its end, says so: the end may be heard first
++            settled = true;
++            if (!root.would && root.wants(root.question))
++                pause.restart();
++            root.guessed();
++        }
++    }
++    Ask { // after Enter
++        id: run
++        how: "do"
++        stdout: SplitParser {
++            onRead: line => {
++                let l;
++                try { l = JSON.parse(line); } catch (e) { return; }
++                if (root.talking)
++                    root.change(t => {
++                        if (l.did) t.did = t.did.concat([{ text: l.did, undo: l.undo ?? null, gone: false }]);
++                        if (l.draft) t.draft = { text: l.draft, to: l.to ?? "", app: l.app ?? "" };
++                        if (l.text) t.text = l.text;
++                    });
++            }
++        }
++        onExited: {
++            if (!root.away)
++                return;
++            root.away = false;
++            const t = root.talk[root.talk.length - 1];
++            root.talk = [];
++            if (t)
++                Quickshell.execDetached(["notify-send", "-a", "Yotland", t.q, t.did.map(d => d.text).concat(t.draft ? [t.draft.text] : [], t.text ? [t.text] : []).join("\n")]);
+         }
+     }
+ }
+diff -ruN a/quickshell/Services/Desk.qml b/quickshell/Services/Desk.qml
+--- a/quickshell/Services/Desk.qml
++++ b/quickshell/Services/Desk.qml
+@@ -35,7 +35,8 @@
+         return mine.length ? Object.assign({}, item, { open: mine[0].go, note: mine.length > 1 ? mine.length + " windows" : place(mine[0]) }) : item;
+     }
+     readonly property var switches: [ // the control centre's three
+-        { id: "dark", name: "Dark", icon: "dark_mode", names: ["dark", "dark mode", "light", "light mode"], words: "dark light mode", on: () => !SessionData.isLightMode, flip: () => Theme.setLightMode(!SessionData.isLightMode) },
++        { id: "dark", name: "Dark", icon: "dark_mode", names: ["dark", "dark mode", "light", "light mode"], which: / mode$/i, // which: said to which side, so Enter goes there (bin/ask) and does not flip
++            words: "dark light mode", on: () => !SessionData.isLightMode, flip: () => Theme.setLightMode(!SessionData.isLightMode) },
+         { id: "night", name: "Night light", icon: "nightlight", names: ["night light"], words: "night light warm", on: () => DisplayService.nightModeEnabled, flip: () => DisplayService.automationAvailable ? DisplayService.toggleNightMode() : null },
+         { id: "quiet", name: "Quiet", icon: "notifications_off", names: ["quiet", "do not disturb", "dnd"], words: "quiet do not disturb dnd silence notifications", on: () => SessionData.doNotDisturb, flip: () => SessionData.setDoNotDisturb(!SessionData.doNotDisturb) }
+     ]
+@@ -71,7 +72,7 @@
+                 out.push(Object.assign(row(s.id, s.name, "", s.icon, () => {
+                     s.flip();
+                     return false; // stays, so that you see it move
+-                }, s.names.includes(q.toLowerCase().trim()) ? 13000 : 6950), { on: s.on }));
++                }, s.names.includes(q.toLowerCase().trim()) ? 13000 : 6950), { on: s.on, which: s.which }));
+         const site = address(q);
+         if (site)
+             out.push(row("webapp", "Make " + site.replace(/^https?:\/\//, "").replace(/\/$/, "") + " a web app", "", "add", () => webapp(site), 6800));
+@@ -83,9 +84,8 @@
+             out.push(row("mem", `Memory ${(DgopService.usedMemoryMB / 1024).toFixed(0)} of ${(DgopService.totalMemoryMB / 1024).toFixed(0)} GB`, "", "developer_board", show, 6890));
+         }
+         if (AskService.wants(q))
+-            out.push(row("ask", "Ask", "", "auto_awesome", () => {
+-                AskService.away = true;
+-                AskService.now(q);
++            out.push(row("ask", "Ask", "", "auto_awesome", () => { // by mouse: the box closes, the answer comes as a notification
++                AskService.go(q);
+                 return true;
+             }, 9500));
+         return out;
