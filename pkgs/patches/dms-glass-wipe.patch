@@ -1,0 +1,184 @@
+The name "Glass", pressed: a wipe across every screen instead of a glide (Modules/GlassWipe.qml): a still on top, the turn under it, then the still goes. SPEC.md § Glass.
+diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
+--- a/quickshell/Common/GlassState.qml
++++ b/quickshell/Common/GlassState.qml
+@@ -6,6 +6,7 @@
+ import Quickshell.Io
+ import qs.DankCommon.Common
+ import qs.Common
++import qs.Services
+ 
+ // Yotland: one line for the glass. p: -1 solid light … 0 clear … 1 solid dark = the level (bin/glass-level) + DMS's own light/dark,
+ // so the Dark switch and M-S-t move p too. As a hand crosses the middle the shell turns at once, the apps (a theme made again) a moment
+@@ -40,6 +41,8 @@
+     // v -1..1. The middle holds on a little: in at .04, out at .08. Light turns to dark on the way out, so a hand that shakes there
+     // turns nothing; at rest there the wallpaper picks the letters. step: wheel, no hold
+     function move(v, step) {
++        if (!own && wiping)
++            uncover(false);
+         if (!own && glider.running) { // a hand, the wheel: they win
+             glider.stop();
+             if (step)
+@@ -63,14 +66,65 @@
+     property bool own: false
+     property real at: 0
+     function press() {
++        if (wiping)
++            return uncover(true);
+         const toGlass = glider.running ? !glider.toGlass : solid, side = light ? -1 : 1;
+         glider.stop();
+         glider.toGlass = toGlass;
++        goal = toGlass ? (isNaN(glassAt) ? side * 0.5 : glassAt) : isNaN(solidAt) ? side : solidAt;
++        const still = SettingsData.animationSpeed === SettingsData.AnimationSpeed.None;
++        if (held || still || IdleService.isShellLocked)
++            return glide();
++        behind = 0;
++        turned = false;
++        wiping = true; // Modules/GlassWipe.qml lays the stills down and says covered()
++        patience.restart();
++    }
++    function glide() {
+         glider.from = p;
+-        glider.to = toGlass ? (isNaN(glassAt) ? side * 0.5 : glassAt) : isNaN(solidAt) ? side : solidAt;
++        glider.to = goal;
+         held = true;
+         glider.start();
+     }
++
++    // the wipe: a still over each screen, everything under it turns at once, then the still is wiped away
++    property real goal: 0
++    property bool wiping: false
++    property bool sweeping: false
++    property bool turned: false
++    property int behind: 0 // screens with their still
++    readonly property int sweep: 700
++    function covered() {
++        if (++behind >= Quickshell.screens.length)
++            under();
++    }
++    function under() {
++        if (!wiping || turned)
++            return;
++        patience.stop();
++        jump();
++        wait.restart();
++    }
++    function jump() { // straight there, and the apps with it: nobody sees it
++        turned = true;
++        carry(goal);
++        if (level === 0 && solved.zero)
++            turn(solved.zero === "light");
++        cross.stop();
++        follow();
++        turning.stop();
++    }
++    function uncover(go) {
++        if (go && !turned)
++            jump();
++        patience.stop();
++        wait.stop();
++        over.stop();
++        wiping = sweeping = false;
++    }
++    Timer { id: patience; interval: 450; onTriggered: { if (g.behind > 0) return g.under(); g.uncover(false); g.glide(); } } // no still came
++    Timer { id: wait; interval: 350; onTriggered: { g.sweeping = true; over.restart(); } } // windows and pages have turned by now
++    Timer { id: over; interval: g.sweep + 50; onTriggered: g.uncover(false) }
+     function carry(v) {
+         own = true;
+         move(v);
+diff -ruN a/quickshell/DMSShell.qml b/quickshell/DMSShell.qml
+--- a/quickshell/DMSShell.qml
++++ b/quickshell/DMSShell.qml
+@@ -1223,6 +1223,8 @@
+                     delegate: GlassOSD {} // Yotland
+                 }
+ 
++                GlassWipe {} // Yotland
++
+                 Variants {
+                     model: SettingsData.getFilteredScreens("osd")
+ 
+diff -ruN a/quickshell/Modules/GlassWipe.qml b/quickshell/Modules/GlassWipe.qml
+--- a/quickshell/Modules/GlassWipe.qml
++++ b/quickshell/Modules/GlassWipe.qml
+@@ -0,0 +1,80 @@
++import QtQuick
++import Quickshell
++import Quickshell.Wayland
++import qs.Common
++
++// Yotland: the name "Glass", pressed: light goes across every screen once. A still of the screen lies on top while everything under it turns,
++// then it is wiped away from the left. When: GlassState.press(). It takes no input and is gone when it is over
++Variants {
++    model: GlassState.wiping ? Quickshell.screens : []
++
++    delegate: PanelWindow {
++        id: win
++        required property var modelData
++        readonly property bool sweeping: GlassState.sweeping
++        readonly property real soft: 60 / Math.max(1, width) // half of the edge
++
++        screen: modelData
++        color: "transparent"
++        mask: Region {}
++        anchors { left: true; right: true; top: true; bottom: true }
++        WlrLayershell.namespace: "yotland:wipe"
++        WlrLayershell.layer: WlrLayer.Overlay
++        WlrLayershell.exclusionMode: ExclusionMode.Ignore
++        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
++
++        // both on the drawing thread: they go on evenly while the shell itself still changes its colours
++        onSweepingChanged: if (sweeping) {
++            across.start();
++            ride.start();
++        }
++
++        ScreencopyView {
++            id: still
++            anchors.fill: parent
++            captureSource: win.modelData
++            live: false
++            paintCursor: false
++            onHasContentChanged: if (hasContent) drawn.start()
++        }
++        Timer { id: drawn; interval: 34; onTriggered: GlassState.covered() } // two pictures later it is on the screen
++        ShaderEffectSource { id: before; sourceItem: still; hideSource: true; visible: false }
++        ShaderEffectSource { id: nothing; sourceItem: Item { width: 1; height: 1 } visible: false }
++        ShaderEffect {
++            id: wipe
++            anchors.fill: parent
++            visible: still.hasContent
++            property variant source1: before
++            property variant source2: nothing
++            property real progress: 0
++            property real direction: 1
++            property real smoothness: Math.sqrt(Math.max(0, win.soft - 0.001) / 0.499) // as the shader reads it
++            property real fillMode: 0
++            property vector4d fillColor: Qt.vector4d(0, 0, 0, 0)
++            property real imageWidth1: win.width
++            property real imageHeight1: win.height
++            property real imageWidth2: win.width
++            property real imageHeight2: win.height
++            property real screenWidth: win.width
++            property real screenHeight: win.height
++            fragmentShader: Qt.resolvedUrl("../Shaders/qsb/wp_wipe.frag.qsb")
++            UniformAnimator { id: across; target: wipe; uniform: "progress"; from: 0; to: 1; duration: GlassState.sweep; easing.type: Easing.InOutQuad }
++        }
++        Rectangle { // the light on the edge
++            id: glint
++            width: 120
++            height: parent.height
++            x: -width * 1.5
++            visible: win.sweeping
++            gradient: Gradient {
++                orientation: Gradient.Horizontal
++                GradientStop { position: 0; color: "transparent" }
++                GradientStop { position: 0.46; color: Qt.rgba(1, 1, 1, 0.05) }
++                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.24) }
++                GradientStop { position: 0.54; color: Qt.rgba(1, 1, 1, 0.05) }
++                GradientStop { position: 1; color: "transparent" }
++            }
++            XAnimator { id: ride; target: glint; from: -120; to: win.width; duration: GlassState.sweep; easing.type: Easing.InOutQuad }
++        }
++    }
++}
