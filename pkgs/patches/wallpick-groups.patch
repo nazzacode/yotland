@@ -1,0 +1,67 @@
+Groups (groups.txt) and a rough colour for each picture, for the picker in desktop/wallpick. A folder src/ (originals) is not looked into.
+
+--- a/bin/wallpick
++++ b/bin/wallpick
+@@ -38,7 +38,7 @@
+   local d dirs; IFS=: read -ra dirs <<< "${o[folders]}"
+   for d in "${dirs[@]}"; do
+     d=${d/#\~/$HOME}
+-    if [ -d "$d" ]; then find -L "$d" -mindepth 1 -maxdepth 3 -name '.*' -prune -o -type f \
++    if [ -d "$d" ]; then find -L "$d" -mindepth 1 -maxdepth 3 \( -name '.*' -o -name src \) -prune -o -type f \
+       \( -iname '*.mp4' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.mov' -o -iname '*.glsl' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) -print | sort; fi
+   done
+   if [ "${o[bundled]}" = 1 ]; then find "$here/shaders" -name '*.glsl' | sort; fi
+@@ -77,6 +77,17 @@
+   [ "$dst" -nt "$src" ] && return 0
+   if nice -n 19 ffmpeg -nostdin -loglevel error -y "$@" "$tmp"; then mv "$tmp" "$dst"; else rm -f "${tmp:?}"; fi
+ }
++hue() { # hue <thumb>: its rough colour → <thumb without .jpg>.hue: "<red|gold|green|teal|blue|purple|pink|grey> <degrees>". Each pixel counts as much as it is coloured
++  local out=${1%.jpg}.hue
++  [ ! -f "$1" ] || [ "$out" -nt "$1" ] && return 0
++  ffmpeg -nostdin -loglevel error -i "$1" -vf scale=32:20:flags=area -f rawvideo -pix_fmt rgb24 - | od -An -v -tu1 -w3 | awk '
++    { r = $1; g = $2; b = $3; x = r; if (g > x) x = g; if (b > x) x = b; n = r; if (g < n) n = g; if (b < n) n = b; c = x - n; all++; sum += c; if (!c) next
++      h = x == r ? (g - b) / c : x == g ? 2 + (b - r) / c : 4 + (r - g) / c; h = (h * 60 + 360) % 360
++      split("20 65 160 195 245 290 345 361", to); split("red gold green teal blue purple pink red", name)
++      for (i = 1; h >= to[i]; i++); k = name[i]; w[k] += c; X[k] += c * cos(h / 57.29578); Y[k] += c * sin(h / 57.29578) }
++    END { best = "grey"; if (sum / all >= 11) for (k in w) if (w[k] > top) { top = w[k]; best = k }
++      if (best == "grey") d = 0; else d = atan2(Y[best], X[best]) * 57.29578; printf "%s %d\n", best, d < 0 ? d + 360 : d }' > "$out.part" && mv "$out.part" "$out"
++}
+ fit() { echo "scale=$1:force_original_aspect_ratio=increase,crop=$1"; }
+ thumbs() {
+   have ffmpeg || { echo "wallpick: no ffmpeg, no thumbnails" >&2; return 0; }
+@@ -92,6 +103,7 @@
+       video) render "$f" "$t" -ss 1 -i "$f" -frames:v 1 -vf "$(fit 960:600)" -q:v 3
+         [ -f "$t" ] || render "$f" "$t" -i "$f" -frames:v 1 -vf "$(fit 960:600)" -q:v 3 ;; # shorter than a second
+     esac
++    hue "$t"
+   done
+   for f in "${all[@]}"; do # after all thumbs: the shelf fills first
+     if [ "$(kind "$f")" = video ]; then
+@@ -99,14 +111,24 @@
+     fi
+   done
+ }
+-list() { # for the picker: a header row, fav · name for each favourite, then kind · file · thumb · strip (tabs between)
+-  local f b t
++groups() { # groups.txt in a folder of yours, or beside it: "[Nature]", then one file name per line without its ending; # = a note
++  local d dirs t; IFS=: read -ra dirs <<< "${o[folders]}"
++  for d in "${dirs[@]}"; do d=${d/#\~/$HOME}; for t in "$d/groups.txt" "$(dirname "$d")/groups.txt"; do if [ -f "$t" ]; then
++    awk '{ gsub(/^[ \t]+|[ \t\r]+$/, "") } /^#/ || !/./ { next }
++      /^\[.*\]$/ { if (row) print row; row = "group\t" substr($0, 2, length - 2); next }
++      row { row = row "\t" $0 } END { if (row) print row }' "$t"; return 0; fi; done; done
++}
++list() { # for the picker: a header row, fav · name for each favourite, group · name · file names without ending, then
++  # kind · file · thumb · strip · rough colour and its degrees (tabs between)
++  local f b t h
+   printf 'cur\t%s\t%s\t%s\t%s\t%s\t%s\n' "$cur" "${o[frozen]}" "${o[battery]}" "${o[covered]}" "$(if [ -n "$cur" ]; then speed "$cur"; fi)" "$(reason)"
+   if [ -s "$favs" ]; then sed 's/^/fav\t/' "$favs"; fi
++  groups
+   for f in "${all[@]}"; do
+     b=$cache/$(key "$f"); t=$b.jpg
+     if ! [ -f "$t" ] && [[ $f == "$here/shaders/"* ]]; then t=${f%.glsl}.jpg; fi # shipped ones, for when moderngl is missing
+-    printf '%s\t%s\t%s\t%s\n' "$(kind "$f")" "$f" "$(if [ -f "$t" ]; then echo "$t"; fi)" "$(if [ -f "$b.strip.jpg" ]; then echo "$b.strip.jpg"; fi)"
++    h=""; if [ -f "$b.hue" ]; then read -r h < "$b.hue" || true; fi
++    printf '%s\t%s\t%s\t%s\t%s\n' "$(kind "$f")" "$f" "$(if [ -f "$t" ]; then echo "$t"; fi)" "$(if [ -f "$b.strip.jpg" ]; then echo "$b.strip.jpg"; fi)" "$h"
+   done
+ }
+ 

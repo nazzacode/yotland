@@ -47,7 +47,7 @@ now() {
   python3 -c 'import json, os, sys; f, k, d = sys.argv[1:]; print((json.load(open(f)) if os.path.exists(f) else {}).get(k, d))' "$(dirname "$state")/bar.json" "$1" "$d"
 }
 case "${1:-}" in edge) edge "${2:-}"; exit ;; get) now "${2:-}"; exit ;; set) choose "${2:-}" "${3:-}"; exit ;; style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style|edge|get|set …" >&2; exit 2 ;; esac
-[ "$what ${2:-toggle}" = "dock toggle" ] && { dock toggle; shown dock && on=true || on=false; hyprctl eval "yotland_dock($on)" >/dev/null 2>&1; exit 0; } # windows make room for it. the shell knows whether it is on screen; it hides by itself once a window is open
+[ "$what ${2:-toggle}" = "dock toggle" ] && { case $(dms ipc call dock toggle) in *SHOW*) on=true ;; *) on=false ;; esac; hyprctl eval "yotland_dock($on)" >/dev/null 2>&1; exit 0; } # windows make room for it. the shell knows whether it is on screen; it hides by itself once a window is open
 case "${2:-toggle}" in
   show) $what reveal ;;
   hide) $what hide ;;

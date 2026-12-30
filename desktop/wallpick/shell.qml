@@ -2,8 +2,8 @@
 // Replaces shell/ of the wallpick package (pkgs/default.nix). Data and actions = bin/wallpick: `list` (tab-separated), `<file>`,
 // `fav <file>` (star; pkgs/patches/wallpick-fav.patch), `freeze`, `thumbs`. One instance, resident: it also draws the stills (Backdrop.qml)
 // and tells the program what only a Wayland client can see.
-// IPC: qs ipc -p <this dir> call wallpick toggle [screen] | open | hide | reread | step <±n> | only <all | fav | video | shader | still>
-// Keys: ←→ / wheel browse · ⏎ / click centre = set + close · Tab / 1-5 group · / search all · f favourite · p stand still · Esc / click outside close
+// IPC: qs ipc -p <this dir> call wallpick toggle [screen] | open | hide | reread | step <±n> | only <all | fav | video | shader | still | a group's name> | colour <name>
+// Keys: ←→ / wheel browse · ⏎ / click centre = set + close · Tab / 1-9 group · c colour · / search all · f favourite · p stand still · Esc / click outside close
 // Started at login and stays. Shut for three minutes → it lets go of the pictures (300 MB); the next Super+W reads them again, the ones you see first.
 // Cheap: the wallpaper is held while the shelf is up; only the two panes are blurred, never the full screen; a list that says nothing
 // new does not build the cards again.
@@ -25,7 +25,11 @@ ShellRoot {
     property string filter: "all"
     property var favs: []         // file names with a star, now
     property var lead: []         // … as they were when the row was last laid out: starring a card must not make it jump away
-    readonly property var filters: [["all", "All"], ["fav", "Favourites"], ["video", "Live"], ["shader", "Shaders"], ["still", "Stills"]]
+    property var groups: []       // [[name, file name without ending, …]]: ~/Pictures/wallpapers/groups.txt
+    property string colour: ""    // one of `colours`, "" = any; on top of the group
+    readonly property var colours: [["red", "#d9705f"], ["gold", "#e0b163"], ["green", "#86ad72"], ["teal", "#6cb0aa"], ["blue", "#6f9bd6"], ["purple", "#9a86d0"], ["pink", "#dc93b8"], ["grey", "#a9a9ae"]]
+        .filter(c => walls.some(w => w.colour === c[0]))
+    readonly property var filters: [["all", "All"], ["fav", "Favourites"], ["video", "Live"]].concat(groups.length ? groups.map(g => [g[0], g[0]]) : [["shader", "Shaders"], ["still", "Stills"]])
     property string query: ""
     property bool searching: false
     readonly property bool up: open || stage.opacity > 0
@@ -35,12 +39,19 @@ ShellRoot {
     property string listed: ""    // last cards: unchanged → keep the model
     onOpenChanged: run(["flag", "open", open ? "1" : "0"])
     readonly property var shown: { // All: favourites stand first, in the order they were starred. A search looks through everything
+        const some = inGroup();
+        return colour && !query ? some.filter(w => w.colour === colour).sort((a, b) => a.hue - b.hue) : some;
+    }
+    function inGroup() {
         if (query) return walls.filter(w => w.title.toLowerCase().includes(query.toLowerCase()));
         const mine = lead.map(n => walls.find(w => name(w.path) === n)).filter(w => w);
         if (filter === "fav") return mine;
         if (filter === "all") return mine.concat(walls.filter(w => !mine.includes(w)));
+        const group = groups.find(g => g[0] === filter);
+        if (group) return group.slice(1).map(n => walls.find(w => stem(w.path) === n)).filter(w => w);
         return walls.filter(w => w.kind === filter);
     }
+    function stem(p) { return name(p).replace(/\.[^.]+$/, ""); }
     function name(p) { return p.split("/").pop(); }
 
     // ---- what only a Wayland client can see
@@ -76,8 +87,9 @@ ShellRoot {
         if (cards !== root.listed) {
             root.listed = cards;
             root.favs = rows.filter(r => r[0] === "fav").map(r => r[1]);
+            root.groups = rows.filter(r => r[0] === "group" && r.length > 1).map(r => r.slice(1));
             root.walls = rows.filter(r => ["video", "shader", "still"].includes(r[0]) && r[1])
-                .map(r => ({ kind: r[0], path: r[1], thumb: r[2] ?? "", strip: r[3] ?? "", title: title(r[1]) }));
+                .map(r => ({ kind: r[0], path: r[1], thumb: r[2] ?? "", strip: r[3] ?? "", title: title(r[1]), colour: (r[4] ?? "").split(" ")[0], hue: ((+(r[4] ?? "").split(" ")[1] || 0) + 30) % 360 }));
             root.lead = root.favs;
             shelf.focusOn(root.cur);
         } else if (moved && !root.open) shelf.focusOn(root.cur);
@@ -85,12 +97,14 @@ ShellRoot {
     function show(name) {
         win.screen = Quickshell.screens.find(s => s.name === name) ?? Quickshell.screens[0];
         root.awake = true; root.rested = false;
-        root.query = ""; root.searching = false; root.picking = false; root.lead = root.favs;
+        root.query = ""; root.colour = ""; root.searching = false; root.picking = false; root.lead = root.favs;
         root.open = true;
         shelf.focusOn(root.cur);
         read(); // new files, current pick
     }
     function setFilter(f) { root.lead = root.favs; root.filter = f; Qt.callLater(() => shelf.focusOn(root.cur)); }
+    function setColour(c) { root.lead = root.favs; root.colour = c === root.colour ? "" : c; Qt.callLater(() => shelf.focusOn(root.cur)); }
+    function cycleColour() { const all = [""].concat(colours.map(c => c[0])); setColour(all[(all.indexOf(colour) + 1) % all.length] || colour); }
     function cycle(d) {
         const i = filters.findIndex(f => f[0] === root.filter);
         setFilter(filters[(i + d + filters.length) % filters.length][0]);
@@ -140,6 +154,7 @@ ShellRoot {
         function reread(): void { root.read(); }
         function step(n: int): void { for (let i = 0; i < Math.abs(n); i++) n > 0 ? shelf.incrementCurrentIndex() : shelf.decrementCurrentIndex(); }
         function only(f: string): void { root.setFilter(f); }
+        function colour(c: string): void { root.setColour(c); }
     }
 
     Component.onCompleted: { measure(); run(["flag", "covered", hidden ? "1" : "0"]); run(["flag", "open", "0"]); read(); }
@@ -188,6 +203,7 @@ ShellRoot {
                 else if (k === Qt.Key_Backtab) root.cycle(-1);
                 else if (k >= Qt.Key_1 && k <= Qt.Key_9) { const g = root.filters[k - Qt.Key_1]; if (g) root.setFilter(g[0]); }
                 else if (k === Qt.Key_F) root.star(root.shown[shelf.currentIndex]);
+                else if (k === Qt.Key_C) root.cycleColour();
                 else if (k === Qt.Key_P) root.freeze();
                 ev.accepted = true;
             }
@@ -242,7 +258,28 @@ ShellRoot {
                         value: root.filter
                         onPicked: v => root.setFilter(v)
                     }
-                    Rectangle { width: 1; height: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; color: Theme.ink(0.2) }
+                    component Line: Rectangle { width: 1; height: Theme.px(16); anchors.verticalCenter: parent.verticalCenter; color: Theme.ink(0.2) }
+                    Line { visible: root.colours.length > 0 }
+                    Row { // rough colours: click one, click it again for all
+                        visible: root.colours.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.px(10)
+                        Repeater {
+                            model: root.colours
+                            Rectangle {
+                                id: dot
+                                required property var modelData
+                                readonly property bool chosen: root.colour === modelData[0]
+                                width: Theme.px(14); height: width; radius: width / 2
+                                color: modelData[1]
+                                opacity: chosen || !root.colour || over.containsMouse ? 1 : 0.45
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                Rectangle { anchors.fill: parent; anchors.margins: -Theme.px(3); radius: width / 2; color: "transparent"; border.color: Theme.ink(0.9); border.width: 1.5; visible: dot.chosen }
+                                MouseArea { id: over; anchors.fill: parent; anchors.margins: -Theme.px(5); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.setColour(dot.modelData[0]) }
+                            }
+                        }
+                    }
+                    Line {}
                     Toggle { // every live wallpaper stands still; P does the same
                         text: "Freeze"
                         on: root.frozen

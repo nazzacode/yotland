@@ -578,7 +578,9 @@ end
 for sel in pairs(gaps) do apply_gaps(sel) end
 for sel in pairs(room) do apply_gaps(sel) end
 function yotland_dock(on)
-  local sel = ws_sel(hl.get_active_workspace())
+  local ws = hl.get_active_workspace()
+  local sel = ws_sel(ws)
+  on = on and #(ws and hl.get_workspace_windows(ws.id) or {}) > 0 -- none there: it is out by itself, and goes when one opens
   if not sel or (room[sel] or false) == on then return end
   room[sel] = on or nil
   local f = io.open(room_path, "w")

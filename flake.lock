@@ -64,11 +64,11 @@
     "wallpick": {
       "flake": false,
       "locked": {
-        "lastModified": 1798171827,
-        "narHash": "sha256-pWvmC+V90GAYig79v6wrM/v2srMhfJLHggT7BZhdOws=",
+        "lastModified": 1798255447,
+        "narHash": "sha256-oQEKWJGKl9eKNs1UD5jsQZpFLCSMyoyuI+/qvpqYrRw=",
         "owner": "nazzacode",
         "repo": "wallpick",
-        "rev": "092ad980c83f29dbfde7372f6b753152d5ccc259",
+        "rev": "fb6c720e71caab2286932fa54b6e3388d4d22a1f",
         "type": "github"
       },
       "original": {

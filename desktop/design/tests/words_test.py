@@ -28,7 +28,7 @@ for w, screen in ((words + [9] * 4, 1536), (words[:-1] + [400], 1920), ([300] * 
 
 with tempfile.TemporaryDirectory() as h:
     bars = lambda *a: subprocess.run(["sh", str(D / "bin/bars"), *a], env={**os.environ, "XDG_STATE_HOME": h}, capture_output=True, text=True)
-    assert [bars("get", k).stdout.strip() for k in ("ws", "shade", "open", "ground", "signs")] == ["words", "fade", "strength", "fade", "on"]
+    assert [bars("get", k).stdout.strip() for k in ("ws", "shade", "open", "ground", "signs")] == ["words", "fade", "strength", "blur", "on"]
     for k, vs in {"ws": ("strip", "boxes", "outlines", "words"), "shade": ("none", "glass", "islands", "fade"), "open": ("line", "strength"), "ground": ("shelf", "blur", "none", "fade"), "signs": ("off", "on")}.items():
         for v in vs:
             assert bars("set", k, v).returncode == 0 and bars("get", k).stdout.strip() == v

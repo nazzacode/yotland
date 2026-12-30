@@ -27,7 +27,7 @@ patched // {
   # on the bottom layer, above the wallpaper the shell draws itself; `layer` in ~/.config/wallpick/config still wins
   # our own picker (desktop/wallpick) on its program; Backdrop.qml, which draws the stills, stays
   wallpick = (pkgs.callPackage "${wallpick}/package.nix" { inherit (held) quickshell; inherit neowall; }).overrideAttrs {
-    patches = [ ./patches/wallpick-fav.patch ];
+    patches = [ ./patches/wallpick-fav.patch ./patches/wallpick-groups.patch ];
     postPatch = ''
       substituteInPlace bin/wallpick --replace-fail '[layer]=background' '[layer]=bottom'
       find shell -name '*.qml' ! -name Backdrop.qml -delete
