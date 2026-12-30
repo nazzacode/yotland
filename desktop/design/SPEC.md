@@ -129,8 +129,8 @@ Computed from the shader's formula, not measured on a GPU.
 Solid light · clear · solid dark on one slider (control centre, and the OSD). P in -1..1 = DMS's light/dark (sign) + the glass level (size):
 `glass-level at P`, `glass-level pos`. No new state, so the Dark switch and M-S-t move P by themselves; M-A-↑ ↓ change the strength on the side
 you are on. The middle holds on (in at .04, out at .08) and light turns to dark on the way out. At rest there, the wallpaper picks the letters (bin/bar-ink).
-- The name "Glass" beside the line, pressed: from solid it glides (.9 s) to the glass you last had (`glass-last`), pressed again back to solid on the side it
-  came from; a press on the way turns it round, a hand on the line stops it. `GlassState.press()`, `dms-glass-press.patch`.
+- The name "Glass" beside the line, pressed: from solid it glides (.9 s) to the glass you last had, pressed again back to the solid you last had. `glass-last` keeps
+  P of both ("0.120 -1.000"), so white and a dark glass are one press apart; a press on the way turns it round, a hand on the line stops it. `GlassState.press()`, `dms-glass-press.patch`.
 - While a hand is on it only the shell turns. Apps follow once, 250 ms after it lets go: one theme run, one color-scheme write.
 - Strength of a tier = the larger of the line (0 · what the worst wallpaper needs · .96) and what its text needs on this wallpaper (Lc ≥ 60).
   So windows clear all the way on a dark picture in dark mode, and hold at a frost elsewhere. The terminal is solved for every wallpaper.
@@ -186,7 +186,7 @@ A setting shows only if it is called that, or for a hidden word in full. Tests: 
 Two panes in one window = `WindowBlur.gapY/gapHeight`; their corners go in steps, for Hyprland blurs the whole box when a region has too many rectangles.
 
 **Listening** (`dms-listen.patch`): the microphone is on from the moment the box is open until the first key, Esc or a minute of silence. Only sign: five
-small bars where the magnifying glass was, and nothing at the right; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.
+small bars where the magnifying glass was, nothing at the right, and under it only what is really found: no "Nothing found", and Ask waits .8 s after the last word; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.
 What a line means = `design/qml/spoken.js`, no AI: "open Linear for me" → Linear, "log me out" → Log out, "good night" → Lock; none of these goes to `bin/ask`.
 Said and clear → done .8 s after the last word. Log out, Restart and Power off are only chosen: Enter does them. Overheard talk is searched, never sent;
 a question is. Off: `listen off` or the settings. Tests: `tests/spoken_test.js`, `bin/tests/listen_test.py`, `nix build .#checks.x86_64-linux.listen`.

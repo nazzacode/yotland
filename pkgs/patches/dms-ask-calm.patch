@@ -108,7 +108,20 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
      readonly property real cardGap: Math.round(Tokens.pad * 1.2)
      readonly property real below: allApps.height + resultsContainer.height + reply.height + actionPanel.height // the card's height, 0 = only the field
      readonly property real _searchAreaH: _searchBarH
-@@ -266,6 +271,8 @@
+@@ -130,7 +135,11 @@
+     readonly property var _resultRows: _buildRows()
+     readonly property real _resultsContentH: _resultRows.length > 0 ? _resultRows.length * _rowH + resultsList.inset * 2 : _statusH
+     readonly property bool _onlyAsk: deed ? !_switchRow : asking && reply.open && _resultRows.length === 1 && root.controller.selectedItem?.id === "desk:ask" // the card says it
+-    readonly property real _resultsH: _onlyAsk ? 0 : _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
++    // while you speak: only what is really found. Half a sentence finds nothing, and to ask is offered once it is whole
++    readonly property bool _half: Listening.on && settled.running
++    readonly property bool _found: _resultRows.some(r => r.item && r.item.id !== "desk:ask")
++    readonly property bool _quiet: Listening.on && !_found && (_half || _resultRows.length === 0)
++    readonly property real _resultsH: _onlyAsk || _quiet ? 0 : _hasQuery ? Math.min(_resultsContentH, _maxResultsH) : 0
+     readonly property int _fastDuration: 90
+     readonly property int _resizeDuration: Theme.expressiveDurations.fast
+     readonly property bool _blurActive: Theme.blurForegroundLayers || Theme.transparentBlurLayers
+@@ -266,6 +275,8 @@
      function _handleKey(event) {
          if (![Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Meta, Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_CapsLock].includes(event.key) && !(event.modifiers & Qt.MetaModifier))
              _typed();
@@ -117,7 +130,7 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
          _tellKey(event);
          if (_appsKey(event)) {
              event.accepted = true;
-@@ -504,7 +511,7 @@
+@@ -504,7 +515,7 @@
  
              Rectangle {
                  id: leadingWell
@@ -126,7 +139,7 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
                  height: width
                  anchors.left: parent.left
                  anchors.leftMargin: Tokens.pad * 2
-@@ -513,9 +520,21 @@
+@@ -513,9 +524,21 @@
  
                  DankIcon {
                      anchors.centerIn: parent
@@ -150,7 +163,7 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
                  }
              }
  
-@@ -581,7 +600,7 @@
+@@ -581,7 +604,7 @@
  
                  DankIcon { // all apps: the way Down opens them
                      anchors.verticalCenter: parent.verticalCenter
@@ -159,7 +172,7 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
                      name: root.showApps ? "expand_less" : "expand_more"
                      size: Tokens.icon
                      color: signArea.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText
-@@ -612,24 +631,14 @@
+@@ -612,24 +635,14 @@
                  }
              }
  
@@ -187,7 +200,7 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
                  placeholderColor: Theme.surfaceVariantText
                  hidePlaceholderOnFocus: false
                  backgroundColor: "transparent"
-@@ -642,9 +651,9 @@
+@@ -642,9 +655,9 @@
                          root._typed();
                      root.said = root._hearing;
                      root.line = Spoken.read(text, root._names, root.said);
@@ -200,6 +213,15 @@ diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quic
                      AskService.mute = ["open", "leave", "wait"].includes(root.line.kind) || Sum.looks(text);
                      AskService.hear(root.line.ask || root.line.kind === "open" && !root.line.name ? text : ""); // "start the music" opens nothing
                      if (root.suspendSearchUpdates)
+@@ -714,7 +727,7 @@
+         id: reply
+         anchors.top: resultsContainer.bottom
+         width: parent.width
+-        preview: root.asking && !(root.deed && root._switchRow)
++        preview: root.asking && (root.deed || !root._half) && !(root.deed && root._switchRow)
+         most: (root.parentModal?.screenHeight ?? 900) * 0.45
+         onRun: root._ask()
+         onDone: root.parentModal?.hide()
 diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
 --- a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
 +++ b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml

@@ -1,8 +1,8 @@
-The name "Glass" in the control centre: pressed, everything glides from solid to the glass you had (glass-last); pressed again, back to solid on the same side. It jumped to the default before. SPEC.md § Glass.
+The name "Glass" in the control centre: pressed, everything glides from the solid to the glass you had, across the middle if it was on the other side; pressed again, back (glass-last keeps both). It jumped to the default before. SPEC.md § Glass.
 diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 --- a/quickshell/Common/GlassState.qml
 +++ b/quickshell/Common/GlassState.qml
-@@ -40,6 +40,11 @@
+@@ -40,8 +40,13 @@
      // v -1..1. The middle holds on a little: in at .04, out at .08. Light turns to dark on the way out, so a hand that shakes there
      // turns nothing; at rest there the wallpaper picks the letters. step: wheel, no hold
      function move(v, step) {
@@ -12,30 +12,27 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +                held = false;
 +        }
          v = Math.max(-1, Math.min(1, v));
-         const middle = Math.abs(v) < (step ? 0.02 : level === 0 ? 0.08 : 0.04);
+-        const middle = Math.abs(v) < (step ? 0.02 : level === 0 ? 0.08 : 0.04);
++        const middle = Math.abs(v) < (own ? 0.005 : step ? 0.02 : level === 0 ? 0.08 : 0.04);
          if (!middle)
-@@ -51,6 +56,54 @@
+             turn(v < 0);
+         level = wanted = middle ? 0 : Math.abs(v);
+@@ -51,6 +56,65 @@
          if (!held)
              rest.restart();
      }
-+    // the name in the control centre, pressed: from solid to the glass you had, pressed again back to solid, on the side you came from
++    // the name in the control centre, pressed: from the solid you had to the glass you had and back, each on its own side of the line
 +    readonly property bool solid: Math.abs(p) >= 0.95
-+    property real last: 0.5 // the level of that glass, kept in glass-last
-+    property int side: 0 // of the solid it came from; clear glass may have changed the letters since
++    property real glassAt: NaN // p of both, kept in glass-last: "0.120 -1.000"
++    property real solidAt: NaN
 +    property bool own: false
 +    property real at: 0
 +    function press() {
-+        const toGlass = glider.running ? !glider.toGlass : solid;
-+        if (toGlass) {
-+            if (!glider.running)
-+                side = light ? -1 : 1;
-+        } else if (!glider.running && level > 0 || side === 0) {
-+            side = light ? -1 : 1;
-+        }
++        const toGlass = glider.running ? !glider.toGlass : solid, side = light ? -1 : 1;
 +        glider.stop();
 +        glider.toGlass = toGlass;
 +        glider.from = p;
-+        glider.to = side * (toGlass ? last : 1);
++        glider.to = toGlass ? (isNaN(glassAt) ? side * 0.5 : glassAt) : isNaN(solidAt) ? side : solidAt;
 +        held = true;
 +        glider.start();
 +    }
@@ -58,37 +55,34 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +            g.held = false;
 +        }
 +    }
-+    function keep() { // at rest: this is the glass to come back to
-+        if (solid || Math.abs(last - level) < 0.005)
++    onPChanged: settled.restart()
++    Timer { id: settled; interval: 500; onTriggered: g.held || g.from !== null ? restart() : g.keep() } // by hand, keys, a command or the Dark switch
++    function keep() { // at rest: this is the end to come back to
++        if (Math.abs((solid ? solidAt : glassAt) - p) < 0.005)
 +            return;
-+        last = level;
-+        lastFile.setText(level.toFixed(3) + "\n");
++        if (solid)
++            solidAt = p;
++        else
++            glassAt = p;
++        lastFile.setText([glassAt, solidAt].map(v => isNaN(v) ? "-" : v.toFixed(3)).join(" ") + "\n");
 +    }
-+    FileView { id: lastFile; path: g.dir + "glass-last"; printErrors: false; onLoaded: { const v = parseFloat(text()); if (v >= 0 && v < 0.95) g.last = v; } }
++    FileView {
++        id: lastFile
++        path: g.dir + "glass-last"
++        blockLoading: true
++        printErrors: false
++        onLoaded: {
++            const [glass, solid] = text().trim().split(" ").map(parseFloat);
++            if (Math.abs(glass) < 0.95)
++                g.glassAt = glass;
++            if (Math.abs(solid) >= 0.95 && Math.abs(solid) <= 1)
++                g.solidAt = solid;
++        }
++    }
 +
      function turn(toLight) {
          if (toLight === light)
              return;
-@@ -92,6 +145,7 @@
-             if (g.level === 0 && g.solved.zero)
-                 g.turn(g.solved.zero === "light");
-             g.follow();
-+            g.keep();
-         }
-     }
-     Process { id: run; stdinEnabled: true; command: [(Quickshell.env("YOTLAND_DIR") || "/etc/yotland/root") + "/bin/glass-level", "stream"]; onStarted: g.apply() }
-@@ -102,8 +156,10 @@
-         onFileChanged: reload()
-         onLoaded: {
-             const v = parseFloat(text());
--            if (!isNaN(v) && g.wanted < 0 && !run.running && !g.held)
-+            if (!isNaN(v) && g.wanted < 0 && !run.running && !g.held) {
-                 g.level = Math.max(0, Math.min(1, v));
-+                g.keep(); // set by keys or a command
-+            }
-         }
-     }
-     FileView {
 diff -ruN a/quickshell/Modules/ControlCenter/ControlCenterContent.qml b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
 --- a/quickshell/Modules/ControlCenter/ControlCenterContent.qml
 +++ b/quickshell/Modules/ControlCenter/ControlCenterContent.qml
