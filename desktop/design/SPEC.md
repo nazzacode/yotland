@@ -129,6 +129,8 @@ Computed from the shader's formula, not measured on a GPU.
 Solid light · clear · solid dark on one slider (control centre, and the OSD). P in -1..1 = DMS's light/dark (sign) + the glass level (size):
 `glass-level at P`, `glass-level pos`. No new state, so the Dark switch and M-S-t move P by themselves; M-A-↑ ↓ change the strength on the side
 you are on. The middle holds on (in at .04, out at .08) and light turns to dark on the way out. At rest there, the wallpaper picks the letters (bin/bar-ink).
+- The name "Glass" beside the line, pressed: from solid it glides (.9 s) to the glass you last had (`glass-last`), pressed again back to solid on the side it
+  came from; a press on the way turns it round, a hand on the line stops it. `GlassState.press()`, `dms-glass-press.patch`.
 - While a hand is on it only the shell turns. Apps follow once, 250 ms after it lets go: one theme run, one color-scheme write.
 - Strength of a tier = the larger of the line (0 · what the worst wallpaper needs · .96) and what its text needs on this wallpaper (Lc ≥ 60).
   So windows clear all the way on a dark picture in dark mode, and hold at a frost elsewhere. The terminal is solved for every wallpaper.

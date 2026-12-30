@@ -113,6 +113,8 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-command-bar.patch}
     # Super+D asks and does: a plain request, an answer, what was done and its Undo, a draft to send by hand (bin/ask plain | look | do)
     patch -d .. -p1 < ${./patches/dms-ask.patch}
+    # the name "Glass" in the control centre: pressed, solid glides to the glass you had, pressed again back
+    patch -d .. -p1 < ${./patches/dms-glass-press.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}
