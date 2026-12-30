@@ -177,7 +177,7 @@ Super+/. Keys 1.35 ×, words 1.15 × the body text: read from a step away. `arpe
 Opens as one quiet line. ↓, Tab or the small ⌄ in the box: every installed app under it, a to z, web apps too, in colour, icon over name, five across. The same
 key, ↑ from the first line or Esc: away again. Typing searches as always, and results keep their one-ink icons. `dms-apps.patch › AllApps.qml` (`across` 1 or 2 = lines).
 
-Large and few (`dms-command-bar.patch`): one field in letters × 1.55, apart from it a card with at most six rows, the name large, at the right what Enter does
+Large and few (`dms-command-bar.patch`): one field in letters × 1.74, apart from it a card with at most six rows, the name large, at the right what Enter does
 (Open, Run, Copy) or what it is (File, Folder, Setting). Beside programs, windows and the five ways to leave:
 - a sum: `design/qml/sum.js`, a reader of its own, never eval; + - × ÷ ^ % and brackets. Enter copies the answer. A date or a phone number is no sum.
 - files and folders from three letters on: `bin/find-files` (fd), only the home folder, never hidden ones. They come late and never move the row you chose.
@@ -185,17 +185,17 @@ Large and few (`dms-command-bar.patch`): one field in letters × 1.55, apart fro
 A setting shows only if it is called that, or for a hidden word in full. Tests: `tests/sum_test.js`, `bin/tests/find_files_test.py`.
 Two panes in one window = `WindowBlur.gapY/gapHeight`; their corners go in steps, for Hyprland blurs the whole box when a region has too many rectangles.
 
-**Listening** (`dms-listen.patch`): the microphone is on from the moment the box is open until the first key, Esc or a minute of silence. Only sign: a microphone
-where the magnifying glass was; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.
+**Listening** (`dms-listen.patch`): the microphone is on from the moment the box is open until the first key, Esc or a minute of silence. Only sign: five
+small bars where the magnifying glass was, and nothing at the right; the words come into the box itself. `bin/listen hear` records as the voice bar does, but only ever cancels: no paid clean-up.
 What a line means = `design/qml/spoken.js`, no AI: "open Linear for me" → Linear, "log me out" → Log out, "good night" → Lock; none of these goes to `bin/ask`.
 Said and clear → done .8 s after the last word. Log out, Restart and Power off are only chosen: Enter does them. Overheard talk is searched, never sent;
 a question is. Off: `listen off` or the settings. Tests: `tests/spoken_test.js`, `bin/tests/listen_test.py`, `nix build .#checks.x86_64-linux.listen`.
 
 **Asking** (`dms-ask.patch`, `bin/ask`): a plain request ("volume 20", "cue the music", "name this workspace web") is one row, Run; it needs no model and no key.
-What was done stands under the line with its Undo, an answer as plain text; go on typing and the talk goes on. Said, it does itself .8 s after the last word.
+The line stays in the box and what was done stands under it with its Undo; the next key begins a new line. An answer is plain text, and go on typing and the talk goes on. Said, it does itself .8 s after the last word.
 "light mode" keeps the row with the switch, and Enter goes to the side that was named. "Open in chat" takes a talk to the chat program. A message is a draft with
 Open in WhatsApp: nothing is ever sent. What it may do = `ACTIONS` in `bin/ask`, a fixed list, `PLAIN` the words for it; `think()` alone knows which model is asked.
-Without `yotland.ask.model` the plain ones are all there is. Heard: the wave in the box is `bin/loud`, it keeps nothing. Test: `tests/ask_test.py`.
+Without `yotland.ask.model` the plain ones are all there is. The picture behind is dimmed by .06, no more. Heard: the wave in the box is `bin/loud`, it keeps nothing. Test: `tests/ask_test.py`.
 
 ## Overview, Exposé
 As few words as work. Overview: key and name under each workspace, `/ find  r name  esc` at the bottom. Workspaces in use are large, the empty ones

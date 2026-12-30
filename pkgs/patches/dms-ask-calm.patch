@@ -1,0 +1,314 @@
+Super+D: an eighth larger, the picture behind stays bright, the voice level stands where the magnifying glass was and nothing at the right; a plain request stays in the box, under it only what it did. SPEC.md § Super+D.
+diff -ruN a/quickshell/Modals/DankLauncherV2/AskCard.qml b/quickshell/Modals/DankLauncherV2/AskCard.qml
+--- a/quickshell/Modals/DankLauncherV2/AskCard.qml
++++ b/quickshell/Modals/DankLauncherV2/AskCard.qml
+@@ -27,7 +27,7 @@
+         textFormat: Text.MarkdownText
+         lineHeight: 1.3
+         color: Ink.fg
+-        font.pixelSize: Math.round(Tokens.text * 1.15)
++        font.pixelSize: Math.round(Tokens.text * 1.29)
+         opacity: 0
+         Component.onCompleted: opacity = 1
+         Behavior on opacity { NumberAnimation { duration: 220 } }
+@@ -39,11 +39,11 @@
+         x: card.inset
+         y: card.inset
+         width: parent.width - x * 2
+-        height: Math.round(Tokens.text * 3.1)
++        height: Math.round(Tokens.text * 3.5)
+         radius: Tokens.inner
+         color: Theme.rowSelected
+-        DankIcon { id: sign; x: Tokens.pad * 2 - one.x; name: "auto_awesome"; size: Math.round(Tokens.icon * 1.4); anchors.verticalCenter: parent.verticalCenter }
+-        Label { anchors { left: sign.right; leftMargin: Tokens.pad * 1.4; right: enter.left; rightMargin: Tokens.pad; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; font.pixelSize: Math.round(Tokens.text * 1.25); text: AskService.would }
++        DankIcon { id: sign; x: Tokens.pad * 2 - one.x; name: "auto_awesome"; size: Math.round(Tokens.icon * 1.57); anchors.verticalCenter: parent.verticalCenter }
++        Label { anchors { left: sign.right; leftMargin: Tokens.pad * 1.4; right: enter.left; rightMargin: Tokens.pad; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; font.pixelSize: Math.round(Tokens.text * 1.4); text: AskService.would }
+         Label { id: enter; anchors { right: parent.right; rightMargin: Tokens.pad * 1.4; verticalCenter: parent.verticalCenter } text: "Run"; soft: true; font.pixelSize: Tokens.text }
+         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.run() }
+     }
+@@ -78,7 +78,7 @@
+                     readonly property var t: AskService.talk[index] ?? { q: "", did: [], draft: null, text: "" }
+                     width: all.width
+                     spacing: Tokens.pad * 0.75
+-                    Label { width: parent.width; text: turn.t.q; soft: true; topPadding: turn.index ? Tokens.pad / 2 : 0 }
++                    Label { visible: !turn.t.plain; width: parent.width; text: turn.t.q; soft: true; topPadding: turn.index ? Tokens.pad / 2 : 0 }
+                     Repeater {
+                         model: turn.t.did.length
+                         Row {
+@@ -88,11 +88,12 @@
+                             spacing: Tokens.pad
+                             opacity: d.gone ? 0.5 : 1
+                             DankIcon { name: did.d.gone ? "undo" : "check"; anchors.verticalCenter: parent.verticalCenter }
+-                            Label { text: did.d.text; font.strikeout: did.d.gone; anchors.verticalCenter: parent.verticalCenter }
++                            Label { text: did.d.text; font.pixelSize: Math.round(Tokens.text * 1.29); font.strikeout: did.d.gone; anchors.verticalCenter: parent.verticalCenter }
+                             Label {
+                                 visible: !!did.d.undo && !did.d.gone
+                                 text: "Undo"
+                                 soft: true
++                                font.pixelSize: Tokens.text
+                                 leftPadding: Tokens.pad / 2
+                                 anchors.verticalCenter: parent.verticalCenter
+                                 font.underline: over.containsMouse
+diff -ruN a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+--- a/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
++++ b/quickshell/Modals/DankLauncherV2/DankLauncherV2ModalSpotlight.qml
+@@ -58,7 +58,7 @@
+     }
+ 
+     // Fixed 680px width, centered horizontally (respecting frame insets)
+-    readonly property int modalWidth: Math.min(Math.round(Tokens.text * 34), screenWidth - 80)
++    readonly property int modalWidth: Math.min(Math.round(Tokens.text * 38), screenWidth - 80)
+     readonly property real modalX: {
+         const insetL = _frameEdgeInset("left");
+         const insetR = _frameEdgeInset("right");
+@@ -69,7 +69,7 @@
+     readonly property real modalY: {
+         const insetT = _frameEdgeInset("top");
+         const insetB = _frameEdgeInset("bottom");
+-        const searchBarH = Math.round(Tokens.text * 4.2);
++        const searchBarH = Math.round(Tokens.text * 4.7);
+         const usableH = Math.max(searchBarH, screenHeight - insetT - insetB);
+         const preferred = insetT + Math.max(0, usableH * 0.33 - searchBarH / 2);
+         const maxY = Math.max(insetT, screenHeight - insetB - 56);
+@@ -398,7 +398,7 @@
+             id: backgroundDarken
+             anchors.fill: parent
+             color: "black"
+-            opacity: contentVisible && root.useBackgroundDarken ? 0.5 : 0
++            opacity: contentVisible && root.useBackgroundDarken ? 0.06 : 0 // a breath: the picture stays
+             visible: (spotlightOpen || isClosing) && (root.useBackgroundDarken || opacity > 0)
+             z: -3
+ 
+diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+--- a/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightLauncherContent.qml
+@@ -108,16 +108,21 @@
+         else
+             root.controller.executeSelected();
+     }
+-    function _ask() { // from here on it is a talk, the box empty for the next line
+-        AskService.go(searchInput.text);
++    property bool _kept: false // a plain request stands in the box while what it did stands under it; the next key begins a new line
++    function _ask() { // a plain one is done; of anything else a talk begins, the box empty for the next line
++        const text = searchInput.text, before = AskService.talk[AskService.talk.length - 1], plain = deed || _kept && before?.q === text.trim();
++        AskService.go(text, plain);
++        settled.stop();
+         Listening.stop();
+-        searchInput.text = "";
++        if (!plain)
++            searchInput.text = "";
+         root._focusSearch();
++        _kept = plain;
+     }
+ 
+     readonly property bool _hasQuery: root.showResultsWithoutQuery || (searchInput.text.length > 0 && line.kind !== "wait" && (!AskService.talking || ["open", "leave"].includes(line.kind)))
+     // large and few: one field, and under it, apart, a card with what it found
+-    readonly property real _searchBarH: Math.round(Tokens.text * 4.2)
++    readonly property real _searchBarH: Math.round(Tokens.text * 4.7)
+     readonly property real cardGap: Math.round(Tokens.pad * 1.2)
+     readonly property real below: allApps.height + resultsContainer.height + reply.height + actionPanel.height // the card's height, 0 = only the field
+     readonly property real _searchAreaH: _searchBarH
+@@ -266,6 +271,8 @@
+     function _handleKey(event) {
+         if (![Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Meta, Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_CapsLock].includes(event.key) && !(event.modifiers & Qt.MetaModifier))
+             _typed();
++        if (_kept && (event.key === Qt.Key_Backspace || event.text >= " ") && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
++            searchInput.text = "";
+         _tellKey(event);
+         if (_appsKey(event)) {
+             event.accepted = true;
+@@ -504,7 +511,7 @@
+ 
+             Rectangle {
+                 id: leadingWell
+-                width: Math.round(Tokens.icon * 1.4)
++                width: Math.round(Tokens.icon * 1.57)
+                 height: width
+                 anchors.left: parent.left
+                 anchors.leftMargin: Tokens.pad * 2
+@@ -513,9 +520,21 @@
+ 
+                 DankIcon {
+                     anchors.centerIn: parent
+-                    name: Listening.on ? "mic" : root.controller.activePluginId ? "extension" : root.controller.searchMode === "files" ? "folder" : "search"
++                    visible: !Listening.on
++                    name: root.controller.activePluginId ? "extension" : root.controller.searchMode === "files" ? "folder" : "search"
+                     size: leadingWell.width
+-                    color: Listening.on ? Theme.surfaceText : Theme.surfaceVariantText
++                    color: Theme.surfaceVariantText
++                }
++                Ds.Wave { // you are heard: small, where the sign was
++                    id: heard
++                    visible: Listening.on
++                    active: visible
++                    level: loud.level
++                    bars: 5
++                    gap: 2
++                    height: Math.round(parent.height * 0.8)
++                    anchors.centerIn: parent
++                    Ds.Level { id: loud; active: heard.visible }
+                 }
+             }
+ 
+@@ -581,7 +600,7 @@
+ 
+                 DankIcon { // all apps: the way Down opens them
+                     anchors.verticalCenter: parent.verticalCenter
+-                    visible: root.mayShowApps
++                    visible: root.mayShowApps && !Listening.on
+                     name: root.showApps ? "expand_less" : "expand_more"
+                     size: Tokens.icon
+                     color: signArea.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText
+@@ -612,24 +631,14 @@
+                 }
+             }
+ 
+-            Ds.Wave { // you are heard
+-                id: heard
+-                visible: Listening.on
+-                active: visible
+-                level: loud.level
+-                bars: 22
+-                anchors { right: rightControls.left; rightMargin: Tokens.pad / 2; verticalCenter: parent.verticalCenter }
+-                Ds.Level { id: loud; active: heard.visible }
+-            }
+-
+             DankTextField {
+                 id: searchInput
+                 anchors.left: leadingWell.right
+-                anchors.right: heard.visible ? heard.left : rightControls.left
++                anchors.right: rightControls.left
+                 anchors.top: parent.top
+                 anchors.bottom: parent.bottom
+-                font.pixelSize: Math.round(Tokens.text * 1.55)
+-                placeholderText: AskService.talking && AskService.able ? "Go on" : Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
++                font.pixelSize: Math.round(Tokens.text * 1.74)
++                placeholderText: AskService.worded ? "Go on" : Listening.on ? "Say it, or type" : AskService.able ? "Open, find or ask" : "Open or find"
+                 placeholderColor: Theme.surfaceVariantText
+                 hidePlaceholderOnFocus: false
+                 backgroundColor: "transparent"
+@@ -642,9 +651,9 @@
+                         root._typed();
+                     root.said = root._hearing;
+                     root.line = Spoken.read(text, root._names, root.said);
+-                    root._entered = false;
+-                    if (text && AskService.talking && !AskService.able && !AskService.busy)
+-                        AskService.leave(); // no model, no talk: the next line is a new one
++                    root._entered = root._kept = false;
++                    if (AskService.talking && !AskService.worded && !AskService.busy)
++                        AskService.leave(); // only deeds, no talk: the next line is a new one
+                     AskService.mute = ["open", "leave", "wait"].includes(root.line.kind) || Sum.looks(text);
+                     AskService.hear(root.line.ask || root.line.kind === "open" && !root.line.name ? text : ""); // "start the music" opens nothing
+                     if (root.suspendSearchUpdates)
+diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+--- a/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightResultRow.qml
+@@ -76,8 +76,8 @@
+     }
+ 
+     width: parent?.width ?? 200
+-    readonly property real big: Math.round(Tokens.icon * 1.4) // the field's icon is as large and stands above
+-    height: Math.round(Tokens.text * 3.1)
++    readonly property real big: Math.round(Tokens.icon * 1.57) // the field's icon is as large and stands above
++    height: Math.round(Tokens.text * 3.5)
+     radius: Tokens.inner
+     color: root.isSelected ? Theme.rowSelected : root.isHovered ? Theme.rowHover : Theme.withAlpha(Theme.rowHover, 0)
+ 
+@@ -162,7 +162,7 @@
+         anchors.verticalCenter: parent.verticalCenter
+         width: metaRow.x - x - Tokens.pad
+         text: root.item?.name ?? ""
+-        font.pixelSize: Math.round(Tokens.text * 1.25)
++        font.pixelSize: Math.round(Tokens.text * 1.4)
+         color: Theme.surfaceText
+         maximumLineCount: 1
+         elide: Text.ElideRight
+diff -ruN a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
+--- a/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
++++ b/quickshell/Modals/DankLauncherV2/SpotlightResultsList.qml
+@@ -14,7 +14,7 @@
+     property bool hasQuery: false
+     property var rows: []
+     readonly property real inset: Math.round(Tokens.pad * 0.6)
+-    readonly property int rowHeight: Math.round(Tokens.text * 3.1)
++    readonly property int rowHeight: Math.round(Tokens.text * 3.5)
+ 
+     signal itemRightClicked(int index, var item, real mouseX, real mouseY)
+ 
+@@ -114,10 +114,10 @@
+         visible: root.hasQuery && root.rows.length === 0
+ 
+         StyledText {
+-            x: Tokens.pad * 2 + Math.round(Tokens.icon * 1.4) + Tokens.pad * 1.4
++            x: Tokens.pad * 2 + Math.round(Tokens.icon * 1.57) + Tokens.pad * 1.4
+             anchors.verticalCenter: parent.verticalCenter
+             text: root.controller?.isSearching || root.controller?.isFileSearching ? "…" : "Nothing found"
+-            font.pixelSize: Math.round(Tokens.text * 1.25)
++            font.pixelSize: Math.round(Tokens.text * 1.4)
+             color: Theme.surfaceVariantText
+         }
+     }
+diff -ruN a/quickshell/Services/AskService.qml b/quickshell/Services/AskService.qml
+--- a/quickshell/Services/AskService.qml
++++ b/quickshell/Services/AskService.qml
+@@ -14,11 +14,12 @@
+     property string question: ""
+     property string answer: ""
+     property string would: "" // what Enter does with this line
+-    property var talk: [] // after Enter: [{ q, did: [{ text, undo, gone }], draft: { text, to, app } | null, text }]
++    property var talk: [] // after Enter: [{ q, plain, did: [{ text, undo, gone }], draft: { text, to, app } | null, text }]
+     readonly property bool talking: talk.length > 0
+-    readonly property bool worded: talk.some(t => t.text || t.draft) // more than deeds: something to go on about
+-    readonly property bool busy: run.running || peek.running && peek.how === "look"
++    readonly property bool worded: talk.some(t => !t.plain && (t.text || t.draft)) // more than deeds: something to go on about
++    readonly property bool busy: doing || peek.running && peek.how === "look"
+     readonly property bool guessing: quick.running || peek.next === "plain" || peek.running && peek.how === "plain" && !peek.settled // is it a plain request? A moment
++    property bool doing: false // Enter was pressed and it is not done; run.running says so only a moment later
+     property bool away: false // the box closed: tell it when done
+     readonly property bool able: extras.text().trim().split(" ").includes("ask") // yotland.ask.model is set
+     property bool mute: false // the line in the box is a command ("open Linear for me"): nothing to ask
+@@ -48,14 +49,15 @@
+             quick.triggered();
+         }
+     }
+-    function go(q) {
++    function go(q, plain) {
+         q = q.trim();
+-        if (!q || run.running)
++        if (!q || doing)
+             return;
+         forget();
+-        talk = talk.concat([{ q: q, did: [], draft: null, text: "" }]);
++        talk = (plain && !worded ? [] : talk).concat([{ q: q, plain: !!plain, did: [], draft: null, text: "" }]);
+         run.what = text(lines());
+         run.stdinEnabled = true;
++        doing = true;
+         run.running = true;
+     }
+     function text(list) { return list.map(l => JSON.stringify(l)).join("\n") + "\n"; }
+@@ -63,7 +65,7 @@
+         const out = [];
+         talk.forEach((t, i) => {
+             out.push({ role: "user", text: t.q });
+-            if (i < talk.length - 1 || !run.running && (t.did.length || t.draft || t.text))
++            if (i < talk.length - 1 || !doing && (t.did.length || t.draft || t.text))
+                 out.push({ role: "assistant", text: [t.did.map(d => d.text + (d.gone ? " (undone)" : "")).join(". "), t.draft ? "Draft: " + t.draft.text : "", t.text].filter(x => x).join("\n") || "Done." });
+         });
+         return out;
+@@ -89,7 +91,7 @@
+     }
+     function leave() { // the box is shut
+         forget();
+-        if (run.running)
++        if (doing)
+             away = true;
+         else
+             talk = [];
+@@ -171,6 +173,7 @@
+             }
+         }
+         onExited: {
++            root.doing = false;
+             if (!root.away)
+                 return;
+             root.away = false;
