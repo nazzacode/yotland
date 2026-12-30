@@ -19,7 +19,7 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
          if (!own && glider.running) { // a hand, the wheel: they win
              glider.stop();
              if (step)
-@@ -63,14 +66,65 @@
+@@ -63,14 +66,84 @@
      property bool own: false
      property real at: 0
      function press() {
@@ -32,7 +32,8 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +        const still = SettingsData.animationSpeed === SettingsData.AnimationSpeed.None;
 +        if (held || still || IdleService.isShellLocked)
 +            return glide();
-+        behind = 0;
++        behind = clean = 0;
++        ready = [];
 +        turned = false;
 +        wiping = true; // Modules/GlassWipe.qml lays the stills down and says covered()
 +        patience.restart();
@@ -51,7 +52,9 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +    property bool sweeping: false
 +    property bool turned: false
 +    property int behind: 0 // screens with their still
-+    readonly property int sweep: 700
++    readonly property int sweep: 800
++    property var ready: [] // screens that can draw again
++    property int clean: 0
 +    function covered() {
 +        if (++behind >= Quickshell.screens.length)
 +            under();
@@ -63,6 +66,22 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +        jump();
 +        wait.restart();
 +    }
++    function free(screen) {
++        if (sweeping || ready.includes(screen))
++            return;
++        ready.push(screen);
++        if (ready.length >= behind)
++            go();
++    }
++    function go() {
++        wait.stop();
++        sweeping = true;
++        over.restart();
++    }
++    function gone() {
++        if (++clean >= behind)
++            uncover(false);
++    }
 +    function jump() { // straight there, and the apps with it: nobody sees it
 +        turned = true;
 +        carry(goal);
@@ -72,8 +91,8 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +        follow();
 +        turning.stop();
 +    }
-+    function uncover(go) {
-+        if (go && !turned)
++    function uncover(there) {
++        if (there && !turned)
 +            jump();
 +        patience.stop();
 +        wait.stop();
@@ -81,11 +100,29 @@ diff -ruN a/quickshell/Common/GlassState.qml b/quickshell/Common/GlassState.qml
 +        wiping = sweeping = false;
 +    }
 +    Timer { id: patience; interval: 450; onTriggered: { if (g.behind > 0) return g.under(); g.uncover(false); g.glide(); } } // no still came
-+    Timer { id: wait; interval: 350; onTriggered: { g.sweeping = true; over.restart(); } } // windows and pages have turned by now
-+    Timer { id: over; interval: g.sweep + 50; onTriggered: g.uncover(false) }
++    Timer { id: wait; interval: 800; onTriggered: g.go() } // still busy: go all the same
++    Timer { id: over; interval: 4000; onTriggered: g.uncover(false) } // a screen that draws nothing
      function carry(v) {
          own = true;
          move(v);
+@@ -91,7 +164,7 @@
+         }
+     }
+     onPChanged: settled.restart()
+-    Timer { id: settled; interval: 500; onTriggered: g.held || g.from !== null ? restart() : g.keep() } // by hand, keys, a command or the Dark switch
++    Timer { id: settled; interval: 500; onTriggered: g.held || g.wiping || g.from !== null ? restart() : g.keep() } // by hand, keys, a command or the Dark switch
+     function keep() { // at rest: this is the end to come back to
+         if (Math.abs((solid ? solidAt : glassAt) - p) < 0.005)
+             return;
+@@ -148,7 +221,7 @@
+     Timer { id: later; interval: 16; onTriggered: g.apply() }
+     Timer { id: cross; interval: 90; onTriggered: g.follow() }
+     Timer { id: turning; interval: 350; onTriggered: g.apply() } // the apps have the other side's colours by now
+-    Timer { id: done; interval: 1000; onTriggered: { if (g.held) restart(); else run.running = false; } }
++    Timer { id: done; interval: 1000; onTriggered: { if (g.held || g.wiping) restart(); else run.running = false; } }
+     Timer {
+         id: rest
+         interval: 250
 diff -ruN a/quickshell/DMSShell.qml b/quickshell/DMSShell.qml
 --- a/quickshell/DMSShell.qml
 +++ b/quickshell/DMSShell.qml
@@ -101,22 +138,25 @@ diff -ruN a/quickshell/DMSShell.qml b/quickshell/DMSShell.qml
 diff -ruN a/quickshell/Modules/GlassWipe.qml b/quickshell/Modules/GlassWipe.qml
 --- a/quickshell/Modules/GlassWipe.qml
 +++ b/quickshell/Modules/GlassWipe.qml
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,119 @@
 +import QtQuick
 +import Quickshell
 +import Quickshell.Wayland
 +import qs.Common
 +
 +// Yotland: the name "Glass", pressed: light goes across every screen once. A still of the screen lies on top while everything under it turns,
-+// then it is wiped away from the left. When: GlassState.press(). It takes no input and is gone when it is over
++// then it is wiped away from the left. When: GlassState.press(). It takes no input and is gone when it is over.
++// Its clock is the pictures that really reached the screen, one step each: a late one holds the edge up and never makes it jump
 +Variants {
 +    model: GlassState.wiping ? Quickshell.screens : []
 +
 +    delegate: PanelWindow {
 +        id: win
 +        required property var modelData
-+        readonly property bool sweeping: GlassState.sweeping
-+        readonly property real soft: 60 / Math.max(1, width) // half of the edge
++        readonly property bool turned: GlassState.turned
++        readonly property int soft: 120 // width of the edge
++        property real t: 0 // 0..1 of the way
++        readonly property real edge: Math.round((width + soft) * (1 - Math.cos(Math.PI * t)) / 2) - soft // left end of the soft part, from just outside
 +
 +        screen: modelData
 +        color: "transparent"
@@ -127,49 +167,86 @@ diff -ruN a/quickshell/Modules/GlassWipe.qml b/quickshell/Modules/GlassWipe.qml
 +        WlrLayershell.exclusionMode: ExclusionMode.Ignore
 +        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 +
-+        // both on the drawing thread: they go on evenly while the shell itself still changes its colours
-+        onSweepingChanged: if (sweeping) {
-+            across.start();
-+            ride.start();
++        property int shown: 0
++        property int calm: 0 // pictures in a row that came in time
++        property real last: 0
++        property real since: 0
++        property real beat: 16.7 // ms from one picture to the next
++        onTurnedChanged: if (turned) {
++            since = last = Date.now();
++            again();
++        }
++        function again() { still.Window.window?.update(); }
++        function frame() {
++            const now = Date.now(), ms = now - last;
++            last = now;
++            if (!still.hasContent || t === 1)
++                return;
++            if (!turned) {
++                if (++shown === 2)
++                    return GlassState.covered();
++                if (shown > 2)
++                    return;
++            } else if (GlassState.sweeping) {
++                t = Math.min(1, t + beat / GlassState.sweep);
++                if (t === 1)
++                    return GlassState.gone();
++            } else {
++                calm = ms < 20 ? calm + 1 : 0;
++                if (ms > 2 && ms < 40)
++                    beat = Math.min(20, beat * 0.8 + ms * 0.2);
++                if (calm >= 4 && now - since >= 350) // windows and pages have turned, and there is time to draw again
++                    GlassState.free(win.modelData.name);
++            }
++            again();
++        }
++        Connections {
++            target: still.Window.window
++            function onFrameSwapped() { win.frame(); }
 +        }
 +
-+        ScreencopyView {
-+            id: still
-+            anchors.fill: parent
-+            captureSource: win.modelData
-+            live: false
-+            paintCursor: false
-+            onHasContentChanged: if (hasContent) drawn.start()
++        Item { // what is still to go: a cut, no mask
++            x: win.edge + win.soft
++            width: Math.max(0, parent.width - x)
++            height: parent.height
++            clip: true
++            ScreencopyView {
++                id: still
++                x: -parent.x
++                width: win.width
++                height: win.height
++                captureSource: win.modelData
++                live: false
++                paintCursor: false
++            }
 +        }
-+        Timer { id: drawn; interval: 34; onTriggered: GlassState.covered() } // two pictures later it is on the screen
-+        ShaderEffectSource { id: before; sourceItem: still; hideSource: true; visible: false }
++        ShaderEffectSource { id: strip; sourceItem: still; sourceRect: Qt.rect(win.edge, 0, win.soft, win.height); visible: false }
 +        ShaderEffectSource { id: nothing; sourceItem: Item { width: 1; height: 1 } visible: false }
-+        ShaderEffect {
-+            id: wipe
-+            anchors.fill: parent
-+            visible: still.hasContent
-+            property variant source1: before
++        ShaderEffect { // only its edge is soft: the shader for wallpapers, held half way
++            x: win.edge
++            width: win.soft
++            height: win.height
++            visible: GlassState.sweeping
++            property variant source1: strip
 +            property variant source2: nothing
-+            property real progress: 0
++            property real progress: 0.5
 +            property real direction: 1
-+            property real smoothness: Math.sqrt(Math.max(0, win.soft - 0.001) / 0.499) // as the shader reads it
++            property real smoothness: 1
 +            property real fillMode: 0
 +            property vector4d fillColor: Qt.vector4d(0, 0, 0, 0)
-+            property real imageWidth1: win.width
-+            property real imageHeight1: win.height
-+            property real imageWidth2: win.width
-+            property real imageHeight2: win.height
-+            property real screenWidth: win.width
-+            property real screenHeight: win.height
++            property real imageWidth1: width
++            property real imageHeight1: height
++            property real imageWidth2: width
++            property real imageHeight2: height
++            property real screenWidth: width
++            property real screenHeight: height
 +            fragmentShader: Qt.resolvedUrl("../Shaders/qsb/wp_wipe.frag.qsb")
-+            UniformAnimator { id: across; target: wipe; uniform: "progress"; from: 0; to: 1; duration: GlassState.sweep; easing.type: Easing.InOutQuad }
 +        }
-+        Rectangle { // the light on the edge
-+            id: glint
-+            width: 120
-+            height: parent.height
-+            x: -width * 1.5
-+            visible: win.sweeping
++        Rectangle { // the light on it
++            x: win.edge
++            width: win.soft
++            height: win.height
++            visible: GlassState.sweeping
 +            gradient: Gradient {
 +                orientation: Gradient.Horizontal
 +                GradientStop { position: 0; color: "transparent" }
@@ -178,7 +255,6 @@ diff -ruN a/quickshell/Modules/GlassWipe.qml b/quickshell/Modules/GlassWipe.qml
 +                GradientStop { position: 0.54; color: Qt.rgba(1, 1, 1, 0.05) }
 +                GradientStop { position: 1; color: "transparent" }
 +            }
-+            XAnimator { id: ride; target: glint; from: -120; to: win.width; duration: GlassState.sweep; easing.type: Easing.InOutQuad }
 +        }
 +    }
 +}

@@ -131,8 +131,9 @@ Solid light · clear · solid dark on one slider (control centre, and the OSD). 
 you are on. The middle holds on (in at .04, out at .08) and light turns to dark on the way out. At rest there, the wallpaper picks the letters (bin/bar-ink).
 - The name "Glass" beside the line, pressed: from solid it glides (.9 s) to the glass you last had, pressed again back to the solid you last had. `glass-last` keeps
   P of both ("0.120 -1.000"), so white and a dark glass are one press apart; a press on the way turns it round, a hand on the line stops it. `GlassState.press()`, `dms-glass-press.patch`.
-- That press is seen as a wipe: a still of each screen lies on top (`Modules/GlassWipe.qml`), the level and the apps go straight to the end under it, .35 s
-  later the still is wiped away from the left in .7 s, edge 120 px, a faint line of light on it. Pressed meanwhile, it is over at once. The glide stays for: no
+- That press is seen as a wipe: a still of each screen lies on top (`Modules/GlassWipe.qml`), the level and the apps go straight to the end under it,
+  and once there is time to draw again (four pictures in a row under 20 ms, .35 to .8 s after) the still is cut away from the left in .8 s, its edge soft over 120 px
+  with a faint line of light. Its clock is the pictures that reached the screen, one step each: a late one holds it up, it never jumps. Pressed meanwhile, it is over at once. The glide stays for: no
   still within .45 s, a locked screen, animations off. `dms-glass-wipe.patch`.
 - While a hand is on it only the shell turns. Apps follow once, 250 ms after it lets go: one theme run, one color-scheme write.
 - Strength of a tier = the larger of the line (0 · what the worst wallpaper needs · .96) and what its text needs on this wallpaper (Lc ≥ 60).
