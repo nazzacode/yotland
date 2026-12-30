@@ -6,10 +6,10 @@
    Letters: small 13, text 15, label 16.5, title 19, and above that each step 1.25 times the one before. Two weights, 400 and 500. Corners 8, inside a card 5. */
 :root{color-scheme:dark;--u:calc(1rem/15);--small:.8667rem;--label:1.1rem;--title:1.25rem;--h2:1.5625rem;--h1:1.953rem;--big:2.441rem;--r:calc(8*var(--u));--in:calc(5*var(--u));--pad:calc(8*var(--u));--gap:calc(12*var(--u));
  --sky:#f2f2f5;--ink:#e4e5e9;--dim:#c3c4c9;--base:28 28 30;--hover:rgb(255 255 255/.05);--up:rgb(255 255 255/.10);--press:rgb(255 255 255/.16);--line:rgb(255 255 255/.12);--on:rgb(242 242 245/.88);
- --fill:rgb(var(--base)/.62);--glass:blur(28px) saturate(1.15) brightness(.82);--mono:"JetBrains Mono",ui-monospace,monospace;--wide:min(80rem,100vw - 2rem);--text:min(52rem,100vw - 2rem)}
+ --fill:rgb(var(--base)/.62);--glass:blur(28px) saturate(1.15) brightness(.82);--mono:"JetBrains Mono",ui-monospace,monospace;--wide:min(90rem,100vw - 2rem);--text:min(52rem,100vw - 2rem)}
 *{box-sizing:border-box;min-width:0;margin:0}
 [hidden]{display:none!important}
-html{font-size:clamp(17px,10.6px + .44vw,26px);background:#4b4560;scroll-padding-top:5rem;-webkit-text-size-adjust:100%}
+html{font-size:clamp(16px,10.6px + .335vw,23px);background:#4b4560;scroll-padding-top:5rem;-webkit-text-size-adjust:100%}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{color:var(--ink);font:1rem/1.5 "Radio Canada",system-ui,sans-serif;overflow-x:clip}
 a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px;text-decoration-color:rgb(255 255 255/.45)}a:hover{text-decoration-color:currentColor}
@@ -25,8 +25,8 @@ h1,h2,h3{font-weight:500;line-height:1.15;letter-spacing:-.012em;text-wrap:balan
 
 /* the wallpapers: all fixed, the one of the section in view is opaque */
 .grounds,.grounds>*{position:fixed;inset:0;width:100%;height:100lvh;object-fit:cover;z-index:-1}
-.grounds>*{opacity:0;transition:opacity 1.6s ease;z-index:auto}.grounds>.on{opacity:1}
-.grounds::after{content:"";position:absolute;inset:0;background:rgb(22 18 34/.38)}body:has(.list1,.me1) .grounds::after{background:rgb(22 18 34/.62)}
+.grounds>[data-name=open-sea]{height:114lvh}.grounds>*{opacity:0;transition:opacity 1.6s ease;z-index:auto}.grounds>.on{opacity:1}
+.grounds::after{content:"";position:absolute;inset:0;background:rgb(22 18 34/var(--veil,.14))}body:has(.list1,.me1) .grounds::after{background:rgb(22 18 34/.42)}
 
 /* the bar: one wide strip of the desktop's glass that stays with you; the foot of the page is the same strip */
 /* the desktop's own workspace bar: words, a line under the open one, no boxes; the pointer shows the cell.
