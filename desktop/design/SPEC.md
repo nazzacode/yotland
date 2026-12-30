@@ -243,7 +243,7 @@ since the compositor's blur can only end in a line (a moving wallpaper blurs as 
 Never a shade round an icon: it is a halo (until 2026-12-27 `soft`). Never light or ink in it either: washed out (until 2026-12-30 `tone`). `dock` in
 `ink.json` (`bin/bar-ink`) adds a breath of shade under dark and restless pictures, .12 at the most, none on a pale one; `bright` = the icons drawn for a light
 ground. The ground decides, not the light / dark mode; `bare` = the same without a strip. Under the icons there is less air (`lift` - 7) than round them.
-Shown by hand over windows (M-n), it asks for room: the gap below grows to what it needs, and shrinks when it goes (`yotland_dock`, hypr/hyprland.lua).
+Shown by hand over windows (M-n), it asks for room: the gap below grows until there is as much air over the icons as under them (`dock_room`), and shrinks when it goes (`yotland_dock`, hypr/hyprland.lua).
 All of it moves on the dock's own spring.
 No hairline at its edge, as the top has none. One between what stays and what is only open, in the ink of the ground at .3, .6 icons high; nothing right of it → no line. Icon = `dock`, air = `lift`; from one centre to
 the next 1.55 icons; too many for the screen → all shrink. It follows Size, with the bar. `dms-design` writes its numbers at every start: change them here, not in the settings.

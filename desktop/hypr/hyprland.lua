@@ -560,10 +560,13 @@ do
   for sel in (f and f:read("*a") or ""):gmatch("[^\n]+") do room[sel] = true end
   if f then f:close() end
 end
+-- as much air over the icons as under them (bin/dms-design: margin + gap + lift). 2 less: an icon stands a pixel low in its box, a window has a border.
+-- 66 for icons of 38: set by hand and measured on the screen, 2026-12-30
+local function dock_room() return ui.dock + 2 * (ui.lift + math.max(2, ui.lift - 7) + 2) - 2 end
 local function outer(v, h, sel)
   local at_bar = at_the_bar(v, BAR)
   local below = LOW and at_bar or v
-  if room[sel] then below = math.max(below, ui.dock + 2 * ui.lift + (LOW and BAR or 0)) end
+  if room[sel] then below = math.max(below, dock_room() + (LOW and BAR or 0)) end
   return { top = LOW and v or at_bar, right = h, bottom = below, left = h }
 end
 local function ws_sel(ws) return ws and (ws.id > 0 and tostring(ws.id) or ws.name) end
