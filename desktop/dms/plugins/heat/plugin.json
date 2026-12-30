@@ -1,7 +1,7 @@
 {
     "id": "heat",
     "name": "Heat",
-    "description": "A red tag in the bar when a laptop is too hot",
+    "description": "The degrees in the bar when a laptop is warm, from yellow to red",
     "version": "1.0.0",
     "author": "Yotland",
     "type": "widget",

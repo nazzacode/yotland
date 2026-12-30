@@ -115,7 +115,8 @@ closed after 8 s; 15 steps a second by a timer, so the bar is drawn 15 times a s
 The gap at the bar (`outer` in hyprland.lua): small gaps are measured from the bar, so top and bottom are equally wide and each press of Super+= moves both.
 Large ones are measured from the screen edge, so windows start as far from the top as from the bottom. Between 12 and 82 px it eases from one to the other.
 
-Temperature: on a computer with a battery, nothing while all is well; from 92°, or slowing down for heat, a solid red tag with the degrees, first of the bar's right side (`dms/plugins/heat`).
+Temperature: on a computer with a battery, only the degrees, first of the bar's right side (`dms/plugins/heat`): there from 70°, gone again below 66°. No icon, no box.
+The letters turn slowly: pale yellow at 70°, apricot at 82°, red at 95°; darker ones of the same hues where the bar has dark letters.
 Mean of 8 s, so one busy moment does not blink.
 Battery: last, its percentage with the sign; a bolt before it while the cable is in, also when full.
 
