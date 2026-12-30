@@ -41,8 +41,9 @@ check() {
 }
 
 # it stays until you press it or close it: a message in the first seconds after a login is easily missed
+# a title and no text: a click on the text under a title does nothing, or only unfolds it (NotificationPopup.qml)
 prompt() {
-  say "Update ready · $1 change$([ "$1" = 1 ] || echo s)" "Click here to install. It takes 5 to 30 minutes." -p -t 0 -A default=Update --wait > "$run/prompt"
+  say "Update ready · click to install" "" -p -t 0 -A default=Update --wait > "$run/prompt"
   if grep -qx default "$run/prompt"; then apply; fi
 }
 # started from the menu: the message is answered
@@ -69,11 +70,12 @@ window() {
   read -rp "Press Enter to close this window: " || true
 }
 
+# a click beside the buttons is the first of them, so that is Later
 finish() {
   if [ "$1" = reboot ]; then
-    [ "$(say "Restart to finish the update" "Point here for the button, or use the menu behind the mark." -t 0 -A go="Restart now" -A later=Later --wait)" != go ] || systemctl reboot
+    [ "$(say "Restart to finish the update" "Point here for the button." -t 0 -A later=Later -A go="Restart now" --wait)" != go ] || systemctl reboot
   else
-    [ "$(say "Log out to finish the update" "Point here for the button, or use the menu behind the mark." -t 0 -A go="Log out now" -A later=Later --wait)" != go ] || loginctl terminate-session "$(loginctl show-user "$USER" -p Display --value)"
+    [ "$(say "Log out to finish the update" "Point here for the button." -t 0 -A later=Later -A go="Log out now" --wait)" != go ] || loginctl terminate-session "$(loginctl show-user "$USER" -p Display --value)"
   fi
 }
 
