@@ -125,7 +125,7 @@ Your computer is described in `/etc/nixos/configuration.nix`. Change it and run 
 
 ## Update
 
-Installed from the stick: a line on the right says when there is a newer version. Press **Update**, type your password, and log out or restart when it says so. The same is in the menu behind the mark in the bar, and `yotland-help update` does it from a terminal. In your own NixOS config the switch is `yotland.updates.enable`. By hand:
+Installed from the stick: a message on the right says when there is a newer version, and stays until you click it. A click opens a window: type your password, and log out or restart when it says so. The same is in the menu behind the mark in the bar, and `yotland-help update` does it from a terminal. In your own NixOS config the switch is `yotland.updates.enable`. By hand:
 
 ```sh
 sudo nix flake update yotland --flake /etc/nixos && sudo nixos-rebuild switch

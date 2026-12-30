@@ -40,8 +40,17 @@ check() {
   systemd-run --user --quiet --collect --unit=nix-sync-prompt "$me" prompt "$n" || true
 }
 
+# it stays until you press it or close it: a message in the first seconds after a login is easily missed
 prompt() {
-  [ "$(say "Update ready · $1 change$([ "$1" = 1 ] || echo s)" "It takes 5 to 30 minutes; you can go on working." -A update=Update --wait)" != update ] || apply
+  say "Update ready · $1 change$([ "$1" = 1 ] || echo s)" "Click here to install. It takes 5 to 30 minutes." -p -t 0 -A default=Update --wait > "$run/prompt"
+  if grep -qx default "$run/prompt"; then apply; fi
+}
+# started from the menu: the message is answered
+answered() {
+  [ -s "$run/prompt" ] || return 0
+  local id; read -r id < "$run/prompt"
+  busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u "$id" > /dev/null 2>&1 || true
+  rm -f "$run/prompt"
 }
 
 # in a terminal: it asks for your password, and you see what it does
@@ -49,7 +58,7 @@ apply() { exec "$YOTLAND_TERMINAL" -e "$me" window; }
 
 window() {
   exec 9> "$run/lock"; flock -n 9 || { echo "An update is running already."; sleep 3; return 0; }
-  setstate updating
+  setstate updating; answered; printf '\e]0;Update\a'
   trap 'setstate failed' EXIT # the window was closed half-way
   if script -qec "yotland-help update" "$keep/last.log" 9>&-; then
     trap - EXIT
@@ -62,9 +71,9 @@ window() {
 
 finish() {
   if [ "$1" = reboot ]; then
-    [ "$(say "Restart to finish the update" -t 0 -A go="Restart now" -A later=Later --wait)" != go ] || systemctl reboot
+    [ "$(say "Restart to finish the update" "Point here for the button, or use the menu behind the mark." -t 0 -A go="Restart now" -A later=Later --wait)" != go ] || systemctl reboot
   else
-    [ "$(say "Log out to finish the update" -t 0 -A go="Log out now" -A later=Later --wait)" != go ] || loginctl terminate-session "$(loginctl show-user "$USER" -p Display --value)"
+    [ "$(say "Log out to finish the update" "Point here for the button, or use the menu behind the mark." -t 0 -A go="Log out now" -A later=Later --wait)" != go ] || loginctl terminate-session "$(loginctl show-user "$USER" -p Display --value)"
   fi
 }
 
