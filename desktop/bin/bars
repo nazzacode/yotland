@@ -6,7 +6,7 @@
 # bars set ws words|strip|boxes|outlines  — workspaces: key + name (default), the same in one box or in a box each, or drawn small with their windows
 # bars set shade fade|none|glass|islands  — behind the letters: a soft even fade where the wallpaper needs one (default), nothing, a grey glass strip, three plates
 # bars set open strength|line  — how the dock tells which of its programs are open: closed ones a little paler (default), or a short line under the open ones
-# bars set ground blur|fade|shelf|none  — behind the dock: a blur that melts away, the bar's soft fade (default), a grey glass shelf, nothing
+# bars set ground blur|fade|shelf|none  — behind the dock: a light blur that melts away (default), the bar's soft fade, a grey glass shelf, nothing
 #   with pills in the bar the dock has nothing behind it, whatever this says
 # bars set signs off|on  — for a film: no Claude, no copied files in the bar, no update in its menu; on = all back as it was
 # bars get ws|shade|open|ground|signs  — what it is now
@@ -43,11 +43,11 @@ edge() {
   hyprctl eval "yotland_size()" >/dev/null 2>&1 || true
 }
 now() {
-  case "$1" in ws) d=words ;; shade) d=fade ;; open) d=strength ;; signs) d=on ;; ground) d=fade ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
+  case "$1" in ws) d=words ;; shade) d=fade ;; open) d=strength ;; signs) d=on ;; ground) d=blur ;; *) sed -n 's/^# \(bars get\)/\1/p' "$0" >&2; exit 2 ;; esac
   python3 -c 'import json, os, sys; f, k, d = sys.argv[1:]; print((json.load(open(f)) if os.path.exists(f) else {}).get(k, d))' "$(dirname "$state")/bar.json" "$1" "$d"
 }
 case "${1:-}" in edge) edge "${2:-}"; exit ;; get) now "${2:-}"; exit ;; set) choose "${2:-}" "${3:-}"; exit ;; style) style "${2:-toggle}"; exit ;; top|dock) what=$1 ;; *) echo "usage: bars top|dock|style|edge|get|set …" >&2; exit 2 ;; esac
-[ "$what ${2:-toggle}" = "dock toggle" ] && { dock toggle; exit; } # the shell knows whether it is on screen; it hides by itself once a window is open
+[ "$what ${2:-toggle}" = "dock toggle" ] && { dock toggle; shown dock && on=true || on=false; hyprctl eval "yotland_dock($on)" >/dev/null 2>&1; exit 0; } # windows make room for it. the shell knows whether it is on screen; it hides by itself once a window is open
 case "${2:-toggle}" in
   show) $what reveal ;;
   hide) $what hide ;;

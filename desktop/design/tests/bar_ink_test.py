@@ -36,13 +36,8 @@ left = 150 * .9 + 16 * .1; left = left * (1 - a * bi.BODY) + 16 * a * bi.BODY
 assert 0 < a < bi.SOFT and bi.contrast(bi.lin(bi.LIGHT), bi.lin(left)) >= bi.WANT
 assert bi.soft(leaves(60, 100), False, 0, 16, 16) > bi.soft(ridge, False, 0, 16, 16)  # leaves: more than the thumbnail shows
 assert bi.soft(flat(255), False, 0, 16, 16) == bi.SOFT  # never a black stain
-# the dock: a strip always, more on leaves; never a shade round an icon; a little light in the icons, or on a white picture a little ink, so little that their colours stay
-d = bi.dock(flat(120)); assert d["shade"] >= bi.LEAST and d["even"][0] < 120 and 0 < d["tone"] <= bi.GLOW and "soft" not in d
-assert bi.dock(leaves(60, 100))["shade"] > bi.dock(flat(40))["shade"] == bi.LEAST
-assert (lambda d: (d["shade"], d["bright"], -bi.INK <= d["tone"] < 0))(bi.dock(flat(245))) == (bi.PALE, True, True)
-assert (lambda d: (d["shade"], d["tone"] > 0))(bi.dock(flat(120), False)) == (0, True)  # nothing behind it: measured without the strip
-assert bi.dock(flat(6))["tone"] == 0  # black: the icons as they are
-for v in range(0, 256, 5):  # on dark pictures the dullest icon stands 3:1; on the greys between, its colour has to do it
-    d = bi.dock(flat(v)); g = bi.mix(v, bi.grey(d["tint"]), d["shade"])
-    assert d["shade"] <= bi.MOST and (v > 85 or bi.contrast(bi.lin(bi.mix(bi.DULL, 246, d["tone"])), bi.lin(g)) >= 3), (v, d)
+# the dock: nothing in the icons, nothing dark on a pale picture, a breath of shade on the others
+for v in range(0, 256, 5):
+    d = bi.dock(flat(v)); assert set(d) == {"shade", "tint", "bright"} and 0 <= d["shade"] <= bi.EVEN and (not d["bright"] or d["shade"] == 0), (v, d)
+assert bi.dock(leaves(60, 100))["shade"] == bi.EVEN and bi.dock(flat(245))["bright"] and bi.dock(flat(120), False)["shade"] == 0
 print("bar-ink: ok")

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""yotland          the star, small and in the colours of the wallpaper, the name and four facts beside it
-yotland --dots   the star in characters of small dots: what a terminal without pictures, tmux and ssh get
+"""yotland          the star in small dots, in the two blues of the wallpaper's terminal, the name and four facts beside it
+yotland --solid  the star as a picture, in steps (where the terminal shows pictures)
 yotland --text   no star; also what a pipe and a narrow window get
 yotland --quote  a quotation and nothing else: what every terminal but the first gets (zsh/zshrc)
 
-The star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
+The solid star is a picture (kitty's graphics protocol: Ghostty, kitty, WezTerm), drawn once for each size and wallpaper into ~/.cache/yotland."""
 import base64, fcntl, hashlib, json, os, random, shutil, struct, subprocess, sys, textwrap, zlib
 from pathlib import Path
 
@@ -103,7 +103,7 @@ def dots(light):
 
 
 def main(a):
-    if set(a) - {"--dots", "--text", "--still", "--quote"}: sys.exit(__doc__)  # --still: from the days when it grew
+    if set(a) - {"--solid", "--dots", "--text", "--still", "--quote"}: sys.exit(__doc__)  # --still, --dots: from the days when it grew, when it was solid
     if "--quote" in a: return print(quote(sys.stdout.isatty()))
     tty = sys.stdout.isatty(); env = os.environ.get; rows, cols, w, h = struct.unpack("HHHH", fcntl.ioctl(1, 0x5413, b"\0" * 8)) if tty else (0, 0, 0, 0)  # TIOCGWINSZ
     say = words(tty); pad = " " * SIDE
@@ -111,7 +111,7 @@ def main(a):
     try: light = "light" in subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"], capture_output=True, text=True, timeout=1).stdout
     except (OSError, subprocess.TimeoutExpired): light = False
     can = env("TERM") in ("xterm-ghostty", "xterm-kitty") or env("TERM_PROGRAM") in ("ghostty", "WezTerm")
-    if "--dots" in a or not can or env("TMUX") or env("SSH_CONNECTION") or not h: return print("\n" + "\n".join(f"{pad}{l}{'':{GAP}}{r}" for l, r in zip(dots(light), say)) + "\n")
+    if "--solid" not in a or not can or env("TMUX") or env("SSH_CONNECTION") or not h: return print("\n" + "\n".join(f"{pad}{l}{'':{GAP}}{r}" for l, r in zip(dots(light), say)) + "\n")
     star, wide = picture(h // rows, w // cols, light); to = SIDE + wide + GAP + 1
     print("\n" * (ROWS + 1) + f"\x1b[{ROWS}A\r{pad}{star}\r" + "\n".join(f"\x1b[{to}G{l}" for l in say) + "\n")
 

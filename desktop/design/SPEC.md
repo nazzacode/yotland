@@ -15,7 +15,7 @@ Corners: `design corner 0..20` per machine (default `radius`), windows + bar + m
 | edge   | 4     | screen edge to bar                                   |
 | label  | 16.5  | letters of the bar: read from further away than a menu |
 | dock, lift | 37, 10 | an icon in the dock, the air under and around it |
-| rest | .92 | how strong a dock icon is while its program is not running; its colours stay. .72 looked faded (2026-12-28) |
+| rest | 1 | how strong a dock icon is while its program is not running. 1 = as strong as all: .72 looked faded (2026-12-28), .92 still did (2026-12-30) |
 | icon   | 18    | panel and bar icons                                  |
 | pad    | 8     | padding inside a pill, sides                         |
 | gap    | 4     | between pills                                        |
@@ -240,11 +240,10 @@ What is behind it, `bars set ground` (2026-12-28): **blur** is the default. **fa
 `low`): edge to edge, on the wallpaper under the windows, full to the icons' top edge, then 168 px of the same slow way out. **shelf** grey glass, `lift`
 round the icons, corner `radius`, as thick as the bar's plates. **blur** the strip over a blurred picture, both melting upwards; the wallpaper's thumbnail,
 since the compositor's blur can only end in a line (a moving wallpaper blurs as a still). **none**. Pills in the bar = none, whatever is chosen: below.
-Never a shade round an icon: it is a halo (until 2026-12-27 `soft`). `dock` in `ink.json` (`bin/bar-ink`) helps in this order, only as far as needed: the strip
-(.2 at the least, .3 at the most, .42 on leaves: on an even picture that is a dark band), a little light in the icon itself (`tone`, at most .2). On a white
-picture (`bright`): strip .14, the icons drawn for a light ground, and a little ink (at most .3). More of either and the colours go that Calendar, Maps and
-Gmail are known by. So on dark pictures every outline stands 3:1; on greys in the middle its colour does it. The ground decides, not the light / dark mode;
-`bare` = the same without a strip. Inside a resting icon lies the picture's average colour, so no leaf shows through. Under the pointer = as running.
+Never a shade round an icon: it is a halo (until 2026-12-27 `soft`). Never light or ink in it either: washed out (until 2026-12-30 `tone`). `dock` in
+`ink.json` (`bin/bar-ink`) adds a breath of shade under dark and restless pictures, .12 at the most, none on a pale one; `bright` = the icons drawn for a light
+ground. The ground decides, not the light / dark mode; `bare` = the same without a strip. Under the icons there is less air (`lift` - 7) than round them.
+Shown by hand over windows (M-n), it asks for room: the gap below grows to what it needs, and shrinks when it goes (`yotland_dock`, hypr/hyprland.lua).
 All of it moves on the dock's own spring.
 No hairline at its edge, as the top has none. One between what stays and what is only open, in the ink of the ground at .3, .6 icons high; nothing right of it → no line. Icon = `dock`, air = `lift`; from one centre to
 the next 1.55 icons; too many for the screen → all shrink. It follows Size, with the bar. `dms-design` writes its numbers at every start: change them here, not in the settings.
@@ -285,7 +284,7 @@ Another wallpaper → `bin/glass-level follow` → everything below, live, nothi
 - **Quiet** (`accent quiet`, the default since 2026-12-29; Settings › Colour): the shell is grey. Chosen rows, focus, switches, menu letters: neutral. The wallpaper shows in the terminal, in Vim and as the tab of a folder, nowhere else. `accent wall` = everywhere, as below. Zen's chosen suggestion is grey either way.
 - **The one colour** (`lead`, `accent.json`): the hue that covers most; red only if there is nothing else. Folders, menu letters.
 - **The shell** (`shell`, `dms-theme.json` = `dms/yotland-theme.json` + that colour, calmer): DMS reads it live and hands it on (bar, menus, GTK, Qt, Zen). Greys stay grey.
-- **Vim** (`vim`, `vim.json`): strings, comments, selection, notes; the rest is grey. **The star** (`bin/yotland`): solid, in steps; arms by turns in the light and the deep one of the terminal's two blues.
+- **Vim** (`vim`, `vim.json`): strings, comments, selection, notes; the rest is grey. **The star** (`bin/yotland`): in small dots, as characters; `--solid` = a picture, in steps; arms by turns in the light and the deep one of the terminal's two blues.
 - **Terminal** (`ghostty/themes/wall-*`, `ghostty/now`). Red, green, yellow stay what they are (errors, diffs), leaning to the picture's own if it has one there. Blue, magenta, cyan = the picture's colours,
   clear of red and green, each in the slot it changes least; too few → the quiet opposite. No colour in the picture → greys, and a pale red, green, yellow.
 - **Reads**: plain text ≥ 4.5:1 at the hardest 2 % of the blurred picture. Words in colour the same from the default glass up; clearer than that they are solved for 3.4:1 on what is usually behind them (`FEW`), else all of them end up white.

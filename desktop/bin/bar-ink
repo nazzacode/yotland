@@ -4,8 +4,7 @@
  "soft": 0…1, "halo": [r, g, b],   right under the workspace letters, in their shape
  "bare": {"left" | "mid" | "right": {"dark": …}, "soft", "halo"},                            ← none: letters alone
  "plate": {"dark": alpha, "light": alpha},                                                   ← glass, islands
- "dock": {"shade", "tint", "tone", "bright", "even": the picture there as one colour, "picture": the wallpaper, small,
-          "bare": {"tone", "bright", "even"}}}                                               ← behind the dock; bare: without the strip
+ "dock": {"shade", "tint", "bright", "picture": the wallpaper, small, "bare": {"bright"}}}   ← behind the dock; bare: without the strip
 fade: one ink for the whole bar, never two, over one even strip, edge to edge, that fades far down the picture: the faintest strip
 on which all of it reads. Never a shade under one part alone: that is a patch.
 All ways are measured at once, so choosing another needs no new look. Run by the yotland-ink path unit when the wallpaper changes."""
@@ -145,35 +144,23 @@ def tint(seen, pale):
     return [round(255 - (255 - x) * .12) if pale else round(28 + max(-20, min(20, (x - sum(m) / 3) * .9))) for x in m]
 
 
-DOCK, LEAST, PALE, EVEN, CALM = (14, 34), .2, .14, .3, 5  # columns the icons may cover; least shade, and on a bright picture; the most on an even one, more is a dark band; roughness that is no bother
-SEEN, DULL, FAIR, WHITE = 3.2, 122, 216, 160
-GLOW, INK = .2, .3  # the most light or ink in an icon: more, and Calendar, Maps and Gmail lose the colours they are known by
-# SEEN …: contrast of an icon's outline, a little over 3; greys of the darkest icon at rest (Ghostty, Claude) and of the palest (Spotify, Files); what a white picture is
+DOCK, EVEN, CALM = (14, 34), .12, 5  # columns the icons may cover; the most shade, more is a dark band; roughness that is no bother
+SEEN, DULL, WHITE = 3.2, 122, 160
+# SEEN …: contrast of an icon's outline, a little over 3; grey of the darkest icon (Ghostty, Claude); what a white picture is
 mix = lambda a, b, k: a + (b - a) * k
 
 
 def dock(seen, strip=True):
-    """the ground of the dock, so that the outline of every icon stands 3:1 on it. A strip, always dark, never none: icons come in all
-    colours; more of it on leaves and waves. What is missing then: a little light in the icons themselves ("tone" > 0). A white picture,
-    "bright", is no place for shades: ink goes into the icons (tone < 0). Never a shade round an icon: that is a halo"""
+    """the ground of the dock. An icon keeps its own colours: no light and no ink in it (until 2026-12-30: it looked washed out, twice). The blur behind it
+    does the work; on a dark or restless picture a breath of shade more, never on a white one, where it is dirt. "bright": icons drawn for a light ground"""
     part = seen[slice(*DOCK)]
     cols = [sorted(map(grey, c)) for c in part]
     mean = sorted(sum(c) / len(c) for c in cols)[len(cols) // 2]
     wild = 1 - CALM / max(CALM, sorted(map(rough, part))[len(part) * 3 // 4])
     bright, veil = mean >= WHITE, tint(part, False)
-    dark = grey(veil)
-    light = next((a / 50 for a in range(50) if contrast(lin(DULL), lin(mix(mean, dark, a / 50))) >= SEEN), 1.)
-    shade = 0 if not strip else min(MOST, max(PALE, wild) if bright else max(LEAST, wild, min(EVEN, light)))
-    ends = [mix(c[len(c) // 4] if bright else min(255, c[-1 - len(c) // 4] + rough(p) / 2), dark, shade) for c, p in zip(cols, part)]
-    def clear(k):  # k: how far down the way, 0 … 1
-        if bright:
-            return contrast(lin(mix(FAIR, 0, INK * k)), lin(min(ends))) >= SEEN
-        return contrast(lin(mix(DULL, 246, GLOW * k)), lin(max(ends))) >= SEEN
-    k = next((k / 50 for k in range(50) if clear(k / 50)), 1.)
-    px = [p for c in part for p in c]
-    even = [round(mix(sum(p[i] for p in px) / len(px), veil[i], shade)) for i in range(3)]
-    return {"shade": round(shade, 2), "even": even, "tint": veil, "bright": bright,
-            "tone": round((-INK if bright else GLOW) * k, 2)}
+    light = next((a / 50 for a in range(50) if contrast(lin(DULL), lin(mix(mean, grey(veil), a / 50))) >= SEEN), 1.)
+    shade = 0 if bright or not strip else min(EVEN, max(wild, light))
+    return {"shade": round(shade, 2), "tint": veil, "bright": bright}
 
 
 def main(argv):  # nothing: this wallpaper, this screen → ink.json · a wallpaper [width]: print only
@@ -191,7 +178,7 @@ def main(argv):  # nothing: this wallpaper, this screen → ink.json · a wallpa
         way["halo"] = tint(seen, dark)
         way["soft"] = round(soft(seen[slice(*where["mid"])], dark, shade, grey(out["tint"]), grey(way["halo"])), 2)
     under = [a + b for a, b in zip(*(columns(src, a, True) for a in (16 / 9, 16 / 10)))]
-    out["dock"] = {**dock(under), "bare": {k: v for k, v in dock(under, False).items() if k in ("tone", "bright", "even")}, "picture": still(name, src)}
+    out["dock"] = {**dock(under), "bare": {"bright": dock(under, False)["bright"]}, "picture": still(name, src)}
     if argv:
         return print(json.dumps(out))
     f = STATE + "/yotland/ink.json"

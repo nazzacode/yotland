@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as h:
     dock = lambda: [json.loads(cfg.read_text())[k] for k in ("dockIconSize", "dockMargin", "dockSpacing", "dockBottomGap")]
     (st / "size.json").write_text('{"size": 1.15, "corner": 6}')
     assert ui() == "5"  # a size between two notches
-    run(BIN / "dms-design"); assert dock() == [42, 12, 12, 2], dock()
+    run(BIN / "dms-design"); assert dock() == [42, 5, 12, 2], dock()
     s = json.loads(cfg.read_text()); assert s["dockGroupByApp"] is False and s["dockSmartAutoHide"] is True and s["clockFormat"] == "mine" and s["barConfigs"][0]["leftWidgets"] == ["mine"]
     cfg.write_text(json.dumps({**s, "dockGroupByApp": True, "dockSmartAutoHide": False})); run(BIN / "dms-design")
     assert json.loads(cfg.read_text())["dockGroupByApp"] is True and json.loads(cfg.read_text())["dockSmartAutoHide"] is False  # given once, then yours

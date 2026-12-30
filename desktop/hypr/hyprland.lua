@@ -551,20 +551,40 @@ local function at_the_bar(v, bar)
   local t = math.max(0, math.min(1, (v - EVEN[1]) / math.max(EVEN[2] - EVEN[1], 2 * bar))) -- long enough that it never stands still
   return math.floor(v - bar * t * t * (3 - 2 * t) + 0.5)
 end
-local function outer(v, h)
+-- the dock, shown by hand over windows (M-n, bin/bars): they make room if the gap below is too small for it, and take it back. sel → true.
+-- Kept outside the config, which is read anew after every change of wallpaper
+local room_path = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/yotland-dock"
+local room = {}
+do
+  local f = io.open(room_path, "r")
+  for sel in (f and f:read("*a") or ""):gmatch("[^\n]+") do room[sel] = true end
+  if f then f:close() end
+end
+local function outer(v, h, sel)
   local at_bar = at_the_bar(v, BAR)
-  return { top = LOW and v or at_bar, right = h, bottom = LOW and at_bar or v, left = h }
+  local below = LOW and at_bar or v
+  if room[sel] then below = math.max(below, ui.dock + 2 * ui.lift + (LOW and BAR or 0)) end
+  return { top = LOW and v or at_bar, right = h, bottom = below, left = h }
 end
 local function ws_sel(ws) return ws and (ws.id > 0 and tostring(ws.id) or ws.name) end
 local function apply_gaps(sel)
-  local g = gaps[sel]
+  local g = gaps[sel] or gaps[""]
   if sel == "" then
     hl.config({ general = { gaps_in = css(g.iv, g.ih), gaps_out = outer(g.v, g.h) } })
   else
-    hl.workspace_rule({ workspace = sel, gaps_in = css(g.iv, g.ih), gaps_out = outer(g.v, g.h) })
+    hl.workspace_rule({ workspace = sel, gaps_in = css(g.iv, g.ih), gaps_out = outer(g.v, g.h, sel) })
   end
 end
 for sel in pairs(gaps) do apply_gaps(sel) end
+for sel in pairs(room) do apply_gaps(sel) end
+function yotland_dock(on)
+  local sel = ws_sel(hl.get_active_workspace())
+  if not sel or (room[sel] or false) == on then return end
+  room[sel] = on or nil
+  local f = io.open(room_path, "w")
+  if f then for k in pairs(room) do f:write(k, "\n") end f:close() end
+  apply_gaps(sel)
+end
 -- another size (bin/design, bin/ui-size): tabs, corners and the bar's share of the top gap, in place. A reload would shut open menus
 function yotland_size()
   for k, v in pairs(dofile(root .. "/hypr/design.lua")) do ui[k] = v end
@@ -574,11 +594,12 @@ function yotland_size()
     font_size = ui.text, rounding = ui.radius, gradient_rounding = ui.radius } } })
   if hl.plugin.glass_tabs and hl.plugin.glass_tabs.font then hl.plugin.glass_tabs.font(ui.font, ui.text) end
   for sel in pairs(gaps) do apply_gaps(sel) end
+  for sel in pairs(room) do apply_gaps(sel) end
 end
 -- ws id → { out = css, gin = css } for lua layouts (tabstack budgets gaps itself)
 local function ws_gaps(id)
   local g = gaps[tostring(id)] or gaps[""]
-  return { out = outer(g.v, g.h), gin = css(g.iv, g.ih) }
+  return { out = outer(g.v, g.h, tostring(id)), gin = css(g.iv, g.ih) }
 end
 local function save_gaps()
   pcall(os.execute, "mkdir -p '" .. state_dir .. "'")

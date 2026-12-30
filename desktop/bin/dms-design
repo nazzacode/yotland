@@ -16,8 +16,8 @@ sys.path.insert(0, str(REPO / "design"))
 # bar height, text and icon size: the shell reads design.json itself (dms-design.patch). Here: what only settings can say.
 # bottomGap: the bar window ends `edge` below the pills, windows start right under them
 bar = lambda t: {"widgetPadding": t["pad"], "spacing": t["gap"], "barInsetPadding": t["edge"], "bottomGap": -t["edge"], "innerPadding": 4, "iconScale": 1.08}
-# dock: `dock` = its icons, `lift` = the air under them. SPEC.md § Dock
-top = lambda t: {"cornerRadius": t["radius"], "dockIconSize": t["dock"], "dockMargin": t["lift"], "dockSpacing": t["lift"], "dockBottomGap": 2, "fontScale": round(t["text"] / 15, 3),
+# dock: `dock` = its icons, `lift` = the air round them, less of it below: they looked too high (2026-12-30). SPEC.md § Dock
+top = lambda t: {"cornerRadius": t["radius"], "dockIconSize": t["dock"], "dockMargin": max(2, t["lift"] - 7), "dockSpacing": t["lift"], "dockBottomGap": 2, "fontScale": round(t["text"] / 15, 3),
                  "fontFamily": {"Inter": "Inter Variable"}.get(t["font"], t["font"])}  # DMS bundles Inter under that name
 # active workspace = smoked glass chip (neutral, not accent); dark enough that the label stays light
 look = {"workspaceColorMode": "custom", "workspaceFocusedCustomColor": "#664e5a6c",

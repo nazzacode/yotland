@@ -54,7 +54,7 @@ Singleton {
     readonly property string open: bar_.open === "line" ? "line" : "strength" // how the dock tells what is open: strength (closed = a little paler) | line
 
     property bool pills: false // the bar's other style, `bars style`; turned by the bar the moment it changes (DankBar.qml)
-    readonly property string ground: pills ? "none" : ["blur", "shelf", "none"].includes(bar_.ground) ? bar_.ground : "fade" // behind the dock; pills in the bar: nothing
+    readonly property string ground: pills ? "none" : ["fade", "shelf", "none"].includes(bar_.ground) ? bar_.ground : "blur" // behind the dock; pills in the bar: nothing
 
     // letters of the plain bar, measured on the wallpaper by bin/bar-ink
     property var ink_: ({})
@@ -62,7 +62,7 @@ Singleton {
     readonly property real barShade: back === "fade" ? ink_.shade ?? 0 : 0 // the strip behind the bar, 0 … 0.5
     readonly property color barTint: { const [r, g, b] = ink_.tint ?? [16, 16, 20]; return Qt.rgba(r / 255, g / 255, b / 255, 1); }
     readonly property var dock_: (ground === "shelf" ? undefined : ground === "none" ? ink_.dock?.bare : ink_.dock) ?? {} // on a shelf nothing has to help
-    readonly property real dockShade: ground === "fade" || ground === "blur" ? dock_.shade ?? 0.2 : 0 // the bar's strip, under the dock
+    readonly property real dockShade: ground === "fade" || ground === "blur" ? dock_.shade ?? 0 : 0 // the bar's strip, under the dock
     readonly property string dockPicture: ground === "blur" ? ink_.dock?.picture ?? "" : ""
     readonly property real dockTone: dock_.tone ?? 0 // light (+) or ink (-) in the icons themselves
     readonly property var dockBright: dock_.bright // a white picture; undefined = by light or dark mode

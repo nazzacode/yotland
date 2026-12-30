@@ -174,7 +174,7 @@
 +                    autoPaddingEnabled: false
 +                    blurEnabled: true
 +                    blur: 1
-+                    blurMax: 48
++                    blurMax: 24
 +                    maskEnabled: true
 +                    maskSource: melt
 +                    maskThresholdMin: 0.5
