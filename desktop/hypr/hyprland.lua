@@ -56,6 +56,8 @@ local rgba = function(hex, a) return "rgba(" .. hex .. (a or "ff") .. ")" end
 
 ---------------- programs ----------------
 local terminal    = set.terminal or "ghostty"
+-- a plain `ghostty` asks the one that runs for a window and leaves at once: about one press in eight was lost. +new-window waits for the answer
+local new_terminal = terminal == "ghostty" and "ghostty +new-window || ghostty" or terminal
 local fileManager = set.files or "nautilus --new-window"
 local dms         = function(target, fn) return "dms ipc call " .. target .. " " .. (fn or "toggle") end
 local launcher    = part("bar") and dms("spotlight") or "fuzzel" -- modules/session.nix installs it when the bar is off
@@ -1203,7 +1205,7 @@ local function keymap(K)
     row("Apps", "tap M", "leader (tap Super)", { { "XF86Tools", taps.first } }),
     -- the second tap is bound at the root of the leader menu (apgo.lua), which the first one has just opened
     core("ws", "exposé", row("Workspaces", "tap M twice", "exposé: this workspace's windows side by side, every tab · type to find + RET · arrows / hjkl · drag onto a workspace · ESC", {})),
-    core("run", "terminal", one("Apps", "M-Return", "terminal", exec(terminal))),
+    core("run", "terminal", one("Apps", "M-Return", "terminal", exec(new_terminal))),
     core("run", "launcher", one("Apps", "M-d", "launcher", exec(launcher))),
     -- lost windows: DMS spotlight in window mode (plugin dankHyprlandWindows, trigger "!")
     core("go", "find window", one("Apps", "M-g", "find window: search all open, jump to it", exec("dms ipc call spotlight openQuery '!'"))),

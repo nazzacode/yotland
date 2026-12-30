@@ -40,8 +40,15 @@ with subtest("the config loaded without errors"):
     assert errors in ("", "no errors"), errors
 with subtest("Super+D opens a launcher, and it is drawn"):
     before = screen(400, 600)
+    drawn = lambda: sum(a != b for a, b in zip(before, screen(400, 600))) > 3000
     machine.send_key("meta_l-d")
-    until("the launcher", lambda: sum(a != b for a, b in zip(before, screen(400, 600))) > 3000, 30)
+    try: until("the launcher", drawn, 30)
+    except Exception:
+        # fuzzel now and then closes its own file as it starts and dies of it ("shm: failed to seal"); only that is worth a second press
+        machine.succeed("journalctl -b | grep -q 'fuzzel.*Protocol error'")
+        print("fuzzel crashed as it started; pressed again")
+        machine.send_key("meta_l-d")
+        until("the launcher, second press", drawn, 30)
     machine.sleep(2)
     machine.screenshot("2-launcher")
     machine.succeed(user("hyprctl layers | grep -qE \"spotlight|launcher\""))
