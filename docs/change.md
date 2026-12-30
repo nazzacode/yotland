@@ -108,7 +108,7 @@ yotland.dictation.enable = true;       # Super+S, speak, Super+S: the words are 
 ```
 
 - **Tasks**: make a key in Linear under Settings, Security & access, and put it into `~/.config/yotland/linear.key`. Yotland only reads. A click opens the task. Which tasks show: `Super`, `,` twice.
-- **Answers**: put your Anthropic key into `~/.config/yotland/ask.key`. Once you type three words or more and pause, what you typed is sent to Anthropic, and you pay for it there.
+- **Answers**: put your Anthropic key into `~/.config/yotland/ask.key`. Once you type three words or more and pause, what you typed is sent to Anthropic, and you pay for it there. After Enter it may also do what `Super+D` can do by itself (sound, brightness, glass, light and dark, wallpaper, workspaces, open a program), each with an Undo, and write a message for you to send. It has no shell and sees no files.
 - **Dictation** runs on this computer. Fetch the speech model once: `voxtype setup --download --model base.en`. For other languages set `yotland.dictation.model = "small"` and fetch that one. `/etc/yotland/root/bin/dictate cancel` throws a recording away. Settings of your own go into `~/.config/voxtype/config.toml`.
 
 Keep other people out of the key files: `chmod 600 ~/.config/yotland/*.key`.

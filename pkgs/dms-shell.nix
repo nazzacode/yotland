@@ -111,6 +111,12 @@ dms-shell.overrideAttrs (o: {
     patch -d .. -p1 < ${./patches/dms-sound-rows.patch}
     # Super+D: one large field, a card apart under it, few rows; sums, files (bin/find-files), the three switches
     patch -d .. -p1 < ${./patches/dms-command-bar.patch}
+    # Super+D asks and does: a plain request, an answer, what was done and its Undo, a draft to send by hand (bin/ask plain | look | do)
+    patch -d .. -p1 < ${./patches/dms-ask.patch}
+    # the name "Glass" in the control centre: pressed, solid glides to the glass you had, pressed again back
+    patch -d .. -p1 < ${./patches/dms-glass-press.patch}
+    # Super+D: an eighth larger, no dark veil behind it, the voice level at the left; a plain request stays in the box
+    patch -d .. -p1 < ${./patches/dms-ask-calm.patch}
     # dms run and dms ipc unpack the UI into one folder and delete each other's half-written copy → no bar at a slow login
     chmod -R u+w vendor/github.com/AvengeMedia/dankgo/shellapp
     patch -d vendor -p1 < ${./patches/dms-extract-lock.patch}

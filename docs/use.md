@@ -70,6 +70,7 @@ The glass never gets so clear that text on it stops being readable. How that is 
 - Twelve workspaces, all of them always in the bar; the settings go from 1 to 16
 - The dock shows on an empty workspace and leaves when a window opens. Push the bottom edge to see it, `Super+N` turns it over on this workspace. Drag an icon to move it; over the thin line it stays there, off the dock it goes
 - Down or Tab in the empty `Super+D` shows every program there is
+- `Super+D` also does things: "volume 20", "brightness 60", "glass 30", "light mode", "next song", "next wallpaper", "do not disturb", "name this workspace web". Each has an Undo
 - Tap `Super`, `t`, `m` for a timer beside the clock
 - Everything larger or smaller: the Size slider in the control centre
 - All of this in one window with a search: `Super+P`, or the mark at the left end of the bar

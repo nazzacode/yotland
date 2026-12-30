@@ -60,6 +60,10 @@ is("Linear.", { kind: "search", query: "Linear", run: false });
 for (const t of ["What is the capital of Peru?", "how do I exit vim", "Show me how to rename a branch", "what's the time in Lima", "Can you tell me what day it is?"]) { is(t, { kind: "search", query: t, ask: true, run: false }); is(t, { kind: "search", query: t, ask: true, run: false }, false); }
 is("show the difference between two files", { kind: "search", ask: true }, false);
 
+// ---- a request, said: goes to bin/ask whole, though it is no question; talk that only passes by does not
+for (const t of ["Yotty, cue the music.", "Yachty, set the volume to 30.", "light mode", "Name this workspace web.", "do not disturb"]) is(t, { kind: "search", ask: true, query: t }, true);
+is("so I told him last week", { kind: "search", ask: false }, true);
+
 // ---- a program that is called "Open …"
 n++; assert.strictEqual(read("open webui", false, ["Open WebUI"]).query, "open webui");
 
