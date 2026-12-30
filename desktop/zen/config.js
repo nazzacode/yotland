@@ -128,6 +128,20 @@ try {
     win.IOUtils.readJSON(win.PathUtils.join(win.PathUtils.profileDir, "taskbartabs", "taskbartabs.json")).then(r => { apps = r.taskbarTabs; }).catch(err => LOG("apps " + err));
     clicks(win);
   };
+  // One pinned tab in several windows (zen.window-sync.enabled = false: each window has its own copy, under one id). Zen keeps what ANY window
+  // still has, and a deletion that arrives over Sync reaches only the first window. So a tab closed here came back from an old window, on every
+  // computer. Closed in one window → closed in all; deleted on another computer → gone from all.
+  const mains = () => browsers().filter(w => !isWebapp(w) && !w.closed && w.gBrowser && !w.PrivateBrowsingUtils.isWindowPrivate(w));
+  const dropTwin = (w, id) => { try {
+    const el = id && w.document.getElementById(id);
+    if (el?.isZenFolder) return void el.delete();
+    if (el && w.gBrowser.isTab(el) && el.pinned && !el.closing) w.gBrowser.removeTab(el, { animate: false });
+  } catch (e) { LOG("twin " + e); } };
+  const twins = win => win.gBrowser.tabContainer.addEventListener("TabClose", e => {
+    const t = e.target;
+    if (!t.pinned || !t.id || e.detail?.adoptedBy || Services.prefs.getBoolPref("zen.window-sync.enabled", true)) return; // moved to another window, or Zen does it itself
+    win.setTimeout(() => mains().filter(w => w !== win).forEach(w => dropTwin(w, t.id)), 0);
+  });
   // Spaces sync guard. Zen's Spaces engine (workspaces + tabs over Mozilla Sync) applies incoming records into a normal window. With only
   // web apps open every record fails, the cursor moves on, and they are lost for good. So:
   //   1. no normal window → skip the engine: cursor stays, records wait for a window
@@ -143,6 +157,7 @@ try {
     const sync = eng.sync, apply = eng._store.applyIncomingBatch;
     eng._store.applyIncomingBatch = async function (...a) {
       const failed = await apply.apply(this, a);
+      for (const r of a[0] || []) if (r.deleted) for (const w of mains()) dropTwin(w, r.id);
       if (failed.length) { Services.prefs.setBoolPref(REPULL, true); LOG(`spaces: ${failed.length} failed → repull`); }
       return failed;
     };
@@ -536,7 +551,7 @@ try {
   Services.obs.addObserver(win => {
     hook(win);
     if (isWebapp(win)) return webapp(win);
-    barKeys(win); switcher(win); yank(win); tabSearch(); homeWindow(win); syncOnOpen(win);
+    twins(win); barKeys(win); switcher(win); yank(win); tabSearch(); homeWindow(win); syncOnOpen(win);
     win.setTimeout(() => { extensions(win); linkRoute(win); }, 3000);
   }, "browser-delayed-startup-finished");
 } catch (e) { Services.prefs.setStringPref("zz.autoconfig.log", "ERR " + e); }
