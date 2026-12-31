@@ -53,7 +53,7 @@ case("tap, combination, tap", "menu menu", function() tap(); wait(100); combo("h
 case("combination, combination", "", function() combo("h"); wait(60); combo("l"); wait(60); combo("h") end)
 case("combination, tap", "menu", function() combo("h"); wait(60); tap() end)
 case("quick Super + wheel", "", function() combo("wheel"); wait(60); tap() end)
-case("wheel, then a real tap", "menu", function() combo("wheel"); wait(250); tap() end)
+case("wheel, then a real tap", "menu", function() combo("wheel"); wait(450); tap() end)
 case("tap, long pause, tap", "menu", function() tap(); wait(900); tap(); eq(sub, "arp", "menu stays") end)
 case("a late tap starts a new pair", "menu exposé", function() tap(); wait(900); tap(); wait(200); tap() end)
 case("tap, menu key, tap", "menu", function() tap(); wait(80); press("w"); eq(sub, "arp/w", "in the window menu"); wait(80); tap() end)

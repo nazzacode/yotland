@@ -3,7 +3,7 @@
 -- Any key between the taps leaves the menu's root, where `again` is bound, so the pair is broken without a list of keys.
 local T = {}
 T.WINDOW = 400 -- ms from tap to tap. Too long costs nothing: the first tap has already acted
-T.HELD = 200 -- ms, overload_tap_timeout in modules/leader.nix
+T.HELD = 400 -- ms, overload_tap_timeout in modules/leader.nix
 
 -- o = { timer = f(fn, ms) → handle, once = f(), twice = f() }
 T.new = function(o)

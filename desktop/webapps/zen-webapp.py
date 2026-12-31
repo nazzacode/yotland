@@ -4,7 +4,8 @@ They share Zen's main profile: logins, extensions, glass. Each app = registry en
 shortcutRelativePath "webapp-<slug>.desktop" makes Zen set window class webapp-<slug> (= desktop id).
 Zen reads the registry once, at start (startUrl is immutable in memory) → an entry changed under a running Zen
 waits on disk for Zen's next start; until then the launcher says so instead of silently opening the old page.
-An entry Zen has never seen opens as an ordinary window till then: given an unknown id, Zen would make a second app of its own.
+An entry Zen has never seen, or one that moved to another address (host), opens as an ordinary window till then: given an unknown id,
+Zen would make a second app of its own; given a moved one, it opens the old address, which may be gone.
 
   zen-webapp <slug>   sync, launch
   zen-webapp --sync   seed registry and pref (any time; Zen reads them at its next start)
@@ -24,7 +25,7 @@ from applist import apps
 APP = "app.zen_browser.zen"
 ROOT = Path.home() / ".var/app" / APP / ".zen"
 PREF = 'user_pref("browser.taskbarTabs.enabled", true); // web apps (zen-webapp)\n'
-STALE = "taskbartabs/zen-webapp-stale.json"  # {"zen": <run>, "ids": [...], "new": [...]}: entries changed / new on disk under that Zen run
+STALE = "taskbartabs/zen-webapp-stale.json"  # {"zen": <run>, "ids": [...], "new": [...]}: entries changed / new or moved on disk under that Zen run
 
 
 def profile():
@@ -80,7 +81,7 @@ def write_if_changed(path, text):
 
 
 def stale(prof, live, kind="ids"):
-    """ids of our entries the running Zen (live) loaded in an older form, or not at all; kind "new": only the latter."""
+    """ids of our entries the running Zen (live) loaded in an older form, or not at all; kind "new": not at all, or at another host."""
     s = read_json(prof / STALE, {})
     return set(s.get(kind, [])) if live and s.get("zen") == live else set()
 
@@ -94,7 +95,7 @@ def sync(prof, live=None):
     moved = {e["id"] for e in map(entry, ours) if was.get(e["id"]) != e}
     write_if_changed(prof / STALE, json.dumps({
         "zen": live, "ids": sorted(stale(prof, live) | moved) if live else [],
-        "new": sorted(stale(prof, live, "new") | moved - was.keys()) if live else []}) + "\n")
+        "new": sorted(stale(prof, live, "new") | {e["id"] for e in map(entry, ours) if was.get(e["id"], {}).get("scopes") != e["scopes"]}) if live else []}) + "\n")
     changed = [n for n, c in [
         ("registry", write_if_changed(reg, json.dumps({"version": 1, "taskbarTabs": tabs}, indent=1) + "\n")),
     ] if c]

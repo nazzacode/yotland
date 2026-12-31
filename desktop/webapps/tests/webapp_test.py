@@ -198,6 +198,8 @@ try:
     ok("list says it too", [ln.split()[0] for ln in run("list").stdout.splitlines() if "restart" in ln] == ["late"])
     log("notify"); run("open", "late"); seen = log("flatpak"); ok("till then an ordinary window", "-taskbar-tab" not in seen and "?late" in seen and "restart Zen" in log("notify"), seen)
     run("open", "full-app"); ok("known apps open as ever", "-taskbar-tab" in log("flatpak") and log("notify") == "")
+    reg = PROF / "taskbartabs/taskbartabs.json"; reg.write_text(reg.read_text().replace(json.dumps(registry()["webapp-full-app.desktop"]["scopes"][0]["hostname"]), '"gone.example"'))
+    run("open", "full-app"); seen = log("flatpak"); ok("moved to another host: its new address, in an ordinary window till the restart", "-taskbar-tab" not in seen and "/full/" in seen and "restart Zen" in log("notify"), seen)
     zen_runs(False); run("open", "late"); ok("after the restart: an app", "-taskbar-tab" in log("flatpak"))
 
     # copied address + notification
